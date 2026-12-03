@@ -197,6 +197,7 @@ Command-line switches for development, the code layout of the game, and how to r
 - [Garmin R10 protocol notes](docs/garmin-r10-protocol.md): how the app talks to the R10, its sources, open questions and the first hardware test
 - [Deploying the relay](docs/deploying-the-relay.md): Fly.io or any Docker host
 - [Online play plan](docs/online-play-plan.md): design and status of roadmap 1.2
+- [Graphics upgrade plan](docs/graphics-upgrade-plan.md): the next level for the 3D look (horizon, trees, sky, ground, water, props) and cloud-delivered assets, as a handoff brief
 - [Physics engine specification](docs/physics-engine-spec.md) and the [physics README](src/GrimesGolf.Physics/README.md)
 - [Roadmap](ROADMAP.md)
 
