@@ -253,6 +253,7 @@ public static class OsmCourse
             Notes = notes,
             Terrain = terrain,
             Trees = trees,
+            Frame = new GeoFrame(lat0, lon0, k, kLon),
         };
     }
 

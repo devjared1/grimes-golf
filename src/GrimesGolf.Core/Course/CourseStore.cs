@@ -86,7 +86,7 @@ public static partial class CourseCatalog
 public sealed class CourseStore(HttpClient http, string catalogUrl, string folder)
 {
     /// <summary>What an unpacked course may hold: anything else (or anything in a subfolder) in a zip refuses it.</summary>
-    private static readonly string[] PackFiles = { CoursePack.ManifestFile, CoursePack.MapFile, CoursePack.GroundFile, CoursePack.TreesFile };
+    private static readonly string[] PackFiles = { CoursePack.ManifestFile, CoursePack.MapFile, CoursePack.GroundFile, CoursePack.TreesFile, CoursePack.HorizonFile, CoursePack.HorizonCoverFile };
     private const long MaxUnpackedBytes = 2 * CourseCatalog.MaxBytes;
 
     /// <summary>The course list from the catalog. Throws if it can't be fetched or read.</summary>

@@ -1,0 +1,98 @@
+using System.IO.Compression;
+
+namespace GrimesGolf.Core.Course;
+
+/// <summary>
+/// Where a mapped course sits on the earth: the latitude and longitude of its origin and the world units per degree
+/// each way (the importer's projection). Scenery uses it to line other geographic data up with the course.
+/// </summary>
+public readonly record struct GeoFrame(double Lat0, double Lon0, double UnitsPerDegreeLat, double UnitsPerDegreeLon)
+{
+    public double Lat(P2 p) => Lat0 + p.X / UnitsPerDegreeLat;
+    public double Lon(P2 p) => Lon0 + p.Z / UnitsPerDegreeLon;
+    public P2 Point(double lat, double lon) => new((lat - Lat0) * UnitsPerDegreeLat, (lon - Lon0) * UnitsPerDegreeLon);
+}
+
+/// <summary>What covers the land in one cell of a <see cref="LandCoverGrid"/>, as far as the scenery tells them apart.</summary>
+public enum LandCover { Unknown, Water, Developed, Barren, Forest, Evergreen, Shrub, Grass, Pasture, Crops, Wetland }
+
+/// <summary>
+/// Land cover on a latitude/longitude grid, read from the app's .cover format (made by <c>tools/fetch-horizon.ps1</c>
+/// from the USGS National Land Cover Database): gzipped, "SQCOV1", width, height, west/south/east/north edges
+/// (degrees), then a byte per cell (rows north to south) holding the NLCD class code. Scenery only: it colors the
+/// distant land and nothing a ball can reach.
+/// </summary>
+public sealed class LandCoverGrid
+{
+    private readonly byte[] _codes;
+
+    private LandCoverGrid(int width, int height, double west, double south, double east, double north, byte[] codes)
+    {
+        Width = width; Height = height; West = west; South = south; East = east; North = north;
+        _codes = codes;
+    }
+
+    public int Width { get; }
+    public int Height { get; }
+    public double West { get; }
+    public double South { get; }
+    public double East { get; }
+    public double North { get; }
+
+    public static LandCoverGrid Load(Stream stream)
+    {
+        using var gz = new GZipStream(stream, CompressionMode.Decompress);
+        using var r = new BinaryReader(new BufferedStream(gz, 1 << 16));
+        if (System.Text.Encoding.ASCII.GetString(r.ReadBytes(6)) != "SQCOV1") throw new InvalidDataException("Not a .cover land cover file.");
+        int width = r.ReadInt32(), height = r.ReadInt32();
+        double west = r.ReadDouble(), south = r.ReadDouble(), east = r.ReadDouble(), north = r.ReadDouble();
+        if (width <= 0 || height <= 0 || (long)width * height > 16_000_000) throw new InvalidDataException("Bad .cover size.");
+        if (!(east > west && north > south)) throw new InvalidDataException("Bad .cover edges.");
+        var codes = new byte[width * height];
+        r.BaseStream.ReadExactly(codes);
+        return new LandCoverGrid(width, height, west, south, east, north, codes);
+    }
+
+    /// <summary>Writes the .cover format (tests and tools).</summary>
+    public static void Save(Stream stream, int width, int height, double west, double south, double east, double north, ReadOnlySpan<byte> codes)
+    {
+        if (codes.Length != width * height) throw new ArgumentException("One code per cell.", nameof(codes));
+        using var gz = new GZipStream(stream, CompressionLevel.Optimal, leaveOpen: true);
+        using var w = new BinaryWriter(gz);
+        w.Write("SQCOV1"u8);
+        w.Write(width); w.Write(height);
+        w.Write(west); w.Write(south); w.Write(east); w.Write(north);
+        w.Write(codes);
+    }
+
+    /// <summary>The cover of the cell holding a point (the nearest cell beyond the edges).</summary>
+    public LandCover At(double lat, double lon)
+    {
+        int x = Math.Clamp((int)((lon - West) / (East - West) * Width), 0, Width - 1);
+        int y = Math.Clamp((int)((North - lat) / (North - South) * Height), 0, Height - 1);
+        return FromNlcd(_codes[y * Width + x]);
+    }
+
+    /// <summary>An NLCD class code (11 open water, 41 deciduous forest, 81 pasture and so on) as a <see cref="LandCover"/>.</summary>
+    public static LandCover FromNlcd(int code) => code switch
+    {
+        11 or 12 => LandCover.Water,
+        >= 21 and <= 24 => LandCover.Developed,
+        31 => LandCover.Barren,
+        41 or 43 => LandCover.Forest,
+        42 => LandCover.Evergreen,
+        51 or 52 => LandCover.Shrub,
+        >= 71 and <= 74 => LandCover.Grass,
+        81 => LandCover.Pasture,
+        82 => LandCover.Crops,
+        90 or 95 => LandCover.Wetland,
+        _ => LandCover.Unknown,
+    };
+}
+
+/// <summary>
+/// The land around a course, far beyond where a ball can go: coarse heights for several kilometers each way and,
+/// if it was fetched, what covers them. Scenery only (see <see cref="CoursePack.LoadHorizon"/>): it is never part of
+/// <see cref="CourseFingerprint"/> and physics never reads it.
+/// </summary>
+public sealed record Horizon(ElevationGrid Heights, LandCoverGrid? Cover);

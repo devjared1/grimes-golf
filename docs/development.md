@@ -13,6 +13,7 @@ comes from. For the tools to install, see [System requirements](../README.md#to-
 - [The iPad build](#the-ipad-build)
 - [Code layout](#code-layout)
 - [Course data](#course-data)
+- [Graphics](#graphics)
 - [Online play on one PC](#online-play-on-one-pc)
 
 ## Build and test
@@ -81,6 +82,8 @@ shots by themselves (`--demo-shots`, `--hole`, `--hit-at`, `--tune`) don't save 
 | `--reconnecting`, `--loading-screen`, `--celebrate=Birdie` | Shows the reconnecting banner, the loading screen, or a hole's score announcement |
 | `--players=Ann,Bob,Cat:L` | Players for this run (`:L` = left-handed) |
 | `--text-size=Large`, `--graphics=Ultra` | Display settings for this run |
+| `--no-hud`, `--no-flyover` | For graphics screenshots: hides the whole UI, and skips the hole flyover |
+| `--view=X,Z,up,heading,pitch` | Holds the camera at this course point (wu; X north, Z east), this far above the ground, looking along this course heading (degrees, 0 = +X) and pitched this much (negative = down), to compare the same view before and after a change |
 | `--game=Scramble`, `--holes=Back9`, `--wind=Breezy`, `--weather=Wet` | Game setup for this run (game: Stroke, Scramble, BestBall, MatchPlay) |
 | `--green-read` | Turns on the green heat map and grid (the grid is on by default; this adds the heat map) |
 | `--ball-on-green` | Puts the ball 6 yd short of the pin (needs `--course`), to check the flag, the grid and the putting view |
@@ -355,7 +358,8 @@ of `trees.csv.gz`; their values are in wu.
 ## Course data
 
 A course is a folder (`CoursePack.cs`): `course.json` (`id`, `name`, `place`, `description`, `version`), `map.osm`, and
-optionally `ground.dem` and `trees.csv.gz`. The app looks in two places: `courses\` beside the exe (in the project,
+optionally `ground.dem`, `trees.csv.gz` and the scenery's `horizon.dem` and `horizon.cover`
+(see [The land around a course](#the-land-around-a-course)). The app looks in two places: `courses\` beside the exe (in the project,
 `src/GrimesGolf.Godot/courses`), which ship with it, and `courses\` in the data folder, which are downloaded. If a
 course is in both, the higher `version` wins. To add one, see [Adding a course](#adding-a-course).
 
@@ -402,6 +406,41 @@ the 3DEP point cloud over the box from the public USGS Entwine point tiles on AW
 tree tops with their height and crown radius, grouped as single trees, groups of 2-5 and dense woods (one row per
 tree; `-Preview` also draws a PNG, in the cache folder, to check it by eye).
 
+### The land around a course
+
+Past the modeled ground (which stops 200 wu beyond the course), the game draws the real land out to the horizon from
+two more files in the course folder, both made by `./tools/fetch-horizon.ps1` (same bounding box as the map; it reaches
+4 km further on every side):
+
+- `horizon.dem`: 3DEP elevation at about 10 wu cells, in the same format as `ground.dem` (about 1.5 MB for Deer Run).
+- `horizon.cover`: what covers that land, from the USGS Annual National Land Cover Database at its 30 m cells
+  (`LandCoverGrid` in `Horizon.cs`: forest, pasture, crops, water, towns; about 20 KB).
+
+`HorizonGround.cs` draws it: a collar that starts from the modeled ground's own edge points and eases into the surveyed
+heights over 50 wu (so there's no step where the ground ends), then three rings of cells that double in size (10, 20
+and 40 wu; twice that on Low), then flat ground past the survey's edge. Woods are raised by a canopy's height and
+shaded as tree crowns; there are no tree models out there. The fog is thin enough for hills a few kilometers off to
+show through it.
+
+These files are **scenery only**. Physics never reads them, they aren't part of `CourseFingerprint` (a test pins
+Deer Run's), and a course without them, or with broken ones, loads and plays the same with the flat apron
+`TerrainGround.cs` always drew. The iPad build keeps the apron. `make-course.ps1` fetches them for new courses, and
+carries on without them if the services don't answer.
+
+
+## Graphics
+
+The 3D look is built in code (see [the graphics upgrade plan](graphics-upgrade-plan.md) for where it's going and
+the rules it keeps: nothing drawn may change where a ball goes). To compare a change, take the same views before and
+after:
+
+```bash
+godot --path src/GrimesGolf.Godot --windowed --resolution 1600x900 -- --course --hole=8 --graphics=High --no-hud --no-flyover --screenshot=pond.png --screenshot-delay=7
+```
+
+Useful views on Deer Run: the tee on hole 1, the tee on hole 2 (trees close by), hole 8 (a par 3 over a pond), hole 3
+(looking toward the edge of the property), `--range`, and any of them with `--weather=Wet`. `--view` holds the camera
+anywhere else.
 
 ## Online play on one PC
 

@@ -5,7 +5,8 @@ namespace GrimesGolf.Game;
 
 /// <summary>
 /// The ground of a course with real heights: one mesh following the <see cref="Terrain"/> grid (in chunks, so
-/// off-screen parts are culled), with an apron running out flat to the horizon, colored by a coverage texture of
+/// off-screen parts are culled), with the land around it (<see cref="HorizonGround"/>) or a flat apron running out to
+/// the horizon, colored by a coverage texture of
 /// the playing areas (fairway and tees, greens, bunkers, water). Coverage is anti-aliased when it's rasterized, so
 /// edges stay smooth even though the texture is about a world unit per texel.
 /// </summary>
@@ -158,7 +159,12 @@ public static class TerrainGround
                     MaterialOverride = material,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 });
-        parent.AddChild(new MeshInstance3D { Mesh = BuildApron(terrain), MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // Beyond the modeled ground: the land around the course if it came with it, else the flat apron. (The iPad keeps the apron.)
+        bool horizon = false;
+#if !GG_IOS
+        horizon = HorizonGround.Build(parent, course, terrain);
+#endif
+        if (!horizon) parent.AddChild(new MeshInstance3D { Mesh = BuildApron(terrain), MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
         // Ponds: a level water surface over the carved bed.
         var water = Scenery.Water(seeThrough: true);

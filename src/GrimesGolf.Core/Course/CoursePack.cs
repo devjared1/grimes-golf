@@ -5,7 +5,8 @@ namespace GrimesGolf.Core.Course;
 
 /// <summary>
 /// A course as a folder of files: <c>course.json</c> (who it is), <c>map.osm</c> (the OpenStreetMap data), and optionally
-/// <c>ground.dem</c> (<see cref="ElevationGrid"/>) and <c>trees.csv.gz</c> (<see cref="TreeSurvey"/>). Made by
+/// <c>ground.dem</c> (<see cref="ElevationGrid"/>), <c>trees.csv.gz</c> (<see cref="TreeSurvey"/>) and the scenery's
+/// <c>horizon.dem</c> and <c>horizon.cover</c> (<see cref="Horizon"/>). Made by
 /// <c>tools/make-course.ps1</c>.
 /// </summary>
 /// <param name="Id">Lower-case letters, digits and hyphens: the course's name on disk and in the catalog.</param>
@@ -15,6 +16,9 @@ namespace GrimesGolf.Core.Course;
 public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version)
 {
     public const string ManifestFile = "course.json", MapFile = "map.osm", GroundFile = "ground.dem", TreesFile = "trees.csv.gz";
+
+    /// <summary>Optional scenery files: the land for kilometers around (see <see cref="Horizon"/>). Not needed to play.</summary>
+    public const string HorizonFile = "horizon.dem", HorizonCoverFile = "horizon.cover";
 
     /// <summary>The name on the course list, and the one saved rounds and online lobbies know the course by.</summary>
     public string Title => Place == null ? Name : $"{Name} ({Place})";
@@ -52,7 +56,28 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     internal Course Load(bool ground, bool trees, bool shapeWater)
     {
         using var map = File.OpenRead(Path.Combine(Folder, MapFile));
-        return OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null);
+        var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null);
+        return course with { Horizon = new Lazy<Horizon?>(LoadHorizon) };
+    }
+
+    /// <summary>
+    /// The land around the course for the scenery, or null if the course has none (or its files can't be read: a
+    /// course never fails to load over scenery).
+    /// </summary>
+    public Horizon? LoadHorizon()
+    {
+        try
+        {
+            if (Optional(HorizonFile, ElevationGrid.Load) is not { } heights) return null;
+            LandCoverGrid? cover = null;
+            try { cover = Optional(HorizonCoverFile, LandCoverGrid.Load); }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { }
+            return new Horizon(heights, cover);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private T? Optional<T>(string file, Func<Stream, T> read) where T : class

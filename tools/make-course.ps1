@@ -3,7 +3,7 @@
   Makes a course folder: downloads its map, ground and trees for one box, writes course.json and checks it loads.
 
 .DESCRIPTION
-  Runs fetch-osm-course.ps1, fetch-elevation.ps1 and fetch-canopy.ps1 on the same box and puts the results in
+  Runs fetch-osm-course.ps1, fetch-elevation.ps1, fetch-horizon.ps1 and fetch-canopy.ps1 on the same box and puts the results in
   courses/<Id> at the top of the repository (not in git: they can be downloaded again). publish-courses.ps1 then
   makes them downloadable. Use find-course.ps1 to get the box. Making a course again raises its version, which is how
   players get offered the update.
@@ -48,7 +48,15 @@ if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory $work | Out-Null
 try {
     & "$PSScriptRoot/fetch-osm-course.ps1" -Bbox $Bbox -Out "$work/map.osm"
-    if (-not $NoElevation) { & "$PSScriptRoot/fetch-elevation.ps1" -Bbox $Bbox -Out "$work/ground.dem" }
+    if (-not $NoElevation) {
+        & "$PSScriptRoot/fetch-elevation.ps1" -Bbox $Bbox -Out "$work/ground.dem"
+        # The land around the course, for the view from it. The course plays the same without it, so a failure here isn't one.
+        try { & "$PSScriptRoot/fetch-horizon.ps1" -Bbox $Bbox -Out $work }
+        catch {
+            Write-Warning "Couldn't fetch the land around the course ($($_.Exception.Message)); it will have flat ground beyond it."
+            Remove-Item "$work/horizon.dem", "$work/horizon.cover" -ErrorAction SilentlyContinue
+        }
+    }
     if (-not $NoTrees) { & "$PSScriptRoot/fetch-canopy.ps1" -Bbox $Bbox -Out "$work/trees.csv.gz" -Cache $lidar }
 
     if ($PublicName) {

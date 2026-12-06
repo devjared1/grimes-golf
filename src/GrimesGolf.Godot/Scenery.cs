@@ -193,7 +193,8 @@ public static class Scenery
                 // Distance haze tinted by the sky behind it (aerial perspective), not painted over the sky itself.
                 FogEnabled = true,
                 FogLightColor = new Color(0.74f, 0.82f, 0.90f),
-                FogDensity = 0.0006f,
+                // (Thin enough that the hills a few kilometers off still show through it.)
+                FogDensity = 0.0003f,
                 FogAerialPerspective = 0.6f,
                 FogSkyAffect = 0.0f,
                 AdjustmentEnabled = true,

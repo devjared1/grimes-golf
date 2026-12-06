@@ -47,6 +47,15 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// <summary>Ground heights, if elevation data was loaded (null = flat).</summary>
     public Terrain? Terrain { get; init; }
 
+    /// <summary>Where the course is on the earth (mapped courses), for lining scenery data up with it. Not used by play.</summary>
+    public GeoFrame? Frame { get; init; }
+
+    /// <summary>
+    /// The land for kilometers around, for the scenery (read from the course's files the first time it's asked for;
+    /// its value is null if the course has none). Not used by play, and not part of <see cref="CourseFingerprint"/>.
+    /// </summary>
+    public Lazy<Horizon?>? Horizon { get; init; }
+
     /// <summary>Set for a practice green (<see cref="PracticeGreen"/>): there's no tee, out-of-bounds line or yardage to draw.</summary>
     public PracticeKind? Practice { get; init; }
 
