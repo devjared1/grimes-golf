@@ -165,12 +165,17 @@ public partial class WeatherLook : Node3D
             sky.SetShaderParameter("energy", k.SkyEnergy);
             sky.SetShaderParameter("sun_fill", 2.0f * (1 - k.Overcast));
         }
+        // What water mirrors (on every preset, whichever sky is shown).
+        RenderingServer.GlobalShaderParameterSet("sky_zenith", Tone(k.Zenith, k.SkyEnergy, 0));
+        RenderingServer.GlobalShaderParameterSet("sky_horizon", Tone(k.Horizon, k.SkyEnergy, 0));
+        RenderingServer.GlobalShaderParameterSet("sky_cloud", Tone(k.CloudLit.Lerp(k.CloudDark, 0.35f + 0.4f * k.Overcast), k.SkyEnergy, k.Overcast));
         RenderingServer.GlobalShaderParameterSet("ground_wet", k.Overcast);   // (the ground is soaked just when the sky is closed in)
         RenderingServer.GlobalShaderParameterSet("cloud_cover", new Vector4(k.Cover, 0.16f, k.CloudBase, 0));
         RenderingServer.GlobalShaderParameterSet("cloud_shadow", new Vector4(_drifted.X, _drifted.Y, Scenery.CloudTile, k.ShadowDark));
     }
 
     private static Vector3 Rgb(Color c) => new(c.R, c.G, c.B);
+    private static Vector4 Tone(Color c, float energy, float a) => new(c.R * energy, c.G * energy, c.B * energy, a);
 
     /// <summary>Rain: thin streaks falling through a box around the camera (in world space, so they don't swing with it).</summary>
     private GpuParticles3D BuildRain()

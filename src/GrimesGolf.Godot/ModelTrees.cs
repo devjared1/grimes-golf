@@ -314,7 +314,7 @@ public static class ModelTrees
         RenderingServer.GlobalShaderParameterSet("scenery_wind", new Vector4(along.X, along.Y, blowsToward == null ? 0 : (float)mph, 0));
     }
 
-    private static void EnsureGlobals()
+    internal static void EnsureGlobals()
     {
         if (_globals) return;
         _globals = true;

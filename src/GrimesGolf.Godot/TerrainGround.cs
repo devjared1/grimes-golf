@@ -33,7 +33,7 @@ public static class TerrainGround
         global uniform vec4 cup_hole;
         varying float steep;   // 0 on level ground, rising with the slope
         varying vec3 world_pos;
-        """ + Scenery.TurfGlsl + Scenery.WaterGlsl + Scenery.CloudGlsl + Scenery.ShadeGlsl + """
+        """ + Scenery.TurfGlsl + Scenery.CloudGlsl + Scenery.ShadeGlsl + Scenery.WaterGlsl + """
         void vertex() {
             world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             steep = 1.0 - normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
@@ -143,8 +143,8 @@ public static class TerrainGround
             float sheen = g * (1.0 - s) * (1.0 - w);
             // Soaked ground shines: grass most, sand a little.
             float dry = mix(0.9, 0.55, sheen);
-            ROUGHNESS = mix(mix(dry, mix(0.6, 0.38, 1.0 - s), ground_wet), 0.04, open_water);
-            SPECULAR = mix(mix(mix(0.25, 0.42, sheen), 0.5, ground_wet), 0.5, open_water);
+            ROUGHNESS = mix(mix(dry, mix(0.6, 0.52, 1.0 - s), ground_wet), 0.04, open_water);
+            SPECULAR = mix(mix(mix(0.25, 0.42, sheen), 0.4, ground_wet), 0.5, open_water);
         }
         """;
 

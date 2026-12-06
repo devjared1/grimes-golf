@@ -498,8 +498,23 @@ on Ultra (RTX 4060, 1080p).
   mark where a ball falls steeply onto a green: decals, the newest 24, wiped on a new hole. They change nothing
   about how a ball rolls.
 
-All of this costs Low about 4% (roughly 245 frames a second where it had 256 on hole 8, RTX 4060, 1080p); Ultra
-measures the same as before.
+### Water
+
+Ponds are level sheets over the carved bed (`Scenery.Water`); creeks are part of the ground and share the ripples
+(`Scenery.WaterGlsl`).
+
+- **Depth and the shore.** How deep the water is under a pixel comes from the depth buffer: clear over the shallows
+  where the bed shows, dark in the middle, with small waves lapping at the edge and a broken line of foam.
+- **Reflection on every preset.** The water makes its own mirror image (`water_mirror`): the sky's colors as the
+  weather has them (`sky_zenith`, `sky_horizon`, `sky_cloud`, set by `WeatherLook`), the clouds that are really
+  overhead (the same `cloud_amount` the sky and the shadows use), and low down the dark of the woods, so a pond in
+  front of trees isn't sky-blue to its far bank. It needs nothing on screen, so Low gets it too; the sun's glint is
+  still the engine's.
+- **Wind and rain.** The chop grows with the wind and runs before it (`scenery_wind`, shared with the trees), and in
+  Wet weather raindrops spread rings (`rain_rings`).
+
+The ground and the water together cost Low about 6% (roughly 240 frames a second where it had 256 on hole 8, RTX
+4060, 1080p); Ultra measures the same as before.
 
 ## Online play on one PC
 

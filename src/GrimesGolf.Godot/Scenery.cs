@@ -181,8 +181,8 @@ public static class Scenery
             ALBEDO = c * detail * cloud_light(world_pos, TIME, PROJECTION_MATRIX) * ground_shade_at(world_pos) * mix(1.0, 0.74, ground_wet);
             NORMAL_MAP = fine > 0.5 ? photo_bump(fine_normal, world_pos.xz, turf_tile) : photo_bump(grass_normal, world_pos.xz, turf_tile);
             NORMAL_MAP_DEPTH = turf_bump;
-            ROUGHNESS = mix(0.9, 0.42, ground_wet);
-            SPECULAR = mix(0.25, 0.45, ground_wet);
+            ROUGHNESS = mix(0.9, 0.52, ground_wet);
+            SPECULAR = mix(0.25, 0.4, ground_wet);
         }
         """;
 
@@ -364,6 +364,10 @@ public static class Scenery
         RenderingServer.GlobalShaderParameterAdd("ground_shade_box", RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
         RenderingServer.GlobalShaderParameterAdd("ground_wet", RenderingServer.GlobalShaderParameterType.Float, 0f);
         RenderingServer.GlobalShaderParameterAdd("ground_detail", RenderingServer.GlobalShaderParameterType.Float, 0f);
+        RenderingServer.GlobalShaderParameterAdd("sky_zenith", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0.085f, 0.20f, 0.52f, 0));
+        RenderingServer.GlobalShaderParameterAdd("sky_horizon", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0.50f, 0.64f, 0.84f, 0));
+        RenderingServer.GlobalShaderParameterAdd("sky_cloud", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(1.2f, 1.2f, 1.2f, 0));
+        ModelTrees.EnsureGlobals();   // (the wind, which water shares with the trees)
         // Big soft blobs (a tileable noise, thresholded in CloudGlsl) drifting at 4 wu/s, about a third of the ground shaded.
         var noise = new NoiseTexture2D
         {
@@ -448,37 +452,81 @@ public static class Scenery
     /// far water doesn't shimmer.
     /// </summary>
     public const string WaterGlsl = """
+        global uniform vec4 scenery_wind;   // the way the wind blows (x, z), its speed (mph)
+        global uniform vec4 sky_zenith;     // the sky's colors as the weather has them, for water to reflect
+        global uniform vec4 sky_horizon;
+        global uniform vec4 sky_cloud;      // sunlit cloud (rgb); 1 under a closed-in sky (a)
         float water_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float water_noise(vec2 p) {
             vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(water_hash(i), water_hash(i + vec2(1, 0)), f.x), mix(water_hash(i + vec2(0, 1)), water_hash(i + vec2(1, 1)), f.x), f.y);
         }
+        // Smooth noise without a grid in it (the clouds' texture, read small; needs CloudGlsl).
+        float water_grain(vec2 p) { return textureLod(cloud_noise, p, 0.0).r; }
         float water_height(vec2 p, float t) {
-            return sin(dot(p, vec2(0.82, 0.57)) * 1.7 + t * 1.3) * 0.5
+            // The wind raises a chop that runs before it: a breath leaves the water nearly glassy, 20 mph roughens it.
+            float blow = clamp(scenery_wind.z / 12.0, 0.2, 1.7);
+            vec2 run = scenery_wind.xy * t * (0.25 + 0.45 * blow);
+            return (sin(dot(p, vec2(0.82, 0.57)) * 1.7 + t * 1.3) * 0.5
                  + sin(dot(p, vec2(-0.45, 0.89)) * 2.9 + t * 1.9) * 0.3
-                 + sin(dot(p, vec2(0.97, -0.24)) * 5.3 + t * 2.7) * 0.15
-                 + (water_noise(p * 3.0 + vec2(t * 0.4, t * 0.25)) - 0.5) * 0.4
-                 + (water_noise(p * 9.0 - vec2(t * 0.7, t * 0.3)) - 0.5) * 0.12;
+                 + sin(dot(p, vec2(0.97, -0.24)) * 5.3 + t * 2.7) * 0.15) * (0.55 + 0.45 * blow)
+                 + ((water_grain((p - run) / 5.3) - 0.5) * 0.9
+                 + (water_grain((p - run * 1.3) / 1.7 + 0.37) - 0.5) * 0.3) * blow * 1.6;
         }
-        vec3 water_normal(vec2 p, float t) {
+        // Rings spreading from raindrops (as a slope): each cell of a grid has a drop now and then, somewhere in it.
+        vec2 rain_rings(vec2 p, float t) {
+            vec2 sum = vec2(0.0);
+            for (int k = 0; k < 2; k++) {
+                vec2 q = p * (k == 0 ? 1.9 : 2.7) + float(k) * 17.3;
+                vec2 cell = floor(q);
+                float h = water_hash(cell + float(k) * 7.0);
+                float life = fract(t * (0.8 + 0.3 * h) + h * 5.0);
+                vec2 d = fract(q) - 0.5 - (vec2(water_hash(cell + 3.1), water_hash(cell + 9.7)) - 0.5) * 0.4;
+                float r = length(d), front = life * 0.42;
+                float ring = sin((r - front) * 55.0) * smoothstep(0.07, 0.0, abs(r - front)) * (1.0 - life) * (1.0 - life);
+                sum += d / max(r, 0.001) * ring;
+            }
+            return sum;
+        }
+        // The surface's slope (x, z), calmed with distance so far water doesn't shimmer. Needs ShadeGlsl (ground_wet).
+        vec2 water_slope(vec2 p, float t) {
             const float e = 0.04;
             float h = water_height(p, t);
             vec2 slope = vec2(water_height(p + vec2(e, 0.0), t) - h, water_height(p + vec2(0.0, e), t) - h) / e;
             float calm = 1.0 / (1.0 + length(fwidth(p)) * 6.0);
-            return normalize(vec3(-slope * 0.06 * calm, 1.0)) * 0.5 + 0.5;
+            if (ground_wet > 0.01) slope += rain_rings(p, t) * 6.0 * ground_wet * calm;
+            return slope * 0.06 * calm;
+        }
+        vec3 water_normal(vec2 p, float t) {
+            return normalize(vec3(-water_slope(p, t), 1.0)) * 0.5 + 0.5;
+        }
+        // What the water mirrors along a direction (pointing up and away from it): the sky's own colors and the clouds
+        // that are really up there (CloudGlsl), and low down the dark of the woods around the course, so a pond in
+        // front of trees isn't sky-blue to its far bank. This is the reflection on every preset; nothing on screen is
+        // needed for it.
+        vec3 water_mirror(vec3 world, vec3 r) {
+            float up = clamp(r.y, 0.0, 1.0);
+            vec3 c = mix(sky_horizon.rgb, sky_zenith.rgb, pow(up, 0.45));
+            vec2 over = world.xz + r.xz * (cloud_cover.z / (up + 0.05));
+            float cloud = smoothstep(cloud_cover.x - 0.03, cloud_cover.x + 0.2, cloud_amount(over));
+            // (Clouds low in the reflection are far off and hazed, as in the sky.)
+            c = mix(c, mix(sky_cloud.rgb, sky_horizon.rgb, 0.35 + 0.5 * (1.0 - smoothstep(0.05, 0.4, up))), cloud * mix(0.85, 1.0, sky_cloud.a));
+            vec3 woods = vec3(0.035, 0.07, 0.03) * (0.5 + dot(sky_horizon.rgb, vec3(0.6)));
+            return mix(c, woods, (1.0 - smoothstep(0.035, 0.13, up)) * 0.88);
         }
         """;
 
     private const string WaterShader = """
         shader_type spatial;
-        render_mode blend_mix, cull_disabled, depth_draw_always;
+        // (The sky's light on water is its reflection, which this shader makes itself: see water_mirror.)
+        render_mode blend_mix, cull_disabled, depth_draw_always, ambient_light_disabled;
         uniform vec3 deep_color : source_color;
         uniform vec3 shallow_color : source_color;
         // 1 = see the bed through shallow water (needs real ground under it); 0 = opaque (the flat test holes).
         uniform float see_through = 1.0;
         uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
         varying vec3 world_pos;
-        """ + WaterGlsl + """
+        """ + CloudGlsl + ShadeGlsl + WaterGlsl + """
         void vertex() {
             world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             TANGENT = vec3(1.0, 0.0, 0.0);
@@ -494,15 +542,29 @@ public static class Scenery
                 float along = (VERTEX.z - bed.z) / max(-ray.z, 0.05);
                 depth = max(along, 0.0) * abs(dot(ray, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
             }
-            float murk = 1.0 - exp(-depth * 1.8);
-            NORMAL_MAP = water_normal(world_pos.xz, TIME);
-            float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-            float fresnel = pow(1.0 - facing, 4.0);
+            // Clear over the shallows, where the bed shows; green then dark as it deepens.
+            float murk = 1.0 - exp(-depth * 1.5);
+            vec2 slope = water_slope(world_pos.xz, TIME);
+            // Where the water thins out on the bank it laps: small waves running in to the edge.
+            float edge = 1.0 - smoothstep(0.0, 0.35, depth);
+            slope += vec2(0.8, 0.6) * sin(depth * 38.0 + TIME * 2.4 + water_noise(world_pos.xz * 0.7) * 6.0) * edge * 0.035;
+            NORMAL_MAP = normalize(vec3(-slope, 1.0)) * 0.5 + 0.5;
+            vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+            vec3 eye = normalize(CAMERA_POSITION_WORLD - world_pos);
+            float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 5.0);
+            vec3 mirrored = reflect(-eye, n);
+            mirrored.y = abs(mirrored.y);
+            vec3 mirror = water_mirror(world_pos, mirrored) * cloud_light(world_pos, TIME, PROJECTION_MATRIX);
             // A thin, broken line of foam where the water meets the bank.
-            float foam = (1.0 - smoothstep(0.0, 0.1, depth)) * smoothstep(0.35, 0.75, water_noise(world_pos.xz * 5.0 + vec2(TIME * 0.3, -TIME * 0.2)));
-            ALBEDO = mix(mix(shallow_color, deep_color, murk), vec3(0.75, 0.78, 0.74), foam * 0.6);
-            ALPHA = clamp(mix(0.3, 0.94, murk) + fresnel * 0.6 + foam * 0.4, 0.0, 1.0) * smoothstep(0.0, 0.03, depth);
-            ROUGHNESS = mix(0.03, 0.4, foam);
+            float foam = (1.0 - smoothstep(0.0, 0.1, depth)) * smoothstep(0.42, 0.62, water_grain(world_pos.xz / 2.3 + vec2(TIME * 0.02, -TIME * 0.013)));
+            vec3 body = mix(mix(shallow_color, deep_color, murk), vec3(0.75, 0.78, 0.74), foam * 0.6);
+            ALBEDO = body;
+            float alpha = clamp(mix(0.25, 0.96, murk) + foam * 0.4, 0.0, 1.0);
+            alpha = mix(alpha, 1.0, fresnel) * smoothstep(0.0, 0.03, depth);
+            ALPHA = alpha;
+            // The sky's light: its glow inside the water, and its picture on the surface.
+            EMISSION = body * sky_horizon.rgb * 0.45 * (1.0 - fresnel) + mirror * fresnel * (1.0 - foam * 0.6);
+            ROUGHNESS = mix(0.05, 0.4, foam);
             SPECULAR = 0.5;
         }
         """;
