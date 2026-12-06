@@ -442,6 +442,24 @@ Useful views on Deer Run: the tee on hole 1, the tee on hole 2 (trees close by),
 (looking toward the edge of the property), `--range`, and any of them with `--weather=Wet`. `--view` holds the camera
 anywhere else.
 
+### Trees
+
+Up to the horizon's woods, each tree stands where it was surveyed (`trees.csv.gz`), at its measured height and spread.
+With the tree models built (`./tools/trees/build.ps1`, which needs Blender; see [tools/trees/README.md](../tools/trees/README.md)),
+`ModelTrees.cs` draws seven species of north Alabama (white oak, water oak, sweetgum, tulip poplar, loblolly and
+shortleaf pine, eastern redcedar), each in three builds, chosen per tree by `TreeCatalog` in Core: its kind from
+`TreeShape` as before, its species mostly that of the trees around it, its build the one nearest its own proportions.
+A tree is the full model up close, a light model further off and a card with a picture of it (from the right side,
+lit by baked normals) beyond that; each tree chooses by its own distance in the vertex shader and cross-fades with a
+dither. The distances per preset are `Ranges` in `ModelTrees.cs`; leaves and limbs move with the hole's wind.
+
+The models are **not in git** (about 150 MB): a clone without them, the Low preset and the iPad draw the trees
+`TreeFactory.cs` builds in code. Every model sits inside the shape `TreeShape` flies balls past (the build checks it,
+and a test checks the build's copy of the shape), so which tree is drawn changes nothing about play.
+
+On an RTX 4060 at 1080p, hole 8 of Deer Run runs at about 155 frames a second on Medium, 110 on High and 68 on Ultra
+with the models (166, 117 and 82 with the built-in trees).
+
 ## Online play on one PC
 
 Run a relay locally:

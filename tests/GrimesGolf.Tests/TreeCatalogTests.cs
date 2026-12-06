@@ -1,0 +1,118 @@
+using System.Text.Json;
+using GrimesGolf.Core.Course;
+using Xunit;
+
+namespace GrimesGolf.Tests;
+
+/// <summary>The list of tree models (scenery), and that the models' maker and the game agree on the shape a ball meets.</summary>
+public sealed class TreeCatalogTests
+{
+    private const string Json = """
+        { "format": 1, "impostor": { "frames": 8, "span": 1.36, "center": [0, 0.5, 0] }, "species": [
+          { "id": "oak", "name": "Oak", "kind": "broadleaf", "stands": false, "share": 1, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "furrowed", "barkTile": 1.5,
+            "variants": [ { "id": "oak-1", "aspect": 0.6 }, { "id": "oak-2", "aspect": 0.9 }, { "id": "oak-3", "aspect": 1.1 } ] },
+          { "id": "gum", "name": "Gum", "kind": "broadleaf", "stands": false, "share": 1, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "furrowed", "barkTile": 1.5, "variants": [ { "id": "gum-1", "aspect": 0.7 } ] },
+          { "id": "pine", "name": "Pine", "kind": "conifer", "stands": true, "share": 2, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "plated", "barkTile": 1.5, "variants": [ { "id": "pine-1", "aspect": 0.5 } ] }
+        ] }
+        """;
+
+    [Fact]
+    public void ReadsTheListTheToolWrites()
+    {
+        var c = TreeCatalog.Parse(Json)!;
+        Assert.Equal(3, c.Species.Count);
+        Assert.Equal((8, 1.36), (c.Frames, c.Span));
+        Assert.Equal((0, 0.5, 0), c.Center);
+        Assert.True(c.Species[2].Conifer);
+        Assert.Equal("oak-2", c.Species[0].Variants[1].Id);
+        Assert.Equal(0.2f, c.Species[0].LeafColor[1]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{}")]
+    [InlineData("""{ "format": 2, "impostor": { "frames": 8, "span": 1, "center": [0, 0, 0] }, "species": [] }""")]
+    [InlineData("""{ "format": 1, "impostor": { "frames": 8, "span": 1, "center": [0, 0, 0] }, "species": [] }""")]
+    public void AListItCannotUseIsNoList(string json) => Assert.Null(TreeCatalog.Parse(json));
+
+    [Fact]
+    public void ATreeGetsAModelOfItsOwnKindBuiltMostLikeIt()
+    {
+        var c = TreeCatalog.Parse(Json)!;
+        for (int i = 0; i < 500; i++)
+        {
+            double x = i * 13.7 - 900, z = i * 7.3 - 400;
+            var pine = c.Choose(x, z, conifer: true, 0.5)!.Value;
+            Assert.True(c.Species[pine.Species].Conifer);
+            var leafy = c.Choose(x, z, conifer: false, 1.3)!.Value;
+            Assert.False(c.Species[leafy.Species].Conifer);
+            if (leafy.Species == 0) Assert.Equal(2, leafy.Variant);   // the widest oak for a wide tree
+            Assert.Equal(leafy, c.Choose(x, z, conifer: false, 1.3));   // the same every time
+        }
+        Assert.Equal(0, c.Choose(3, 4, false, 0.5) is { Species: 0 } o ? o.Variant : 0);
+    }
+
+    [Fact]
+    public void EverySpeciesTurnsUpAndNeighborsMostlyMatch()
+    {
+        var c = TreeCatalog.Parse(Json)!;
+        var seen = new int[c.Species.Count];
+        int pairs = 0, same = 0;
+        for (int i = 0; i < 4000; i++)
+        {
+            double x = i % 80 * 31.0, z = i / 80 * 29.0;
+            int a = c.Choose(x, z, false, 0.8)!.Value.Species, b = c.Choose(x + 3, z + 2, false, 0.8)!.Value.Species;
+            seen[a]++;
+            pairs++;
+            if (a == b) same++;
+        }
+        Assert.True(seen[0] > 800 && seen[1] > 800, $"oak {seen[0]}, gum {seen[1]}");
+        Assert.True(same > pairs * 0.65, $"{same} of {pairs} neighbors match");
+    }
+
+    [Fact]
+    public void NoModelOfAKindMeansNoChoice()
+    {
+        var c = TreeCatalog.Parse(Json.Replace("\"conifer\"", "\"broadleaf\""))!;
+        Assert.Null(c.Choose(1, 2, conifer: true, 0.5));
+    }
+
+    /// <summary>
+    /// tools/trees/envelope.json is the model maker's copy of <see cref="TreeShape"/>: every model is grown to fill,
+    /// and checked to stay inside, the shape it describes. If the two differ, balls would hit air or pass through leaves.
+    /// </summary>
+    [Fact]
+    public void TheModelMakersShapeIsTheOneBallsMeet()
+    {
+        string folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "GrimesGolf.sln"))) folder = Path.GetDirectoryName(folder)!;
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "tools", "trees", "envelope.json")));
+        var conifer = doc.RootElement.GetProperty("conifer");
+        var broadleaf = doc.RootElement.GetProperty("broadleaf");
+        double D(JsonElement e, string name) => e.GetProperty(name).GetDouble();
+
+        Assert.Equal(TreeShape.ConiferReach, D(conifer, "reach"));
+        Assert.Equal(TreeShape.BroadleafReach, D(broadleaf, "reach"));
+        Assert.Equal(TreeShape.Sunk, D(doc.RootElement, "sunk"));
+
+        // The same curve as treegen.py's crown_reach, level by level, for a tree 20 tall whose mesh is 10 wide.
+        var tree = new CourseTree(new P2(0, 0), 20, 4, default);
+        const double width = 10;
+        for (int i = 0; i <= 200; i++)
+        {
+            double y = i / 200.0;
+            double k = Math.Clamp((y - D(conifer, "bottom")) / D(conifer, "tierSpan"), 0, 1);
+            double rim = 0.33 * Math.Pow(1 - k * 0.92, 0.9) + 0.02;
+            if (y > D(conifer, "tierTop")) rim *= (1 - y) / (1 - D(conifer, "tierTop"));
+            if (y < D(conifer, "bottom")) rim = 0;
+            Assert.Equal(TreeShape.CrownRadiusAt(tree, true, width, y * 20), rim * width, 9);
+
+            double v = (y - D(broadleaf, "middle")) / D(broadleaf, "halfHeight");
+            double egg = Math.Abs(v) >= 1 ? 0 : D(broadleaf, "reach") * Math.Sqrt(1 - v * v);
+            Assert.Equal(TreeShape.CrownRadiusAt(tree, false, width, y * 20), egg * width, 9);
+        }
+    }
+}

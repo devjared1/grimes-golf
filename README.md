@@ -38,8 +38,8 @@ Built with Godot 4.7 (.NET) and C#. Windows only, because it talks to the monito
 - **A launch monitor hits the shots**: without one you can browse the courses, aim and read greens, but nothing can be hit
   from the screen.
 - **Real courses**: Deer Run (Moulton, AL), all 18 holes from OpenStreetMap, on lidar elevation (about 3 ft resolution), with its
-  ~9,900 real trees at their measured height and spread, and the real hills, woods and farmland around it out to the
-  horizon.
+  ~9,900 real trees at their measured height and spread (oaks, sweetgums, tulip poplars, pines and cedars modeled
+  down to the leaf, moving in the wind), and the real hills, woods and farmland around it out to the horizon.
 - **Own physics engine**: aerodynamic flight, wind, altitude and weather, bounce and roll by surface, slopes,
   sloping and rough lies, putts that break and lip out. Every value can be adjusted in a physics tuner.
 - **Games for 1-4 players**: stroke play, scramble, best ball and match play; full 18, front or back 9, or par 3s;
@@ -232,6 +232,8 @@ See [ROADMAP.md](ROADMAP.md). Next up: proving it on real hardware (0.8), the 1.
 - Elevation and tree data: [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program) lidar, public
   domain.
 - Land cover around the course: [USGS Annual National Land Cover Database](https://www.usgs.gov/centers/eros/science/annual-national-land-cover-database), public domain.
+- Tree models: made by this repository's own scripts with [Blender](https://www.blender.org) (`tools/trees`); bark
+  photos from ambientCG, CC0.
 - Sky and ground textures: Poly Haven and ambientCG, CC0 (see
   [assets/CREDITS.md](src/GrimesGolf.Godot/assets/CREDITS.md)).
 - Square Golf protocol: the community reverse-engineering notes in `divotmaker/allsquare`.

@@ -336,6 +336,7 @@ public partial class Main : Node3D
         _course?.ShowBallInGimme(_courseMode ? _player.BallPosition : null);   // green while the ball is inside it
         // Trees between the camera and the ball are thinned to ghosts so the ball can be seen.
         TreeFactory.SeeThrough(_courseMode ? GetViewport().GetCamera3D()?.GlobalPosition : null, _player.BallPosition);
+        if (GetViewport().GetCamera3D() is { } camera) ModelTrees.SetEye(camera.GlobalPosition);   // trees pick their detail by distance
         UpdateReady();
         RunDevTools(delta);
     }

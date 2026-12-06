@@ -11,4 +11,17 @@ All assets here are CC0 (public domain): no attribution is required, but it's re
 Each course's `horizon.dem` and `horizon.cover` (the land around it) come from the USGS 3D Elevation Program and the
 USGS Annual National Land Cover Database, both public domain, fetched by `tools/fetch-horizon.ps1`.
 
-Trees are generated in code (`TreeFactory.cs`), not from model files. Sounds are too (`SoundSynth.cs`), not from recordings.
+The built-in trees are generated in code (`TreeFactory.cs`); the modeled ones are described below. Sounds are too (`SoundSynth.cs`), not from recordings.
+
+## Tree models (`scenery/trees`, not kept in git)
+
+Made by `tools/trees/build.ps1` (see `tools/trees/README.md`): every tree, leaf texture and far-off picture is
+modeled and rendered by the scripts there with [Blender](https://www.blender.org), from the numbers in
+`tools/trees/species`. Nothing is taken from elsewhere except the bark photos:
+
+| File | Source | License |
+| --- | --- | --- |
+| `bark/furrowed.jpg` | [ambientCG Bark001](https://ambientcg.com/view?id=Bark001) (color map) | CC0 |
+| `bark/plated.jpg` | [ambientCG Bark014](https://ambientcg.com/view?id=Bark014) (color map) | CC0 |
+| `bark/stringy.jpg` | [ambientCG Bark012](https://ambientcg.com/view?id=Bark012) (color map) | CC0 |
+| `bark/smooth.jpg` | [ambientCG Bark007](https://ambientcg.com/view?id=Bark007) (color map) | CC0 |

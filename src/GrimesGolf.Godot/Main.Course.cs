@@ -287,6 +287,7 @@ public partial class Main
         var rules = match.Rules;
         _course?.SetGimmeCircles(rules.GimmeUnits, rules.AutoPutt ? rules.SecondCircleUnits : 0);
         _course?.SetFlagWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI);
+        ModelTrees.SetWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
         // With real ground the ball sits on it; on a flat course it sits on the raised green layer.
         var terrain = course.Terrain;
         _player.GroundTop = terrain != null ? 0f : Scenery.GreenTop;

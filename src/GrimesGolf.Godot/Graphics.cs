@@ -44,6 +44,7 @@ public static class Graphics
     public static void Apply(GraphicsQuality q, Viewport view, WorldEnvironment world, DirectionalLight3D sun)
     {
         Current = q;
+        ModelTrees.SetQuality(q);
         var p = For(q);
         view.Msaa3D = p.Msaa;
         view.UseTaa = p.Taa;

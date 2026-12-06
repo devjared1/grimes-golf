@@ -1,0 +1,104 @@
+{
+  "id": "white-oak",
+  "name": "White oak",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 1.0,
+  "height": 15,
+  "variants": [
+    {
+      "aspect": 0.62,
+      "seed": 101
+    },
+    {
+      "aspect": 0.88,
+      "seed": 102
+    },
+    {
+      "aspect": 1.08,
+      "seed": 103
+    }
+  ],
+  "grow": {
+    "points": 2600,
+    "shell": 0.72,
+    "step": 0.4,
+    "influence": 4.0,
+    "kill": 1.25,
+    "trunk": 0.02,
+    "lift": 0.04,
+    "shape": "egg",
+    "clumps": 9,
+    "clump_size": 0.33,
+    "stray": 0.06,
+    "dents": 5,
+    "dent": 0.42
+  },
+  "bark": {
+    "texture": "furrowed",
+    "color": [
+      0.13,
+      0.115,
+      0.1
+    ],
+    "trunk": 0.026,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.6
+  },
+  "foliage": {
+    "color": [
+      0.085,
+      0.17,
+      0.04
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.35,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.25,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.12,
+    "lod0_cards": 2600,
+    "lod1_cards": 520,
+    "lod1_scale": 1.9
+  },
+  "leaf": {
+    "spray_kind": "broadleaf",
+    "spray": 0.9,
+    "length": 0.15,
+    "gap": 0.45,
+    "shape": {
+      "kind": "lobed",
+      "width": 0.55,
+      "lobes": 3.5,
+      "depth": 0.5
+    },
+    "color": [
+      0.16,
+      0.3,
+      0.08
+    ],
+    "rib": [
+      0.3,
+      0.42,
+      0.16
+    ],
+    "twig": [
+      0.2,
+      0.15,
+      0.1
+    ],
+    "vary": 0.1,
+    "fold": 0.12,
+    "curl": 0.12
+  }
+}

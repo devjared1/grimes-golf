@@ -1,0 +1,7 @@
+{
+  "_comment": "Bark photos by kind of bark: CC0 materials from ambientCG (https://ambientcg.com), downloaded by build.ps1. Only the color map is used, and only its variation (each species has its own bark color).",
+  "furrowed": "Bark001",
+  "plated": "Bark014",
+  "stringy": "Bark012",
+  "smooth": "Bark007"
+}

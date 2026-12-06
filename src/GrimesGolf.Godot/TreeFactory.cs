@@ -134,7 +134,7 @@ public static class TreeFactory
     public static void SeeThrough(Vector3? camera, Vector3? ball)
     {
         bool on = camera != null && ball != null;
-        foreach (var m in new[] { _foliage, _foliageUnderCards, _bark, LeafCards.MadeBroadleaf, LeafCards.MadeConifer })
+        foreach (var m in new[] { _foliage, _foliageUnderCards, _bark, LeafCards.MadeBroadleaf, LeafCards.MadeConifer }.Concat(ModelTrees.SeeThroughMaterials))
         {
             if (m == null) continue;
             m.SetShaderParameter("see_on", on ? 1f : 0f);
@@ -180,6 +180,18 @@ public static class TreeFactory
     private static void Plant(Node3D parent, List<(Vector3 At, float Height, float Width, bool Conifer)> plants, RandomNumberGenerator rng)
     {
         if (plants.Count == 0) return;
+        // Turned at random and leaning up to about 3° (about a horizontal axis at a random bearing).
+        var placed = plants.Select(p =>
+        {
+            float bearing = rng.RandfRange(0, Mathf.Tau);
+            var leanAxis = new Vector3(Mathf.Cos(bearing), 0, Mathf.Sin(bearing));
+            var basis = new Basis(Vector3.Up, rng.RandfRange(0, Mathf.Tau)) * new Basis(leanAxis, rng.RandfRange(0, 0.05f))
+                        * Basis.FromScale(new Vector3(p.Width, p.Height, p.Width));
+            return (Xform: new Transform3D(basis, p.At - new Vector3(0, (float)TreeShape.Sunk, 0)), p.Height, p.Width, p.Conifer, Shade: rng.RandfRange(-1, 1));
+        }).ToList();
+        // The trees there are Blender-made models for; the rest (all of them without the models) are built here.
+        placed = ModelTrees.Plant(parent, placed, p => p);
+        if (placed.Count == 0) return;
         if (_coniferNear == null)
         {
             var cards = new LeafCards.Builder();
@@ -198,20 +210,15 @@ public static class TreeFactory
         _trunkFar ??= Trunk(sides: 6, branches: false);
 
         var chunks = new Dictionary<(int, int), List<(Transform3D Xform, Color Tint, bool Conifer)>>();
-        foreach (var (at, height, width, conifer) in plants)
+        foreach (var (xform, _, _, conifer, shade) in placed)
         {
-            // Turned at random and leaning up to about 3° (about a horizontal axis at a random bearing).
-            float bearing = rng.RandfRange(0, Mathf.Tau);
-            var leanAxis = new Vector3(Mathf.Cos(bearing), 0, Mathf.Sin(bearing));
-            var basis = new Basis(Vector3.Up, rng.RandfRange(0, Mathf.Tau)) * new Basis(leanAxis, rng.RandfRange(0, 0.05f))
-                        * Basis.FromScale(new Vector3(width, height, width));
-            float shade = rng.RandfRange(-1, 1);
+            var at = xform.Origin;
             var tint = conifer
                 ? new Color(0.11f + 0.02f * shade, 0.21f + 0.04f * shade, 0.10f + 0.015f * shade)
                 : new Color(0.15f + 0.04f * shade, 0.26f + 0.05f * shade, 0.07f + 0.02f * shade);
             var key = ((int)Mathf.Floor(at.X / ChunkSize), (int)Mathf.Floor(at.Z / ChunkSize));
             if (!chunks.TryGetValue(key, out var list)) chunks[key] = list = new();
-            list.Add((new Transform3D(basis, at - new Vector3(0, 0.3f, 0)), tint, conifer));
+            list.Add((xform, tint, conifer));
         }
 
         foreach (var trees in chunks.Values)

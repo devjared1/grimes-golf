@@ -1,0 +1,89 @@
+{
+  "id": "loblolly-pine",
+  "name": "Loblolly pine",
+  "kind": "conifer",
+  "stands": true,
+  "share": 2.0,
+  "height": 20,
+  "variants": [
+    {
+      "aspect": 0.48,
+      "seed": 201
+    },
+    {
+      "aspect": 0.62,
+      "seed": 202
+    },
+    {
+      "aspect": 0.8,
+      "seed": 203
+    }
+  ],
+  "grow": {
+    "whorls": 20,
+    "branches": 6,
+    "pitch_low": -12,
+    "pitch_high": 28,
+    "curl": 22,
+    "arch": 0.04,
+    "fill": 0.97,
+    "spacing": 0.9,
+    "laterals": 0.9,
+    "lateral_length": 0.36
+  },
+  "bark": {
+    "texture": "plated",
+    "color": [
+      0.17,
+      0.11,
+      0.075
+    ],
+    "trunk": 0.014,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4
+  },
+  "foliage": {
+    "color": [
+      0.06,
+      0.125,
+      0.04
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.9,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2600,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "spray": 1.1,
+    "length": 0.2,
+    "width": 0.006,
+    "per_tuft": 60,
+    "color": [
+      0.13,
+      0.25,
+      0.08
+    ],
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14
+  }
+}

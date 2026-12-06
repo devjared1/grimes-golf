@@ -1,0 +1,87 @@
+{
+  "id": "redcedar",
+  "name": "Eastern redcedar",
+  "kind": "conifer",
+  "stands": false,
+  "share": 1.3,
+  "height": 11,
+  "variants": [
+    {
+      "aspect": 0.46,
+      "seed": 221
+    },
+    {
+      "aspect": 0.6,
+      "seed": 222
+    },
+    {
+      "aspect": 0.78,
+      "seed": 223
+    }
+  ],
+  "grow": {
+    "whorls": 26,
+    "branches": 6,
+    "pitch_low": 8,
+    "pitch_high": 48,
+    "curl": 20,
+    "arch": 0.0,
+    "fill": 1.0,
+    "spacing": 1.0,
+    "laterals": 0.9,
+    "lateral_length": 0.3
+  },
+  "bark": {
+    "texture": "stringy",
+    "color": [
+      0.2,
+      0.13,
+      0.09
+    ],
+    "trunk": 0.016,
+    "twig": 0.01,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.2
+  },
+  "foliage": {
+    "color": [
+      0.045,
+      0.1,
+      0.04
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 0.95,
+    "aspect": 0.9,
+    "on_radius": 0.08,
+    "follow": 0.6,
+    "lift": 0.45,
+    "roll": 70,
+    "scatter": 0.25,
+    "back": 0.2,
+    "bend": 0.05,
+    "lod0_cards": 3200,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "scales",
+    "spray": 0.5,
+    "width": 0.012,
+    "color": [
+      0.1,
+      0.2,
+      0.09
+    ],
+    "twig": [
+      0.25,
+      0.17,
+      0.1
+    ],
+    "vary": 0.12
+  }
+}
