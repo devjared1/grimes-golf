@@ -7,14 +7,18 @@
   plays properly only if its holes are mapped (golf=hole lines); greens, fairways and bunkers make it look like itself.
   The box it prints is the course's outline plus a margin, which the ground and trees around the course need.
 
+  -Server (or the OVERPASS_URL environment variable) asks one Overpass server of your own instead of the public ones.
+
 .EXAMPLE
   ./tools/find-course.ps1 "Deer Run"
   ./tools/find-course.ps1 "Pebble Beach" -Limit 5
+  ./tools/find-course.ps1 "Deer Run" -Server http://localhost:12345/api/interpreter
 #>
 param(
     [Parameter(Mandatory)][string]$Name,
     [int]$Limit = 10,
-    [double]$Margin = 0.004                     # degrees around the outline (about 440 yd)
+    [double]$Margin = 0.004,                    # degrees around the outline (about 440 yd)
+    [string]$Server = $env:OVERPASS_URL         # an Overpass interpreter URL; empty means the public servers
 )
 $ErrorActionPreference = "Stop"
 
@@ -26,6 +30,7 @@ $overpass = @(
     "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
 )
+if ($Server) { $overpass = @($Server) }
 $headers = @{ "User-Agent" = "GrimesGolf course finder" }
 $inv = [Globalization.CultureInfo]::InvariantCulture
 function Ask($query) {

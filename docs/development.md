@@ -219,7 +219,11 @@ tuner can still save presets beside the exe. It isn't code-signed, so Windows Sm
 ### Adding a course
 
 1. Find it: `./tools/find-course.ps1 "Course name"` says how much of each match is mapped and prints the next command.
-   Without `golf=hole` lines a course can't be played, so check the count first.
+   Without `golf=hole` lines a course can't be played, so check the count first. It asks the public Overpass servers,
+   which are often too busy and make it wait or give up. `./tools/overpass-local.ps1` runs one of your own in Docker
+   instead, with the golf of the United States (an hour to set up, mostly the 11.5 GB download; `-Refresh` gets newer
+   data). Then add `-Server http://localhost:12345/api/interpreter`, or set `OVERPASS_URL` to it. For a course outside
+   the United States leave `-Server` off, or set the server up for that region (`-Region europe/france`).
 2. Make it: `./tools/make-course.ps1 -Id ... -Name ... -Place ... -Bbox ...` downloads the map, elevation and trees
    into `courses/<id>` (not in git) and prints the holes. Outside the United States add `-NoElevation -NoTrees`.
    Compare the holes with the course's scorecard: a par that doesn't fit its length is flagged, and fixing it on
