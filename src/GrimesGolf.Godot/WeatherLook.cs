@@ -85,14 +85,14 @@ public partial class WeatherLook : Node3D
                 SunColor = new Color(1.0f, 0.92f, 0.80f), SunEnergy = c.SunEnergy * 1.08f,
                 Fog = new Color(0.86f, 0.84f, 0.78f), FogDensity = c.FogDensity * 1.8f,
                 Cover = 0.69f, CloudBase = 1900, CloudThick = 380, CloudRise = 0.3f, ShadowDark = 0.3f,
-                Zenith = new Color(0.10f, 0.215f, 0.50f), Horizon = new Color(0.66f, 0.70f, 0.74f), HazeReach = 5500,
+                Zenith = new Color(0.055f, 0.165f, 0.54f), Horizon = new Color(0.58f, 0.67f, 0.80f), HazeReach = 5500,
             },
             // More cloud, flatter and grayer, in cooler light.
             Weather.Cold => c with
             {
                 SunColor = new Color(0.90f, 0.95f, 1.0f), SunEnergy = c.SunEnergy * 0.9f, Saturation = c.Saturation * 0.88f,
                 Cover = 0.53f, CloudBase = 1000, CloudThick = 320, CloudRise = 0.13f, ShadowDark = 0.34f,
-                Zenith = new Color(0.10f, 0.20f, 0.46f), Horizon = new Color(0.56f, 0.66f, 0.80f),
+                Zenith = new Color(0.055f, 0.15f, 0.50f), Horizon = new Color(0.45f, 0.59f, 0.83f),
                 CloudLit = new Color(1.15f, 1.17f, 1.2f), CloudDark = new Color(0.33f, 0.36f, 0.42f),
             },
             // Overcast: the sun behind cloud (soft, faint shadows), a low gray ceiling, mist hiding the far trees.
