@@ -23,7 +23,7 @@ namespace GrimesGolf.Game;
 /// </summary>
 public static class ModelTrees
 {
-    private const string Folder = "res://scenery/trees/";
+    internal const string Folder = "res://scenery/trees/";
 
     /// <summary>Patch sizes (wu): small for the full models, which are only worth drawing close by.</summary>
     private const float DetailChunk = 60, ModelChunk = 120, CardChunk = 240;
@@ -289,6 +289,12 @@ public static class ModelTrees
             return _catalog;
 #endif
         }
+    }
+
+    /// <summary>The models weren't there before and may be now (a scenery pack arrived): the next trees made look again.</summary>
+    public static void LookAgain()
+    {
+        if (_catalog == null) _tried = false;
     }
 
     /// <summary>Sets how far each way of drawing a tree reaches for a graphics preset.</summary>

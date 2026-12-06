@@ -1,0 +1,14 @@
+; The project scenery packs are built in (see tools/publish-scenery.ps1): it holds nothing but the files of one pack,
+; copied in under the paths the game loads them from.
+
+config_version=5
+
+[application]
+
+config/name="Grimes Golf scenery"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[rendering]
+
+textures/vram_compression/import_s3tc_bptc=true
+textures/vram_compression/import_etc2_astc=false

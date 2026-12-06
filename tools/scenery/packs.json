@@ -1,0 +1,7 @@
+{
+  "_about": "The scenery packs tools/publish-scenery.ps1 builds. 'folders' are the folders of src/GrimesGolf.Godot that go in the pack (under the same paths, which is where the game loads them from). Raise 'version' to publish a pack again: the app downloads a pack again only when the catalog lists a higher version.",
+  "trees-southeast": {
+    "version": 1,
+    "folders": ["scenery/trees"]
+  }
+}

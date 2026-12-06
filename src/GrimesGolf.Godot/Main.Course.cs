@@ -214,6 +214,7 @@ public partial class Main
         var entry = CourseLibrary.All[index];
         _loading = true;
         _hud.Loading.Open(entry.Name, Brand.CourseLogo(entry.Name.Split(" (")[0]), "Loading the course map and elevation…");
+        FetchScenery(entry.Pack);
         try
         {
             await NextFrames(2);   // the screen is drawn before the work starts

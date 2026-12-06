@@ -143,8 +143,10 @@ Check("Open Connect reply (out)", () =>
 Check("course catalog", () =>
 {
     var courses = new[] { new CatalogCourse("deer-run", "Deer Run", "Somewhere", "A course", 3, "deer-run.zip", 7_000_000, new string('a', 64), 18, 72, 6500) };
-    string json = CourseCatalog.ToJson(courses);
-    return (json, CourseCatalog.ToJson(CourseCatalog.Parse(Encoding.UTF8.GetBytes(json))));
+    var scenery = new[] { new CatalogScenery("trees-southeast", 2, SceneryStore.Desktop, "trees-southeast-2.desktop.pck", 90_000_000, new string('b', 64)) };
+    string json = CourseCatalog.ToJson(courses, scenery);
+    byte[] bytes = Encoding.UTF8.GetBytes(json);
+    return (json, CourseCatalog.ToJson(CourseCatalog.Parse(bytes), CourseCatalog.ParseScenery(bytes)));
 });
 
 Check("physics tuning preset", () =>

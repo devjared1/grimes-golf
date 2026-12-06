@@ -1,0 +1,3 @@
+# Scenery packs are built in dist/scenery-build, never here.
+.godot/
+scenery/

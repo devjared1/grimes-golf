@@ -15,13 +15,19 @@ public sealed record CatalogCourse(
     public string Title => Place == null ? Name : $"{Name} ({Place})";
 }
 
-/// <summary>The list of downloadable courses: <c>catalog.json</c>, published beside the courses' zips (<c>tools/publish-courses.ps1</c>).</summary>
+/// <summary>
+/// The list of what can be downloaded: <c>catalog.json</c>, published beside the courses' zips
+/// (<c>tools/publish-courses.ps1</c>) and the scenery packs (<c>tools/publish-scenery.ps1</c>, see <see cref="SceneryStore"/>).
+/// </summary>
 public static partial class CourseCatalog
 {
     public const string FileName = "catalog.json";
-    /// <summary>A catalog with a higher format number needs a newer app.</summary>
+    /// <summary>
+    /// A catalog with a higher format number needs a newer app. (Listing scenery packs didn't raise it: an app from
+    /// before them reads the courses and passes over the rest, so it keeps its Get More Courses.)
+    /// </summary>
     public const int Format = 1;
-    /// <summary>Nothing bigger is downloaded (Deer Run's zip is about 7 MB).</summary>
+    /// <summary>Nothing bigger is downloaded (Deer Run's zip is about 7 MB, the trees' scenery pack about 100).</summary>
     public const long MaxBytes = 300_000_000;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -30,9 +36,12 @@ public static partial class CourseCatalog
         TypeInfoResolver = Storage.CoreJsonContext.Resolver,
     };
 
-    internal sealed record Document(int Format, CatalogCourse[]? Courses);
+    internal sealed record Document(int Format, CatalogCourse[]? Courses, CatalogScenery[]? Scenery = null);
 
-    public static string ToJson(IEnumerable<CatalogCourse> courses) => JsonSerializer.Serialize(new Document(Format, courses.OrderBy(c => c.Title, StringComparer.OrdinalIgnoreCase).ToArray()), Json);
+    /// <param name="scenery">The scenery packs on the list (publishing courses keeps the ones already there, and the other way round).</param>
+    public static string ToJson(IEnumerable<CatalogCourse> courses, IEnumerable<CatalogScenery>? scenery = null) => JsonSerializer.Serialize(
+        new Document(Format, courses.OrderBy(c => c.Title, StringComparer.OrdinalIgnoreCase).ToArray(),
+            (scenery ?? []).OrderBy(s => s.Id, StringComparer.Ordinal).ThenBy(s => s.Platform, StringComparer.Ordinal).ToArray()), Json);
 
     /// <summary>
     /// The list to publish, given what's on it now and the courses just built: nothing leaves the list unless it's asked
@@ -56,16 +65,45 @@ public static partial class CourseCatalog
         return (courses.Values.OrderBy(c => c.Title, StringComparer.OrdinalIgnoreCase).ToList(), upload);
     }
 
+    /// <summary>
+    /// The list of scenery packs to publish, given what's on it now and the packs just built. As <see cref="Merge"/>: a
+    /// pack (for a platform) is replaced only by a higher version, and nothing else leaves the list.
+    /// </summary>
+    public static (IReadOnlyList<CatalogScenery> Scenery, IReadOnlyList<CatalogScenery> Upload) MergeScenery(
+        IEnumerable<CatalogScenery> live, IEnumerable<CatalogScenery> built)
+    {
+        var packs = live.ToDictionary(s => (s.Id, s.Platform));
+        var upload = new List<CatalogScenery>();
+        foreach (var pack in built)
+        {
+            if (packs.TryGetValue((pack.Id, pack.Platform), out var current) && current.Version >= pack.Version) continue;
+            packs[(pack.Id, pack.Platform)] = pack;
+            upload.Add(pack);
+        }
+        return (packs.Values.OrderBy(s => s.Id, StringComparer.Ordinal).ThenBy(s => s.Platform, StringComparer.Ordinal).ToList(), upload);
+    }
+
     /// <summary>The usable courses in a catalog (the catalog comes off the internet: anything malformed is left out).</summary>
-    public static IReadOnlyList<CatalogCourse> Parse(ReadOnlySpan<byte> json)
+    public static IReadOnlyList<CatalogCourse> Parse(ReadOnlySpan<byte> json) =>
+        (Read(json).Courses ?? Array.Empty<CatalogCourse>()).Where(Usable).ToList();
+
+    /// <summary>The usable scenery packs in a catalog (none in one from before there were any).</summary>
+    public static IReadOnlyList<CatalogScenery> ParseScenery(ReadOnlySpan<byte> json) =>
+        (Read(json).Scenery ?? Array.Empty<CatalogScenery>()).Where(Usable).ToList();
+
+    private static Document Read(ReadOnlySpan<byte> json)
     {
         Document? doc;
         try { doc = JsonSerializer.Deserialize<Document>(json, Json); }
         catch (JsonException ex) { throw new InvalidDataException($"The course list can't be read: {ex.Message}"); }
         if (doc == null) throw new InvalidDataException("The course list is empty.");
         if (doc.Format > Format) throw new InvalidDataException("The course list needs a newer version of the app.");
-        return (doc.Courses ?? Array.Empty<CatalogCourse>()).Where(Usable).ToList();
+        return doc;
     }
+
+    private static bool Usable(CatalogScenery? s) =>
+        s != null && CoursePack.ValidId(s.Id) && s.Version > 0 && s.Platform != null && PlatformName().IsMatch(s.Platform) &&
+        s.File != null && PackName().IsMatch(s.File) && s.Bytes > 0 && s.Bytes <= MaxBytes && s.Sha256 != null && Hash().IsMatch(s.Sha256);
 
     private static bool Usable(CatalogCourse? c) =>
         c != null && CoursePack.ValidId(c.Id) && !string.IsNullOrWhiteSpace(c.Name) && c.Version > 0 && c.File != null && ZipName().IsMatch(c.File) &&
@@ -74,8 +112,41 @@ public static partial class CourseCatalog
     [GeneratedRegex("^[a-z0-9][a-z0-9.-]*\\.zip$")]
     private static partial Regex ZipName();
 
+    [GeneratedRegex("^[a-z0-9][a-z0-9.-]*\\.pck$")]
+    private static partial Regex PackName();
+
+    [GeneratedRegex("^[a-z0-9]+$")]
+    internal static partial Regex PlatformName();
+
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex Hash();
+}
+
+/// <summary>Downloading a file the catalog lists, checked against the size and hash listed for it.</summary>
+internal static class CatalogDownload
+{
+    /// <summary>Throws <see cref="InvalidDataException"/> if what arrives isn't what the catalog lists.</summary>
+    /// <param name="progress">How far through the download, 0 to 1.</param>
+    public static async Task Fetch(HttpClient http, string url, string path, long bytes, string sha256, Action<double>? progress, CancellationToken cancel)
+    {
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancel);
+        response.EnsureSuccessStatusCode();
+        await using var source = await response.Content.ReadAsStreamAsync(cancel);
+        await using var target = File.Create(path);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[1 << 16];
+        long total = 0;
+        while (await source.ReadAsync(buffer, cancel) is var n and > 0)
+        {
+            total += n;
+            if (total > bytes) throw new InvalidDataException("The download is bigger than the course list says.");
+            hash.AppendData(buffer, 0, n);
+            await target.WriteAsync(buffer.AsMemory(0, n), cancel);
+            progress?.Invoke((double)total / bytes);
+        }
+        if (total != bytes || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != sha256)
+            throw new InvalidDataException("The download doesn't match the course list (it may have been cut short). Try again.");
+    }
 }
 
 /// <summary>
@@ -114,26 +185,8 @@ public sealed class CourseStore(HttpClient http, string catalogUrl, string folde
         }
     }
 
-    private async Task Download(CatalogCourse course, string path, Action<double>? progress, CancellationToken cancel)
-    {
-        using var response = await http.GetAsync(catalogUrl + course.File, HttpCompletionOption.ResponseHeadersRead, cancel);
-        response.EnsureSuccessStatusCode();
-        await using var source = await response.Content.ReadAsStreamAsync(cancel);
-        await using var target = File.Create(path);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[1 << 16];
-        long total = 0;
-        while (await source.ReadAsync(buffer, cancel) is var n and > 0)
-        {
-            total += n;
-            if (total > course.Bytes) throw new InvalidDataException("The download is bigger than the course list says.");
-            hash.AppendData(buffer, 0, n);
-            await target.WriteAsync(buffer.AsMemory(0, n), cancel);
-            progress?.Invoke((double)total / course.Bytes);
-        }
-        if (total != course.Bytes || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != course.Sha256)
-            throw new InvalidDataException("The download doesn't match the course list (it may have been cut short). Try again.");
-    }
+    private Task Download(CatalogCourse course, string path, Action<double>? progress, CancellationToken cancel) =>
+        CatalogDownload.Fetch(http, catalogUrl + course.File, path, course.Bytes, course.Sha256, progress, cancel);
 
     /// <summary>Unpacks a checked zip and swaps it in.</summary>
     internal void Unpack(string zip, CatalogCourse course)

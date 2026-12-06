@@ -65,6 +65,7 @@ public partial class Main : Node3D
         _dataFolder = DataFolderFor(OS.GetCmdlineUserArgs());
         CrashLog.Install(_dataFolder);
         ShippedFiles.Unpack(_dataFolder, Log);
+        LoadSceneryPacks(OS.GetCmdlineUserArgs());
 
         (_world, _sun) = Scenery.AddSkyAndSun(this);
         _weather = new WeatherLook(_world, _sun);
@@ -156,7 +157,11 @@ public partial class Main : Node3D
         SuggestPower();
         EnterRange();
         // The main menu, unless a switch says where to go (development runs stay on the range unless told otherwise).
-        if (args.Contains("--course")) { if (LoadCourse(resume: true)) EnterCourse(); }
+        if (args.Contains("--course"))
+        {
+            if (_courseIndex < CourseLibrary.All.Count) FetchScenery(CourseLibrary.All[_courseIndex].Pack);
+            if (LoadCourse(resume: true)) EnterCourse();
+        }
         else if (!args.Contains("--range") && !devRun) ShowMainMenu();
         if (args.Contains("--new-game")) _hud.MainMenu.OpenCoursePage();
         if (args.Contains("--practice")) _hud.MainMenu.OpenPracticePage();
