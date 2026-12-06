@@ -460,6 +460,27 @@ and a test checks the build's copy of the shape), so which tree is drawn changes
 On an RTX 4060 at 1080p, hole 8 of Deer Run runs at about 155 frames a second on Medium, 110 on High and 68 on Ultra
 with the models (166, 117 and 82 with the built-in trees).
 
+### The sky and the weather
+
+On Medium and up the sky is drawn by a shader (`SkyDome.cs`): a clear sky with a layer of cumulus that has thickness
+(flat bases, rounded tops, lit from the sun's side), stepped through 8, 14 or 20 times per pixel by preset. Low and
+the iPad keep the photograph (`assets/sky`). The sun never moves: there is no time of day.
+
+The clouds overhead are the ones that shade the ground. `cloud_amount` in `Scenery.CloudGlsl` says how much cloud
+stands over a spot; the sky draws cloud where it passes the level in the `cloud_cover` global, and `cloud_light` (used
+by every ground, grass and tree shader) looks the same amount up along the line to the sun (`cloud_sun`), so a shadow
+lies under its cloud and moves with it. `WeatherLook.cs` moves both (`cloud_shadow.xy` is how far the clouds have
+drifted): slowly in calm air, faster and the wind's way otherwise.
+
+`WeatherLook` also holds what each weather sets, sky included (the `Look` record: cover, cloud height and depth,
+colors, haze, sun, fog): mild is fair-weather cumulus, hot has fewer and higher clouds in haze, cold more and flatter
+gray ones, wet a low overcast with the shadows merged into an even dimness. A change of weather comes on over four
+seconds. The sky also lights the scene (ambient light and reflections); its lighting map is kept at 256 pixels and
+redone a little each frame.
+
+With the tree models and this sky, hole 8 of Deer Run runs at about 140 frames a second on Medium, 100 on High and 64
+on Ultra (RTX 4060, 1080p).
+
 ## Online play on one PC
 
 Run a relay locally:

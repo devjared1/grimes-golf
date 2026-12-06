@@ -4,28 +4,69 @@ using GrimesGolf.Core.Course;
 namespace GrimesGolf.Game;
 
 /// <summary>
-/// How a round's weather looks (the physics side is <see cref="GameSetup.ApplyTo"/>): mild is the sky as it is; hot
-/// warms the light and thickens the haze; cold cools and grays it a little; wet is overcast (a dimmer, grayer sky,
-/// soft light, mist in the distance) with rain falling around the camera. Changes the scene's sky, sun and haze, and
-/// puts them back for mild weather.
+/// How a round's weather looks (the physics side is <see cref="GameSetup.ApplyTo"/>), in the sky as well as the light:
+/// mild is fair-weather cumulus; hot has fewer, higher clouds, warmer light and a hazier horizon; cold has more cloud,
+/// flatter and grayer, in cooler light; wet is overcast (a low dark ceiling, soft light, mist in the distance, the
+/// clouds' shadows merged into an even dimness) with rain falling around the camera.
+/// <para>
+/// It also moves the clouds: they drift with the hole's wind (slowly in calm air), and with them their shadows on the
+/// ground (see <see cref="SkyDome"/>). A change of weather or wind comes on over a few seconds.
+/// </para>
 /// </summary>
 public partial class WeatherLook : Node3D
 {
     /// <summary>The rain's render layer: the main view's only (the overview map doesn't show it).</summary>
     private const uint RainLayer = ShotPlayer.TrailLayer;
 
+    private const float DrawnSkyAmbient = 1.0f;
+
+    /// <summary>A change of weather takes this long (seconds).</summary>
+    private const float BlendSeconds = 4;
+
+    /// <summary>
+    /// Everything a kind of weather sets. Colors are linear. <c>Cover</c> is the level of the cloud noise where cloud
+    /// begins (lower = more cloud; the noise runs about 0.2 to 0.8), <c>ShadowDark</c> how much darker the ground is
+    /// under one, <c>CloudBase</c> and <c>CloudThick</c> the layer's height and depth (wu).
+    /// </summary>
+    private readonly record struct Look(
+        Color SunColor, float SunEnergy, float ShadowOpacity, float PhotoSky, float Ambient, float Saturation,
+        Color Fog, float FogDensity, float FogSky,
+        float Cover, float ShadowDark, float CloudBase, float CloudThick, float CloudRise, float Overcast,
+        Color Zenith, Color Horizon, Color CloudLit, Color CloudDark, float HazeReach, float SkyEnergy)
+    {
+        public static Look Blend(Look a, Look b, float t) => new(
+            a.SunColor.Lerp(b.SunColor, t), Mathf.Lerp(a.SunEnergy, b.SunEnergy, t), Mathf.Lerp(a.ShadowOpacity, b.ShadowOpacity, t),
+            Mathf.Lerp(a.PhotoSky, b.PhotoSky, t), Mathf.Lerp(a.Ambient, b.Ambient, t), Mathf.Lerp(a.Saturation, b.Saturation, t),
+            a.Fog.Lerp(b.Fog, t), Mathf.Lerp(a.FogDensity, b.FogDensity, t), Mathf.Lerp(a.FogSky, b.FogSky, t),
+            Mathf.Lerp(a.Cover, b.Cover, t), Mathf.Lerp(a.ShadowDark, b.ShadowDark, t), Mathf.Lerp(a.CloudBase, b.CloudBase, t),
+            Mathf.Lerp(a.CloudThick, b.CloudThick, t), Mathf.Lerp(a.CloudRise, b.CloudRise, t), Mathf.Lerp(a.Overcast, b.Overcast, t),
+            a.Zenith.Lerp(b.Zenith, t), a.Horizon.Lerp(b.Horizon, t), a.CloudLit.Lerp(b.CloudLit, t), a.CloudDark.Lerp(b.CloudDark, t),
+            Mathf.Lerp(a.HazeReach, b.HazeReach, t), Mathf.Lerp(a.SkyEnergy, b.SkyEnergy, t));
+    }
+
     private readonly WorldEnvironment _world;
     private readonly DirectionalLight3D _sun;
-    private readonly (Color SunColor, float SunEnergy, float Sky, float Ambient, float Saturation, Color Fog, float FogDensity, float FogSky, float Shadow) _clear;
+    private readonly Look _clear;
+    private Look _from, _to, _now;
+    private float _blend = 1;
+    private Vector2 _drift = CalmDrift, _driftTo = CalmDrift, _drifted;
     private GpuParticles3D? _rain;
+
+    /// <summary>How the clouds move in calm air (wu/s along x and z).</summary>
+    private static readonly Vector2 CalmDrift = new(3.2f, -2.4f);
 
     public WeatherLook(WorldEnvironment world, DirectionalLight3D sun)
     {
         _world = world;
         _sun = sun;
         var env = world.Environment;
-        _clear = (sun.LightColor, sun.LightEnergy, ((PanoramaSkyMaterial)env.Sky.SkyMaterial).EnergyMultiplier, env.AmbientLightEnergy,
-                  env.AdjustmentSaturation, env.FogLightColor, env.FogDensity, env.FogSkyAffect, sun.ShadowOpacity);
+        _clear = new Look(
+            sun.LightColor, sun.LightEnergy, sun.ShadowOpacity, 1.0f, env.AmbientLightEnergy, env.AdjustmentSaturation,
+            env.FogLightColor, env.FogDensity, env.FogSkyAffect,
+            Cover: 0.62f, ShadowDark: 0.38f, CloudBase: 1200, CloudThick: 300, CloudRise: 0.3f, Overcast: 0,
+            Zenith: new Color(0.085f, 0.20f, 0.52f), Horizon: new Color(0.50f, 0.64f, 0.84f),
+            CloudLit: new Color(1.55f, 1.5f, 1.45f), CloudDark: new Color(0.36f, 0.41f, 0.50f), HazeReach: 9000, SkyEnergy: 1.0f);
+        _from = _to = _now = _clear;
     }
 
     // Godot needs a parameterless constructor for scripts it may instantiate itself.
@@ -33,51 +74,102 @@ public partial class WeatherLook : Node3D
 
     public Weather Current { get; private set; } = Weather.Mild;
 
-    public void Set(Weather weather)
+    private Look For(Weather weather)
     {
-        Current = weather;
-        var env = _world.Environment;
-        var sky = (PanoramaSkyMaterial)env.Sky.SkyMaterial;
         var c = _clear;
-        // Start from the clear look, then change what this weather changes.
-        _sun.LightColor = c.SunColor;
-        _sun.LightEnergy = c.SunEnergy;
-        _sun.ShadowOpacity = c.Shadow;
-        sky.EnergyMultiplier = c.Sky;
-        env.AmbientLightEnergy = c.Ambient;
-        env.AdjustmentSaturation = c.Saturation;
-        env.FogLightColor = c.Fog;
-        env.FogDensity = c.FogDensity;
-        env.FogSkyAffect = c.FogSky;
-        switch (weather)
+        return weather switch
         {
-            case Weather.Hot:
-                _sun.LightColor = new Color(1.0f, 0.92f, 0.80f);
-                _sun.LightEnergy = c.SunEnergy * 1.08f;
-                env.FogLightColor = new Color(0.86f, 0.84f, 0.78f);
-                env.FogDensity = c.FogDensity * 1.8f;
-                break;
-            case Weather.Cold:
-                _sun.LightColor = new Color(0.90f, 0.95f, 1.0f);
-                _sun.LightEnergy = c.SunEnergy * 0.9f;
-                env.AdjustmentSaturation = c.Saturation * 0.88f;
-                break;
-            case Weather.Wet:
-                // Overcast: the sun behind cloud (soft, faint shadows), a dull sky, mist hiding the far trees.
-                _sun.LightColor = new Color(0.86f, 0.89f, 0.93f);
-                _sun.LightEnergy = c.SunEnergy * 0.4f;
-                _sun.ShadowOpacity = 0.35f;
-                sky.EnergyMultiplier = c.Sky * 0.6f;
-                env.AmbientLightEnergy = c.Ambient * 1.25f;
-                env.AdjustmentSaturation = c.Saturation * 0.72f;
-                env.FogLightColor = new Color(0.55f, 0.58f, 0.62f);
-                env.FogDensity = 0.0032f;
-                env.FogSkyAffect = 0.55f;
-                break;
-        }
+            // Fewer, higher clouds; warm light; the horizon lost in haze.
+            Weather.Hot => c with
+            {
+                SunColor = new Color(1.0f, 0.92f, 0.80f), SunEnergy = c.SunEnergy * 1.08f,
+                Fog = new Color(0.86f, 0.84f, 0.78f), FogDensity = c.FogDensity * 1.8f,
+                Cover = 0.69f, CloudBase = 1900, CloudThick = 380, CloudRise = 0.3f, ShadowDark = 0.3f,
+                Zenith = new Color(0.10f, 0.215f, 0.50f), Horizon = new Color(0.66f, 0.70f, 0.74f), HazeReach = 5500,
+            },
+            // More cloud, flatter and grayer, in cooler light.
+            Weather.Cold => c with
+            {
+                SunColor = new Color(0.90f, 0.95f, 1.0f), SunEnergy = c.SunEnergy * 0.9f, Saturation = c.Saturation * 0.88f,
+                Cover = 0.53f, CloudBase = 1000, CloudThick = 320, CloudRise = 0.13f, ShadowDark = 0.34f,
+                Zenith = new Color(0.10f, 0.20f, 0.46f), Horizon = new Color(0.56f, 0.66f, 0.80f),
+                CloudLit = new Color(1.15f, 1.17f, 1.2f), CloudDark = new Color(0.33f, 0.36f, 0.42f),
+            },
+            // Overcast: the sun behind cloud (soft, faint shadows), a low gray ceiling, mist hiding the far trees.
+            // The clouds' shadows are everywhere at once, so the ground is evenly dim.
+            Weather.Wet => c with
+            {
+                SunColor = new Color(0.86f, 0.89f, 0.93f), SunEnergy = c.SunEnergy * 0.4f, ShadowOpacity = 0.35f,
+                PhotoSky = 0.6f, Ambient = c.Ambient * 1.25f, Saturation = c.Saturation * 0.72f,
+                Fog = new Color(0.55f, 0.58f, 0.62f), FogDensity = 0.0032f, FogSky = 0.55f,
+                Cover = -0.4f, ShadowDark = 0.12f, CloudBase = 600, CloudThick = 380, CloudRise = 0.05f, Overcast = 1,
+                Zenith = new Color(0.30f, 0.33f, 0.38f), Horizon = new Color(0.50f, 0.53f, 0.57f),
+                CloudLit = new Color(0.82f, 0.84f, 0.88f), CloudDark = new Color(0.44f, 0.46f, 0.50f), HazeReach = 3500,
+            },
+            _ => c,
+        };
+    }
+
+    /// <summary>
+    /// Sets the weather. The first time, and with <paramref name="atOnce"/>, the look changes on the spot (a new
+    /// round); otherwise it comes on over a few seconds.
+    /// </summary>
+    public void Set(Weather weather, bool atOnce = false)
+    {
+        bool same = weather == Current && _blend >= 1;
+        Current = weather;
+        _from = _now;
+        _to = For(weather);
+        _blend = atOnce || !IsInsideTree() || !_everSet ? 1 : same ? _blend : 0;
+        _everSet = true;
+        if (_blend >= 1) Show(_now = _to);
         if (weather == Weather.Wet) (_rain ??= BuildRain()).Emitting = true;
         if (_rain != null) _rain.Visible = _rain.Emitting = weather == Weather.Wet;
     }
+
+    private bool _everSet;
+
+    /// <summary>The wind the clouds drift on: the way it blows (a heading, radians; null = calm) and its speed.</summary>
+    public void SetWind(double? blowsToward, double mph)
+    {
+        // Clouds cross the sky faster than the wind at the ground, but slowly enough to watch: 4 wu/s in calm air to 14.
+        _driftTo = blowsToward is { } h
+            ? new Vector2((float)Math.Sin(h), (float)-Math.Cos(h)) * (4 + 0.5f * (float)Math.Min(mph, 20))
+            : CalmDrift;
+    }
+
+    private void Show(Look k)
+    {
+        var env = _world.Environment;
+        _sun.LightColor = k.SunColor;
+        _sun.LightEnergy = k.SunEnergy;
+        _sun.ShadowOpacity = k.ShadowOpacity;
+        // (The photograph's sky held the sun and its glare, which lit the shade; the drawn sky's light is made up for that.)
+        env.AmbientLightEnergy = k.Ambient * (env.Sky.SkyMaterial is ShaderMaterial ? DrawnSkyAmbient : 1);
+        env.AdjustmentSaturation = k.Saturation;
+        env.FogLightColor = k.Fog;
+        env.FogDensity = k.FogDensity;
+        env.FogSkyAffect = k.FogSky;
+        if (env.Sky.SkyMaterial is PanoramaSkyMaterial photo) photo.EnergyMultiplier = k.PhotoSky;
+        else if (env.Sky.SkyMaterial is ShaderMaterial sky)
+        {
+            sky.SetShaderParameter("zenith", Rgb(k.Zenith));
+            sky.SetShaderParameter("horizon", Rgb(k.Horizon));
+            sky.SetShaderParameter("cloud_lit", Rgb(k.CloudLit));
+            sky.SetShaderParameter("cloud_dark", Rgb(k.CloudDark));
+            sky.SetShaderParameter("sun_glow", Rgb(k.SunColor) * (1 - 0.85f * k.Overcast));
+            sky.SetShaderParameter("cloud_thick", k.CloudThick);
+            sky.SetShaderParameter("cloud_rise", k.CloudRise);
+            sky.SetShaderParameter("overcast", k.Overcast);
+            sky.SetShaderParameter("haze_reach", k.HazeReach);
+            sky.SetShaderParameter("energy", k.SkyEnergy);
+            sky.SetShaderParameter("sun_fill", 2.0f * (1 - k.Overcast));
+        }
+        RenderingServer.GlobalShaderParameterSet("cloud_cover", new Vector4(k.Cover, 0.16f, k.CloudBase, 0));
+        RenderingServer.GlobalShaderParameterSet("cloud_shadow", new Vector4(_drifted.X, _drifted.Y, Scenery.CloudTile, k.ShadowDark));
+    }
+
+    private static Vector3 Rgb(Color c) => new(c.R, c.G, c.B);
 
     /// <summary>Rain: thin streaks falling through a box around the camera (in world space, so they don't swing with it).</summary>
     private GpuParticles3D BuildRain()
@@ -121,10 +213,23 @@ public partial class WeatherLook : Node3D
         return rain;
     }
 
-    /// <summary>The rain keeps falling around wherever the camera is (a little above it, so it falls past the view).</summary>
+    /// <summary>Moves the clouds, brings a change of weather on, and keeps the rain around the camera.</summary>
     public override void _Process(double delta)
     {
+        float dt = (float)delta;
+        _drift = _drift.MoveToward(_driftTo, dt * 1.5f);
+        _drifted += _drift * dt;
+        // (Kept small: far from zero the pattern's position would lose its fine steps.)
+        float wrap = Scenery.CloudTile * 64;
+        _drifted = new Vector2(Mathf.PosMod(_drifted.X, wrap), Mathf.PosMod(_drifted.Y, wrap));
+        if (_blend < 1)
+        {
+            _blend = Mathf.Min(1, _blend + dt / BlendSeconds);
+            _now = Look.Blend(_from, _to, Mathf.SmoothStep(0, 1, _blend));
+        }
+        Show(_now);
         if (_rain is not { Emitting: true } rain || GetViewport().GetCamera3D() is not { } camera) return;
+        // (A little above the camera, so it falls past the view.)
         rain.GlobalPosition = camera.GlobalPosition + new Vector3(0, 5, 0) - camera.GlobalBasis.Z * 8;
     }
 }

@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 using GrimesGolf.Core.Course;
 
 namespace GrimesGolf.Game;
@@ -37,13 +37,21 @@ public static class Scenery
     /// </summary>
     public const string CloudGlsl = """
         global uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
-        global uniform vec4 cloud_shadow;   // drift x, z (wu/s), noise tile size (wu), darkening under a cloud (0 = off)
+        global uniform vec4 cloud_shadow;   // how far the clouds have drifted (x, z; wu), the noise's tile size (wu), darkening under a cloud (0 = off)
+        global uniform vec4 cloud_cover;    // the noise level where cloud begins, how soft a shadow's edge is, the height of the clouds' bases (wu)
+        global uniform vec4 cloud_sun;      // from a point towards the sun: wu sideways (x, z) for each wu up
+        // How much cloud stands over a spot (the sky draws cloud where this is above cloud_cover.x): drifting lumps,
+        // gathered and thinned by a much bigger copy of the same noise so the pattern doesn't visibly repeat.
+        float cloud_amount(vec2 xz) {
+            vec2 p = (xz - cloud_shadow.xy) / cloud_shadow.z;
+            return texture(cloud_noise, p).r + (texture(cloud_noise, p * 0.173 + vec2(0.37, 0.61)).r - 0.5) * 0.6;
+        }
         float cloud_light(vec3 world, float time, mat4 projection) {
             // Not from the overhead map camera (orthographic): shade there would read as features of the hole.
             if (cloud_shadow.w <= 0.0 || projection[3][3] > 0.5) return 1.0;
-            vec2 p = (world.xz - cloud_shadow.xy * time) / cloud_shadow.z;
-            float n = texture(cloud_noise, p).r;
-            return 1.0 - cloud_shadow.w * smoothstep(0.5, 0.66, n);
+            // The cloud that shades a spot is the one up the line to the sun.
+            vec2 under = world.xz + cloud_sun.xy * (cloud_cover.z - world.y);
+            return 1.0 - cloud_shadow.w * smoothstep(cloud_cover.x, cloud_cover.x + cloud_cover.y, cloud_amount(under));
         }
         """;
 
@@ -149,13 +157,40 @@ public static class Scenery
     /// Photographed sky (a CC0 "pure sky" panorama with real clouds, see assets/CREDITS.md). It also lights the scene:
     /// ambient light and reflections come from it.
     /// </summary>
-    private const string SkyPanorama = "res://assets/sky/kloofendal_48d_partly_cloudy_puresky_4k.hdr";
+    internal const string SkyPanorama = "res://assets/sky/kloofendal_48d_partly_cloudy_puresky_4k.hdr";
 
     /// <summary>
     /// The sun in <see cref="SkyPanorama"/> is 48° up; turning the sky half way round puts it behind and to the left of
     /// the range tee (looking down -Z). The directional light shines from the same place, so shadows match the sky.
     /// </summary>
     private static readonly Vector3 SkyRotation = new(0, Mathf.Pi, 0), SunRotationDegrees = new(-48, -34.2f, 0);
+
+    /// <summary>The size (wu) of one tile of the cloud pattern: clouds and their shadows are a few hundred wu across.</summary>
+    public const float CloudTile = 1400;
+
+    /// <summary>The way sunlight travels (a unit vector, pointing down and away from the sun).</summary>
+    public static Vector3 SunShines => Basis.FromEuler(SunRotationDegrees * Mathf.Pi / 180) * Vector3.Forward;
+
+    /// <summary>
+    /// Sets the sky a preset draws: the drawn one with moving clouds (<see cref="SkyDome"/>), or the photograph.
+    /// Either way the sun is in the same place.
+    /// </summary>
+    public static void UseSky(Godot.Environment env, GrimesGolf.Core.Storage.GraphicsQuality q)
+    {
+        bool drawn = SkyDome.UsedOn(q);
+        if (drawn)
+        {
+            SkyDome.Material.SetShaderParameter("steps", SkyDome.Steps(q));
+            if (env.Sky.SkyMaterial != SkyDome.Material) env.Sky.SkyMaterial = SkyDome.Material;
+        }
+        else if (env.Sky.SkyMaterial is not PanoramaSkyMaterial)
+            env.Sky.SkyMaterial = _panorama ??= new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>(SkyPanorama), EnergyMultiplier = 1.0f };
+        env.SkyRotation = drawn ? Vector3.Zero : SkyRotation;
+        // The drawn sky changes all the time: its lighting is redone a little each frame, never all at once.
+        env.Sky.ProcessMode = drawn ? Sky.ProcessModeEnum.Incremental : Sky.ProcessModeEnum.Automatic;
+    }
+
+    private static PanoramaSkyMaterial? _panorama;
 
     /// <summary>The way shadows fall along the ground, away from the sun (a horizontal unit vector).</summary>
     public static Vector3 ShadowFalls
@@ -171,7 +206,7 @@ public static class Scenery
     public static (WorldEnvironment World, DirectionalLight3D Sun) AddSkyAndSun(Node3D parent)
     {
         EnsureGlobals();
-        var sky = new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>(SkyPanorama), EnergyMultiplier = 1.0f };
+        var sky = _panorama ??= new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>(SkyPanorama), EnergyMultiplier = 1.0f };
         var world = new WorldEnvironment
         {
             Environment = new Godot.Environment
@@ -270,10 +305,13 @@ public static class Scenery
         var noise = new NoiseTexture2D
         {
             Width = 256, Height = 256, Seamless = true, GenerateMipmaps = true,
-            Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Frequency = 0.012f, FractalOctaves = 3 },
+            Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Frequency = 0.0055f, FractalOctaves = 3 },
         };
         RenderingServer.GlobalShaderParameterAdd("cloud_noise", RenderingServer.GlobalShaderParameterType.Sampler2D, noise);
-        RenderingServer.GlobalShaderParameterAdd("cloud_shadow", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(3.2f, -2.4f, 700, 0.38f));
+        RenderingServer.GlobalShaderParameterAdd("cloud_shadow", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, CloudTile, 0.38f));
+        RenderingServer.GlobalShaderParameterAdd("cloud_cover", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0.5f, 0.16f, 1200, 0));
+        var shines = SunShines;
+        RenderingServer.GlobalShaderParameterAdd("cloud_sun", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(-shines.X / -shines.Y, -shines.Z / -shines.Y, 0, 0));
     }
 
     public static ShaderMaterial Grass(Color baseColor, Color alt, float stripeWidth, Turf turf = Turf.Rough)

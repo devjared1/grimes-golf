@@ -59,7 +59,10 @@ public static class Graphics
         RenderingServer.DirectionalSoftShadowFilterSetQuality(p.Softness);
 
         var env = world.Environment;
-        env.Sky.RadianceSize = p.Radiance;
+        Scenery.UseSky(env, q);
+        // The drawn sky's lighting is redone all the time as the clouds move: kept small, it costs little, and soft
+        // clouds lose nothing by it.
+        env.Sky.RadianceSize = SkyDome.UsedOn(q) ? Sky.RadianceSizeEnum.Size256 : p.Radiance;
         env.SsaoEnabled = p.Ssao;
         env.SsilEnabled = p.Ssil;
         env.SsilRadius = 3;
