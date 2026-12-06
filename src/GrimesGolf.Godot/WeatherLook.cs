@@ -63,8 +63,8 @@ public partial class WeatherLook : Node3D
         _clear = new Look(
             sun.LightColor, sun.LightEnergy, sun.ShadowOpacity, 1.0f, env.AmbientLightEnergy, env.AdjustmentSaturation,
             env.FogLightColor, env.FogDensity, env.FogSkyAffect,
-            Cover: 0.62f, ShadowDark: 0.38f, CloudBase: 1200, CloudThick: 300, CloudRise: 0.3f, Overcast: 0,
-            Zenith: new Color(0.085f, 0.20f, 0.52f), Horizon: new Color(0.50f, 0.64f, 0.84f),
+            Cover: 0.62f, ShadowDark: 0.38f, CloudBase: 1200, CloudThick: 420, CloudRise: 0.3f, Overcast: 0,
+            Zenith: new Color(0.04f, 0.14f, 0.56f), Horizon: new Color(0.40f, 0.58f, 0.88f),
             CloudLit: new Color(1.55f, 1.5f, 1.45f), CloudDark: new Color(0.36f, 0.41f, 0.50f), HazeReach: 9000, SkyEnergy: 1.0f);
         _from = _to = _now = _clear;
     }

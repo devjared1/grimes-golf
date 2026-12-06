@@ -463,8 +463,10 @@ with the models (166, 117 and 82 with the built-in trees).
 ### The sky and the weather
 
 On Medium and up the sky is drawn by a shader (`SkyDome.cs`): a clear sky with a layer of cumulus that has thickness
-(flat bases, rounded tops, lit from the sun's side), stepped through 8, 14 or 20 times per pixel by preset. Low and
-the iPad keep the photograph (`assets/sky`). The sun never moves: there is no time of day.
+(flat bases, heaped tops covered in round puffs from a 3D noise, lit from the sun's side and shown several times
+brighter than the blue around them, after the cumulus in the photograph). A ray crosses the layer in long steps and
+goes on in short ones wherever it meets cloud (`SkyDome.Steps` per preset). Low and the iPad keep the photograph
+(`assets/sky`). The sun never moves: there is no time of day.
 
 The clouds overhead are the ones that shade the ground. `cloud_amount` in `Scenery.CloudGlsl` says how much cloud
 stands over a spot; the sky draws cloud where it passes the level in the `cloud_cover` global, and `cloud_light` (used
