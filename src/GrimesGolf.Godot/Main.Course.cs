@@ -287,7 +287,7 @@ public partial class Main
         // The gimme circle around the hole, and auto-putting's second circle (twice as wide).
         var rules = match.Rules;
         _course?.SetGimmeCircles(rules.GimmeUnits, rules.AutoPutt ? rules.SecondCircleUnits : 0);
-        _course?.SetFlagWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI);
+        _course?.SetFlagWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
         ModelTrees.SetWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
         _weather?.SetWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
         // With real ground the ball sits on it; on a flat course it sits on the raised green layer.

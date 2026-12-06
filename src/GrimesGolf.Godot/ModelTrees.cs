@@ -311,8 +311,12 @@ public static class ModelTrees
     {
         EnsureGlobals();
         var along = blowsToward is { } h ? new Vector2((float)Math.Sin(h), (float)-Math.Cos(h)) : new Vector2(0.8f, 0.6f);
-        RenderingServer.GlobalShaderParameterSet("scenery_wind", new Vector4(along.X, along.Y, blowsToward == null ? 0 : (float)mph, 0));
+        Wind = (along, blowsToward == null ? 0 : (float)mph);
+        RenderingServer.GlobalShaderParameterSet("scenery_wind", new Vector4(along.X, along.Y, Wind.Mph, 0));
     }
+
+    /// <summary>The wind as last set: the way it blows (Godot x, z) and its speed (0 = calm).</summary>
+    public static (Vector2 Along, float Mph) Wind { get; private set; } = (new Vector2(0.8f, 0.6f), 0);
 
     internal static void EnsureGlobals()
     {

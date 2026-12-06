@@ -12,6 +12,12 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// <summary>Area covered by the course (shared layouts), for the ground and scenery.</summary>
     public Bounds Extent { get; init; }
 
+    /// <summary>
+    /// Footprints of the buildings mapped in and around the course (the clubhouse, a cart barn). Scenery only: a ball
+    /// flies through them, and they're no part of the course's fingerprint.
+    /// </summary>
+    public IReadOnlyList<Polygon> Buildings { get; init; } = Array.Empty<Polygon>();
+
     /// <summary>Areas mapped as woods (shared layouts); trees are planted there.</summary>
     public IReadOnlyList<Shape> Woods { get; init; } = Array.Empty<Shape>();
 

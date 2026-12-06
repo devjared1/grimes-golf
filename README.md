@@ -42,6 +42,8 @@ Built with Godot 4.7 (.NET) and C#. Windows only, because it talks to the monito
   down to the leaf, moving in the wind), and the real hills, woods and farmland around it out to the horizon.
 - **A living sky**: clouds drift with the wind and their shadows cross the course under them; hot, cold and wet
   weather each have their own sky.
+- **A course that feels lived-in**: a bench and a ball washer by every tee, flags that ripple in the wind and hang
+  limp in a calm, leaves on a gust, a few birds over the trees, and the clubhouse where a course's map has one.
 - **Water that looks like water**: ponds mirror the sky and its clouds, darken with depth, lap at their banks, roughen
   with the wind and dimple in the rain, on every graphics preset.
 - **Ground worth a close look**: close-mown turf, soft bunker faces, shade in the hollows and under the trees, a

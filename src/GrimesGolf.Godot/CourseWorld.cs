@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 using GrimesGolf.Core.Course;
 
 namespace GrimesGolf.Game;
@@ -59,6 +59,7 @@ public partial class CourseWorld : Node3D
         {
             if (hole.Tees.Count == 0 && Ground == null) AddTeeBox(hole);
             if (!IsPractice) AddTeeMarkers(hole);
+            if (!IsPractice) AddTeeFurniture(hole);
             _pins[hole] = AddPin(hole.Pin);
         }
         _mapPin = new MeshInstance3D
@@ -75,6 +76,8 @@ public partial class CourseWorld : Node3D
         AddTrees();
         if (!IsPractice) foreach (var hole in Shared ? _courseDef.Holes : new[] { h }) AddYardageMarkers(hole);
         AddRakes(h);
+        AddBuildings();
+        AddChild(new CourseLife());
         _grass = new GrassPatch();
         AddChild(_grass);
 
@@ -319,10 +322,12 @@ public partial class CourseWorld : Node3D
     /// The flag on the hole being played streams the way the wind blows (course heading it blows toward; null: calm,
     /// it hangs the usual way). Flags on the other greens are left alone.
     /// </summary>
-    public void SetFlagWind(double? blowsToward)
+    /// <param name="mph">The wind's speed: every flag on the course ripples with it, or hangs limp in a calm.</param>
+    public void SetFlagWind(double? blowsToward, double mph = 0)
     {
         foreach (var (hole, pin) in _pins)
-            pin.Flag.SetWind(hole == _hole && blowsToward is { } h ? new Vector3((float)Math.Sin(h), 0, (float)-Math.Cos(h)) : null);
+            pin.Flag.SetWind(hole == _hole && blowsToward is { } h ? new Vector3((float)Math.Sin(h), 0, (float)-Math.Cos(h)) : null,
+                             blowsToward == null ? 0 : (float)mph);
     }
 
     public override void _ExitTree()
@@ -350,6 +355,28 @@ public partial class CourseWorld : Node3D
     }
 
     /// <summary>Two blue markers either side of the tee, square to the hole.</summary>
+    /// <summary>A bench and a ball washer beside the tee, where <see cref="CourseProps"/> finds room off the line of play.</summary>
+    private void AddTeeFurniture(Hole hole)
+    {
+        if (CourseProps.BesideTee(hole) is not { } spot) return;
+        // (A course heading f looks along Godot's (sin f, 0, −cos f); the bench's front is its own −Z.)
+        var bench = Props.Bench();
+        bench.Position = Scenery.ToGodot(spot.Bench, GroundAt(spot.Bench));
+        bench.Rotation = new Vector3(0, (float)-spot.Facing, 0);
+        AddChild(bench);
+        var washer = Props.BallWasher();
+        washer.Position = Scenery.ToGodot(spot.Washer, GroundAt(spot.Washer));
+        washer.Rotation = bench.Rotation;
+        AddChild(washer);
+    }
+
+    /// <summary>The mapped buildings (the clubhouse and its like), as plain houses on their footprints. Scenery only.</summary>
+    private void AddBuildings()
+    {
+        if (!Shared) return;
+        foreach (var footprint in _courseDef.Buildings) AddChild(Props.Building(footprint, GroundAt));
+    }
+
     private void AddTeeMarkers(Hole hole)
     {
         var markerMat = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.35f, 0.85f) };

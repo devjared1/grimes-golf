@@ -513,8 +513,23 @@ Ponds are level sheets over the carved bed (`Scenery.Water`); creeks are part of
 - **Wind and rain.** The chop grows with the wind and runs before it (`scenery_wind`, shared with the trees), and in
   Wet weather raindrops spread rings (`rain_rings`).
 
-The ground and the water together cost Low about 6% (roughly 240 frames a second where it had 256 on hole 8, RTX
-4060, 1080p); Ultra measures the same as before.
+### Props and life
+
+- **Tee furniture.** `CourseProps.BesideTee` (Core) finds a spot for a bench and a ball washer beside each tee: off
+  the line of play, behind the front of the tee, on the cart path's side, on grass. `Props` models them in code and
+  `CourseWorld.AddTeeFurniture` stands them there. They're scenery: a ball flies through them.
+- **Buildings.** `OsmCourse` keeps the footprints of mapped buildings (`building=*`) in `Course.Buildings`, and
+  `Props.Building` raises each into a plain house with a hipped roof. They're no part of the course's fingerprint
+  and don't stop a ball. `OsmAnonymizer` now keeps the `building` tag; Deer Run's map was anonymized before it did,
+  so it has none until its map is fetched again.
+- **The flag** ripples with the wind's speed and hangs limp in a calm (`Flagstick.SetWind`); a flag nobody gave a
+  wind (the range's targets) is the stiff board it was.
+- **Leaves and birds** (`CourseLife`, not on Low): in a wind of 8 mph or more a gust of leaves blows past now and
+  then, and every minute or so a few birds cross high over the trees, well off to one side and above where a shot
+  flies. Birds make no sound yet.
+
+With the ground, the water and the props, hole 8 measures within a few percent of where it was on Low (240 to 260
+frames a second from run to run, against 256 before; RTX 4060, 1080p) and the same as before on Ultra.
 
 ## Online play on one PC
 

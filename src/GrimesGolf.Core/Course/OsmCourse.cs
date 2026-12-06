@@ -122,6 +122,9 @@ public static class OsmCourse
         var water = AreasWhere(t => t.GetValueOrDefault("golf") is "water_hazard" or "lateral_water_hazard"
                                     || t.GetValueOrDefault("natural") == "water");
         var woods = AreasWhere(t => t.GetValueOrDefault("natural") == "wood" || t.GetValueOrDefault("landuse") == "forest");
+        // Buildings (scenery only): the clubhouse and its like, not sheds too small to make out.
+        var buildings = AreasWhere(t => t.GetValueOrDefault("building") is { } kind && kind != "no")
+            .Where(p => (p.Box.Max.X - p.Box.Min.X) * (p.Box.Max.Z - p.Box.Min.Z) >= 20).ToList();
 
         // Ditches and streams mapped as lines are water too, as wide as tagged.
         var waterLines = ways.Values
@@ -249,6 +252,7 @@ public static class OsmCourse
             SharedLayout = true,
             Extent = extent,
             Woods = woods,
+            Buildings = buildings,
             Credit = Credit,
             Notes = notes,
             Terrain = terrain,

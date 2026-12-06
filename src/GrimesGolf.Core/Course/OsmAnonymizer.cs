@@ -13,7 +13,7 @@ public static class OsmAnonymizer
     /// <summary>Every tag the importer reads, apart from names. New tags it starts to read need adding here.</summary>
     private static readonly HashSet<string> Used = new()
     {
-        "golf", "leisure", "natural", "landuse", "waterway", "width", "ref", "par", "type", "highway", "golf_cart", "area", "bridge",
+        "golf", "leisure", "natural", "landuse", "waterway", "width", "ref", "par", "type", "highway", "golf_cart", "area", "bridge", "building",
     };
 
     /// <param name="mappedName">The course's name in the map: its outline is the one that gets <paramref name="publicName"/>.</param>
