@@ -115,7 +115,7 @@ public partial class CameraRig : Camera3D
         Projection = ProjectionType.Frustum;
         Near = 0.1f;
         Size = 2 * Near * Mathf.Tan(Mathf.DegToRad(FovDegrees / 2));
-        Far = 2500;
+        Far = HorizonGround.ViewDistance;   // (the hills round a course are kilometers off; haze hides the far edge)
         Current = true;
         // See the world and the camera-facing trails, but not the minimap-only geometry.
         CullMask = 1 | ShotPlayer.TrailLayer;
@@ -156,6 +156,9 @@ public partial class CameraRig : Camera3D
             LookAt(_look, Vector3.Up);
         }
     }
+
+    /// <summary>Holds the camera at a fixed pose whatever the ball does (--view, for comparing graphics from the same spot).</summary>
+    public Transform3D? Held { get; set; }
 
     /// <summary>Puts the camera right beside <paramref name="ball"/>, looking at it (--ball-closeup, to check how the ball looks).</summary>
     public void CloseUp(Vector3 ball)
@@ -278,6 +281,7 @@ public partial class CameraRig : Camera3D
         // Off-axis projection: shift the optical center to the middle of the area not covered by panels.
         float h = GetViewport().GetVisibleRect().Size.Y;
         if (h > 0) FrustumOffset = new Vector2(-(Insets.Left - Insets.Right) / 2, -(Insets.Bottom - Insets.Top) / 2) * (Size / h);
+        if (Held is { } held) { GlobalTransform = held; return; }
         if (_fly != null) { Fly(delta); return; }
 
         Vector3 wantPos = _homePos, wantLook = _homeLook;

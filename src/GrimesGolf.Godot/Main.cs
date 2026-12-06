@@ -40,6 +40,7 @@ public partial class Main : Node3D
     private readonly ConcurrentQueue<Action> _pending = new();
 
     private RangeWorld _rangeWorld = null!;
+    private CanvasLayer _ui = null!;
     private ShotPlayer _player = null!;
     private CameraRig _camera = null!;
     private Camera3D _mapCamera = null!;
@@ -77,7 +78,7 @@ public partial class Main : Node3D
         AddChild(_camera);
         _camera.Init(_player);
 
-        var ui = new CanvasLayer();
+        var ui = _ui = new CanvasLayer();
         _hud = new Hud();
         ui.AddChild(_hud);
         _frameRate = new FrameRateMeter { Visible = false };

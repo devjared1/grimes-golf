@@ -58,6 +58,12 @@ public partial class Main
         _showScorecardForScreenshot = args.Contains("--scorecard");
         // --ball-closeup: hold the camera right beside the ball (to check how it looks).
         _ballCloseUp = args.Contains("--ball-closeup");
+        // --no-hud: the 3D view alone, and --no-flyover: straight to the tee (for graphics screenshots).
+        if (args.Contains("--no-hud")) _ui.Visible = false;
+        if (args.Contains("--no-flyover")) _settings = _settings with { HoleFlyover = false };
+        // --view=X,Z,up,heading,pitch: hold the camera at this course point (wu), this far above the ground, looking
+        // along this course heading (degrees, 0 = +X) and pitched this much (degrees, negative = down).
+        if (Arg("--view") is { } view && view.Split(',') is { Length: 5 } vp) _devView = vp.Select(Number).ToArray();
         // --landing-view: press Zoom just before the screenshot (to check how the landing ring looks).
         _landingViewForScreenshot = args.Contains("--landing-view");
         // --reconnecting: show the banner a dropped monitor gets (to check how it looks without a monitor).
@@ -145,6 +151,7 @@ public partial class Main
     private static double Number(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
 
     private (string Key, double Value)? _devTune;
+    private double[]? _devView;
     /// <summary>--scorecard: open the scorecard just before the screenshot.</summary>
     private bool _showScorecardForScreenshot, _openMenuAtStart, _ballCloseUp, _landingViewForScreenshot;
     private Queue<double>? _hitPresses;
@@ -153,6 +160,13 @@ public partial class Main
     private void RunDevTools(double delta)
     {
         if (_ballCloseUp) _camera.CloseUp(_player.BallPosition);
+        if (_devView is { } dv && _camera.Held == null && _courseMode && _courseDef != null)
+        {
+            var at = new P2(dv[0], dv[1]);
+            float ground = (float)(_courseDef.Terrain?.HeightAt(at) ?? 0);
+            var basis = new Basis(Vector3.Up, (float)(-dv[3] * Math.PI / 180)) * new Basis(Vector3.Right, (float)(dv[4] * Math.PI / 180));
+            _camera.Held = new Transform3D(basis, Scenery.ToGodot(at, ground + (float)dv[2]));
+        }
         if (_screenshotPath == null && _demoShotsLeft == 0 && _hitPresses == null) return;
         _devClock += delta;
         if (_hitPresses is { Count: > 0 } presses && _devClock >= presses.Peek())
