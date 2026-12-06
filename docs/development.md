@@ -481,6 +481,26 @@ redone a little each frame.
 With the tree models and this sky, hole 8 of Deer Run runs at about 140 frames a second on Medium, 100 on High and 64
 on Ultra (RTX 4060, 1080p).
 
+### The ground up close
+
+- **Photos per surface.** `Scenery.TurfGlsl` holds the ground's photographs: long grass for the rough, close-mown
+  turf (`fine_*`) for fairways, tees, collars and greens, raked sand for a bunker's floor and soft sand
+  (`sandface_*`) for its faces. The terrain shader (`TerrainGround`) reads each one only where its surface shows.
+- **Ragged edges.** Within about 45 wu of the camera the line between two surfaces follows the grass photo, so
+  rough reaches into a fairway blade by blade instead of along a clean curve. Only the picture moves: the lie under
+  a ball still comes from the course's shapes. Off on Low (`ground_detail`).
+- **Baked shade.** `GroundShade` (Core) works out once per course how much open sky each 2 wu of ground sees:
+  hollows and the feet of banks are darker, and so is the ground under each tree's crown. `Scenery.SetGroundShade`
+  hands it to every ground shader as the global `ground_shade` (`Scenery.ShadeGlsl`); with no terrain it's white.
+- **Wet ground.** The global `ground_wet` (set by `WeatherLook`, 1 in Wet weather, blended as the weather turns)
+  darkens turf and sand and makes them shine.
+- **Marks.** `GroundMarks` draws a divot where an iron or wedge is struck off fairway, fringe or rough, and a pitch
+  mark where a ball falls steeply onto a green: decals, the newest 24, wiped on a new hole. They change nothing
+  about how a ball rolls.
+
+All of this costs Low about 4% (roughly 245 frames a second where it had 256 on hole 8, RTX 4060, 1080p); Ultra
+measures the same as before.
+
 ## Online play on one PC
 
 Run a relay locally:

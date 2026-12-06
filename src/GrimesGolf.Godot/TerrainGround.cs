@@ -33,7 +33,7 @@ public static class TerrainGround
         global uniform vec4 cup_hole;
         varying float steep;   // 0 on level ground, rising with the slope
         varying vec3 world_pos;
-        """ + Scenery.TurfGlsl + Scenery.WaterGlsl + Scenery.CloudGlsl + """
+        """ + Scenery.TurfGlsl + Scenery.WaterGlsl + Scenery.CloudGlsl + Scenery.ShadeGlsl + """
         void vertex() {
             world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             steep = 1.0 - normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
@@ -79,21 +79,36 @@ public static class TerrainGround
             vec4 m = coverage(mask, uv);
             float n = noise(world_pos.xz * 0.12) * 0.6 + noise(world_pos.xz * 0.6) * 0.4;
             vec2 p = world_pos.xz;
-            float f = edge(m.r), g = edge(m.g), s = edge(m.b), w = edge(m.a);
+            // Close by, the edges between surfaces follow the turf itself: where the blades in the photo stand tall the
+            // longer grass reaches a little further, and sand creeps in between them. From the tee nothing changes.
+            float close = 1.0 - smoothstep(12.0, 45.0, distance(world_pos, CAMERA_POSITION_WORLD));
+            // (Each photo is read only where its surface shows: most of the ground is one surface, and reading them all
+            // everywhere is what this shader's time would go on.)
+            float tall = 0.0;
+            if (close > 0.0 && ground_detail > 0.5) tall = (dot(texture(grass_albedo, p / 0.9).rgb, vec3(1.0 / 3.0)) / max(dot(textureLod(grass_albedo, vec2(0.5), 12.0).rgb, vec3(1.0 / 3.0)), 0.01) - 1.0) * close;
+            float f = edge(m.r - tall * 0.3), g = edge(m.g - tall * 0.12), s = edge(m.b - tall * 0.35), w = edge(m.a);
             vec4 cutm = coverage(cut, uv);
             float pond = edge(cutm.g), bridge = edge(cutm.a), path = max(edge(cutm.b), bridge);
             // Blurred coverage (a few world units) for what happens just outside sand and water.
             vec4 near = textureLod(mask, uv, 2.0);
             // Each area's color times its photo detail; the rough's look also serves the deep rough.
-            vec3 rough_c = mix(mix(deep_a, deep_b, n), mix(rough_a, rough_b, n), edge(cutm.r))
-                           * photo_detail(grass_albedo, p, rough_look.x, rough_look.y);
+            float mown = max(f, g), bare = max(max(s, w), path);
+            vec3 c = mix(mix(deep_a, deep_b, n), mix(rough_a, rough_b, n), edge(cutm.r));
+            if (mown < 0.999 && bare < 0.999) c *= photo_detail(grass_albedo, p, rough_look.x, rough_look.y);
             vec3 look = normalize(world_pos - CAMERA_POSITION_WORLD);
-            vec3 c = rough_c;
-            c = mix(c, mix(fair_a, fair_b, n) * stripes(6.0, look) * photo_detail(grass_albedo, p, fair_look.x, fair_look.y), f);
             // The collar: the fringe's band round each green (painted with the fairway), mown as one ring between the two.
             float collar = f * (1.0 - g) * smoothstep(0.03, 0.2, textureLod(mask, uv, 1.5).g);
-            c = mix(c, mix(mix(fair_a, green_a, 0.45), mix(fair_b, green_b, 0.45), n) * 0.92 * photo_detail(grass_albedo, p, green_look.x, fair_look.y), collar);
-            c = mix(c, mix(green_a, green_b, n) * stripes(1.5, look) * photo_detail(grass_albedo, p, green_look.x, green_look.y), g);
+            if (mown > 0.001 && bare < 0.999) {
+                // Close-mown turf has its own photo: fairways and tees at one size, greens and their collars finer.
+                if (f * (1.0 - g) * (1.0 - collar) > 0.001)
+                    c = mix(c, mix(fair_a, fair_b, n) * stripes(6.0, look) * photo_detail(fine_albedo, p, fair_look.x, fair_look.y), f);
+                else c = mix(c, mix(fair_a, fair_b, n), f);
+                if (max(collar, g) > 0.001) {
+                    vec3 fine = photo_detail(fine_albedo, p, green_look.x, green_look.y);
+                    c = mix(c, mix(mix(fair_a, green_a, 0.45), mix(fair_b, green_b, 0.45), n) * 0.92 * fine, collar);
+                    c = mix(c, mix(green_a, green_b, n) * stripes(1.5, look) * fine, g);
+                }
+            }
             // Cart paths: concrete, weathered in patches with a fine speckle.
             c = mix(c, concrete * (0.9 + 0.14 * n) * (0.95 + 0.1 * noise(p * 4.0)), path);
             // Grass just outside a bunker is its lip: a little longer and shadowed. Banks by water are wet and dark.
@@ -103,22 +118,33 @@ public static class TerrainGround
             // Sand: damp and shaded on the faces under the lip, drier and lighter on the floor.
             float under_lip = max(1.0 - smoothstep(0.55, 0.95, m.b), (1.0 - smoothstep(0.5, 0.95, near.b)) * 0.6);
             float face = smoothstep(0.01, 0.12, steep);
-            c = mix(c, sand * photo_detail(sand_albedo, p, sand_tile, 1.0) * mix(1.0, 0.72, max(under_lip, face)), s);
+            float soft = max(under_lip, face);
+            // Raked on the floor; on the faces, the soft sand that slides down them. Wet sand is darker than wet grass.
+            float slid = smoothstep(0.25, 0.75, soft);
+            if (s > 0.001) {
+                vec3 grains = vec3(1.0);
+                if (slid < 0.999) grains = photo_detail(sand_albedo, p, sand_tile, 1.0);
+                if (slid > 0.001) grains = mix(grains, photo_detail(face_albedo, p, 2.3, 1.0), slid);
+                c = mix(c, sand * grains * mix(1.0, 0.72, soft) * mix(1.0, 0.8, ground_wet), s);
+            }
             c = mix(c, mix(water, pond_bed, pond), w);
             // Bridges carry the path over the water.
             c = mix(c, concrete * (0.9 + 0.14 * n), bridge);
             w *= 1.0 - bridge;
-            ALBEDO = c * cloud_light(world_pos, TIME, PROJECTION_MATRIX);
+            ALBEDO = c * cloud_light(world_pos, TIME, PROJECTION_MATRIX) * ground_shade_at(world_pos) * mix(1.0, 0.76, ground_wet * (1.0 - w));
             // Only the finest grass that's showing is sampled for bumps: rough, then fairway, then green, then sand.
-            vec3 bump = photo_bump(grass_normal, p, mix(mix(rough_look.x, fair_look.x, f), green_look.x, g));
-            bump = mix(bump, photo_bump(sand_normal, p, sand_tile), s);
+            vec3 bump = vec3(0.5, 0.5, 1.0);
+            if (s > 0.5) { if (slid > 0.5) bump = photo_bump(face_normal, p, 2.3); else bump = photo_bump(sand_normal, p, sand_tile); }
+            else if (bare < 0.999) { if (mown > 0.5) bump = photo_bump(fine_normal, p, mix(fair_look.x, green_look.x, g)); else bump = photo_bump(grass_normal, p, rough_look.x); }
             float open_water = w * (1.0 - pond);
             NORMAL_MAP = mix(bump, water_normal(p, TIME), open_water);
             NORMAL_MAP_DEPTH = mix(mix(mix(mix(rough_look.z, fair_look.z, f), green_look.z, g), 0.8, s), 1.0, w) * (1.0 - w * pond) * (1.0 - 0.85 * path);
             // Close-mown greens have a soft sheen where they face the sun.
             float sheen = g * (1.0 - s) * (1.0 - w);
-            ROUGHNESS = mix(mix(0.9, 0.55, sheen), 0.04, open_water);
-            SPECULAR = mix(mix(0.25, 0.42, sheen), 0.5, open_water);
+            // Soaked ground shines: grass most, sand a little.
+            float dry = mix(0.9, 0.55, sheen);
+            ROUGHNESS = mix(mix(dry, mix(0.6, 0.38, 1.0 - s), ground_wet), 0.04, open_water);
+            SPECULAR = mix(mix(mix(0.25, 0.42, sheen), 0.5, ground_wet), 0.5, open_water);
         }
         """;
 
@@ -131,6 +157,13 @@ public static class TerrainGround
     {
         var material = new ShaderMaterial { Shader = new Shader { Code = Shader } };
         var area = terrain.Area;
+        // The soft shade of hollows and of the ground under the trees, baked once for every ground shader.
+        var crowns = (course.StandingTrees ?? []).Select(tree =>
+        {
+            bool conifer = TreeShape.IsConifer(tree);
+            return (tree.At, TreeShape.Width(tree, conifer) * (conifer ? TreeShape.ConiferReach : TreeShape.BroadleafReach));
+        });
+        Scenery.SetGroundShade(GroundShade.Bake(terrain.HeightAt, crowns, area.Min, area.Max));
         var (mask, cut) = BuildMask(course, terrain);
         material.SetShaderParameter("mask", mask);
         material.SetShaderParameter("cut", cut);

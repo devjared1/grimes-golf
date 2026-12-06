@@ -17,6 +17,11 @@ public static class Scenery
         uniform sampler2D grass_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
         uniform sampler2D sand_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
         uniform sampler2D sand_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+        // Close-mown turf (fairways, tees, collars, greens) and the soft sand of a bunker's faces.
+        uniform sampler2D fine_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D fine_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D face_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D face_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
         vec2 turn(vec2 p) { return mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p; }
         vec3 photo_detail(sampler2D tex, vec2 p, float tile, float strength) {
             vec3 mean = max(textureLod(tex, vec2(0.5), 12.0).rgb, vec3(0.01));
@@ -29,6 +34,53 @@ public static class Scenery
             return mix(texture(tex, p / tile).rgb, texture(tex, turn(p) / (tile * 3.7)).rgb, 0.35);
         }
         """;
+
+    /// <summary>
+    /// Shared GLSL for what's baked into or lying on the ground: <c>ground_shade_at(world_pos)</c> is the soft shade of
+    /// hollows and of the ground under trees (<see cref="GrimesGolf.Core.Course.GroundShade"/>, 1 = full light), and
+    /// <c>ground_wet</c> is how soaked the ground is (0 dry to 1 in the rain): wet turf and sand are darker and shinier.
+    /// </summary>
+    public const string ShadeGlsl = """
+        global uniform sampler2D ground_shade : filter_linear, repeat_disable;
+        global uniform vec4 ground_shade_box;   // course X and Z of the grid's corner, world units covered along X and Z (0 = no shade)
+        global uniform float ground_wet;
+        global uniform float ground_detail;     // 0 on the Low preset: none of the close-up extras that cost time
+        float ground_shade_at(vec3 world) {
+            if (ground_shade_box.z <= 0.0) return 1.0;
+            vec2 course = vec2(-world.z, world.x);
+            return textureLod(ground_shade, vec2((course.y - ground_shade_box.y) / ground_shade_box.w, (course.x - ground_shade_box.x) / ground_shade_box.z), 0.0).r;
+        }
+        """;
+
+    /// <summary>Sets the ground's baked shade for the course being shown (null = none: a flat course, the range).</summary>
+    public static void SetGroundShade(GrimesGolf.Core.Course.GroundShade? shade)
+    {
+        EnsureGlobals();
+        if (shade == null)
+        {
+            RenderingServer.GlobalShaderParameterSet("ground_shade_box", Vector4.Zero);
+            return;
+        }
+        var image = Image.CreateFromData(shade.Width, shade.Height, false, Image.Format.L8, shade.Values);
+        _shadeTexture = ImageTexture.CreateFromImage(image);
+        RenderingServer.GlobalShaderParameterSet("ground_shade", _shadeTexture);
+        RenderingServer.GlobalShaderParameterSet("ground_shade_box", new Vector4((float)shade.Min.X, (float)shade.Min.Z,
+            (float)(shade.Height * shade.Cell), (float)(shade.Width * shade.Cell)));
+    }
+
+    private static Texture2D? _shadeTexture;
+
+    /// <summary>Whether a preset gets the ground's close-up extras (ragged edges between surfaces): not Low, not the iPad.</summary>
+    public static void SetGroundDetail(GrimesGolf.Core.Storage.GraphicsQuality q)
+    {
+        EnsureGlobals();
+#if GG_IOS
+        bool on = false;
+#else
+        bool on = q != GrimesGolf.Core.Storage.GraphicsQuality.Low;
+#endif
+        RenderingServer.GlobalShaderParameterSet("ground_detail", on ? 1f : 0f);
+    }
 
     /// <summary>
     /// Shared GLSL for cloud shadows: soft patches of shade a few hundred world units across, drifting with the wind, so
@@ -71,7 +123,7 @@ public static class Scenery
         _ => (2.2f, 1.6f, 1.2f),
     };
 
-    private static Texture2D? _grassAlbedo, _grassNormal, _sandAlbedo, _sandNormal;
+    private static Texture2D? _grassAlbedo, _grassNormal, _sandAlbedo, _sandNormal, _fineAlbedo, _fineNormal, _faceAlbedo, _faceNormal;
 
     /// <summary>Gives a material using <see cref="TurfGlsl"/> its photo textures (loaded once).</summary>
     public static void SetTurfTextures(ShaderMaterial m)
@@ -84,6 +136,10 @@ public static class Scenery
         m.SetShaderParameter("grass_normal", _grassNormal);
         m.SetShaderParameter("sand_albedo", _sandAlbedo);
         m.SetShaderParameter("sand_normal", _sandNormal);
+        m.SetShaderParameter("fine_albedo", _fineAlbedo ??= GD.Load<Texture2D>("res://assets/ground/fine_color.jpg"));
+        m.SetShaderParameter("fine_normal", _fineNormal ??= GD.Load<Texture2D>("res://assets/ground/fine_normal.jpg"));
+        m.SetShaderParameter("face_albedo", _faceAlbedo ??= GD.Load<Texture2D>("res://assets/ground/sandface_color.jpg"));
+        m.SetShaderParameter("face_normal", _faceNormal ??= GD.Load<Texture2D>("res://assets/ground/sandface_normal.jpg"));
     }
 
     /// <summary>Tile size (wu) of the raked-sand photo.</summary>
@@ -99,10 +155,11 @@ public static class Scenery
         uniform float turf_tile = 2.2;
         uniform float turf_detail = 0.9;
         uniform float turf_bump = 1.0;
+        uniform float fine = 0.0;   // 1: close-mown turf (fairways, tees, greens) has its own photo
         // The open cup on the current green: x, z (world) and radius; radius 0 = none. Ground inside it isn't drawn.
         global uniform vec4 cup_hole;
         varying vec3 world_pos;
-        """ + TurfGlsl + CloudGlsl + """
+        """ + TurfGlsl + CloudGlsl + ShadeGlsl + """
         void vertex() {
             world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
         """ + TurfVertex + """
@@ -120,11 +177,12 @@ public static class Scenery
                 float s = step(0.5, fract(world_pos.z / (2.0 * stripe_width)));
                 c *= mix(0.9, 1.07, s);
             }
-            ALBEDO = c * photo_detail(grass_albedo, world_pos.xz, turf_tile, turf_detail) * cloud_light(world_pos, TIME, PROJECTION_MATRIX);
-            NORMAL_MAP = photo_bump(grass_normal, world_pos.xz, turf_tile);
+            vec3 detail = fine > 0.5 ? photo_detail(fine_albedo, world_pos.xz, turf_tile, turf_detail) : photo_detail(grass_albedo, world_pos.xz, turf_tile, turf_detail);
+            ALBEDO = c * detail * cloud_light(world_pos, TIME, PROJECTION_MATRIX) * ground_shade_at(world_pos) * mix(1.0, 0.74, ground_wet);
+            NORMAL_MAP = fine > 0.5 ? photo_bump(fine_normal, world_pos.xz, turf_tile) : photo_bump(grass_normal, world_pos.xz, turf_tile);
             NORMAL_MAP_DEPTH = turf_bump;
-            ROUGHNESS = 0.9;
-            SPECULAR = 0.25;
+            ROUGHNESS = mix(0.9, 0.42, ground_wet);
+            SPECULAR = mix(0.25, 0.45, ground_wet);
         }
         """;
 
@@ -301,6 +359,11 @@ public static class Scenery
         if (_globalsAdded) return;
         _globalsAdded = true;
         RenderingServer.GlobalShaderParameterAdd("cup_hole", RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        _shadeTexture = ImageTexture.CreateFromImage(Image.CreateFromData(1, 1, false, Image.Format.L8, [255]));
+        RenderingServer.GlobalShaderParameterAdd("ground_shade", RenderingServer.GlobalShaderParameterType.Sampler2D, _shadeTexture);
+        RenderingServer.GlobalShaderParameterAdd("ground_shade_box", RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterAdd("ground_wet", RenderingServer.GlobalShaderParameterType.Float, 0f);
+        RenderingServer.GlobalShaderParameterAdd("ground_detail", RenderingServer.GlobalShaderParameterType.Float, 0f);
         // Big soft blobs (a tileable noise, thresholded in CloudGlsl) drifting at 4 wu/s, about a third of the ground shaded.
         var noise = new NoiseTexture2D
         {
@@ -325,6 +388,7 @@ public static class Scenery
         m.SetShaderParameter("turf_tile", tile);
         m.SetShaderParameter("turf_detail", detail);
         m.SetShaderParameter("turf_bump", bump);
+        m.SetShaderParameter("fine", turf == Turf.Rough ? 0f : 1f);
         SetTurfTextures(m);
         return m;
     }

@@ -42,6 +42,8 @@ Built with Godot 4.7 (.NET) and C#. Windows only, because it talks to the monito
   down to the leaf, moving in the wind), and the real hills, woods and farmland around it out to the horizon.
 - **A living sky**: clouds drift with the wind and their shadows cross the course under them; hot, cold and wet
   weather each have their own sky.
+- **Ground worth a close look**: close-mown turf, soft bunker faces, shade in the hollows and under the trees, a
+  shine in the rain, and the divots and pitch marks your shots leave.
 - **Own physics engine**: aerodynamic flight, wind, altitude and weather, bounce and roll by surface, slopes,
   sloping and rough lies, putts that break and lip out. Every value can be adjusted in a physics tuner.
 - **Games for 1-4 players**: stroke play, scramble, best ball and match play; full 18, front or back 9, or par 3s;

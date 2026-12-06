@@ -165,6 +165,7 @@ public partial class WeatherLook : Node3D
             sky.SetShaderParameter("energy", k.SkyEnergy);
             sky.SetShaderParameter("sun_fill", 2.0f * (1 - k.Overcast));
         }
+        RenderingServer.GlobalShaderParameterSet("ground_wet", k.Overcast);   // (the ground is soaked just when the sky is closed in)
         RenderingServer.GlobalShaderParameterSet("cloud_cover", new Vector4(k.Cover, 0.16f, k.CloudBase, 0));
         RenderingServer.GlobalShaderParameterSet("cloud_shadow", new Vector4(_drifted.X, _drifted.Y, Scenery.CloudTile, k.ShadowDark));
     }

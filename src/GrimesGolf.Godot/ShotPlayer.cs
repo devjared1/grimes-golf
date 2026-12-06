@@ -44,6 +44,7 @@ public partial class ShotPlayer : Node3D
     public event Action? Stopped;
 
     private readonly List<Shot> _shots = new();
+    private readonly GroundMarks _marks = new();
     private MeshInstance3D _ball = null!, _mapBall = null!;
     private Decal _contactShadow = null!;
     private Label3D _carryLabel = null!;
@@ -127,7 +128,11 @@ public partial class ShotPlayer : Node3D
             Modulate = Colors.White, OutlineModulate = new Color(0, 0, 0, 0.85f),
         };
         AddChild(_carryLabel);
+        AddChild(_marks);
     }
+
+    /// <summary>Wipes the divots and pitch marks (a new hole).</summary>
+    public void ClearMarks() => _marks.Clear();
 
     public void Play(FlightResult flight)
     {
@@ -157,6 +162,11 @@ public partial class ShotPlayer : Node3D
         if (flat.LengthSquared() > 0.25f) ShotDirection = flat.Normalized();
         ShotLength = flat.Length();
         ShotStart = ToGodot(flight.Points[0]);
+        if (LieAt != null && flight.LandingIndex > 0)
+        {
+            var turf = ShotStart - new Vector3(0, Lift - GroundTop, 0);
+            _marks.Struck(turf, LieAt(turf), ShotDirection, flight.CarryYards);
+        }
         CarryUnits = 0;
         ApexTime = 0;
         LandTime = 0;
@@ -185,6 +195,7 @@ public partial class ShotPlayer : Node3D
         float fall = (float)((a.Y - b.Y) / Math.Max(b.T - a.T, 1e-3));
         var ground = land - new Vector3(0, Lift - GroundTop, 0);
         Impacts.Land(this, ground, LieAt?.Invoke(ground) ?? Lie.Fairway, ShotDirection, fall);
+        if (LieAt != null) _marks.Landed(ground, LieAt(ground), ShotDirection, fall);
     }
 
     /// <summary>Removes all shots and puts the ball at <paramref name="ballAt"/> (the range tee by default).</summary>

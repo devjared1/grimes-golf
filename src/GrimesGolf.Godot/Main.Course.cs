@@ -265,6 +265,7 @@ public partial class Main
         var match = _match!;
         var course = _courseDef!;
         if (fresh) match.StartHole(index);
+        if (fresh) _player.ClearMarks();
         ApplyHoleWind();
         // (A practice green has no tee: the ball goes back down where the attempt began.)
         if (fresh && _practice != null) match.Current.Place(_practice.Start);

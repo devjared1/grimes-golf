@@ -45,6 +45,7 @@ public static class Graphics
     {
         Current = q;
         ModelTrees.SetQuality(q);
+        Scenery.SetGroundDetail(q);
         var p = For(q);
         view.Msaa3D = p.Msaa;
         view.UseTaa = p.Taa;

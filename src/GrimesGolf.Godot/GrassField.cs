@@ -39,7 +39,7 @@ public partial class GrassField : Node3D
         varying vec3 tint;
         varying float tip;
         varying vec3 world_pos;
-        """ + Scenery.CloudGlsl + """
+        """ + Scenery.CloudGlsl + Scenery.ShadeGlsl + """
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         // Ground height as the terrain mesh draws it: each cell split from (i + 1, j) to (i, j + 1).
         float ground(vec2 course) {
@@ -87,7 +87,8 @@ public partial class GrassField : Node3D
                 v.z += gust * 0.04 * h * tip * tip;
                 VERTEX = v + vec3(xz.x, ground(course) - 0.01, xz.y);
                 world_pos = VERTEX;
-                tint = (first ? mix(rough_a, rough_b, r2) : mix(deep_a, deep_b, r2)) * (0.8 + 0.4 * r3);
+                // (The ground's baked shade and the rain's darkening, once per tuft: they hardly change across one.)
+                tint = (first ? mix(rough_a, rough_b, r2) : mix(deep_a, deep_b, r2)) * (0.8 + 0.4 * r3) * ground_shade_at(vec3(xz.x, 0.0, xz.y)) * mix(1.0, 0.76, ground_wet);
             }
             NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.7));
         }
