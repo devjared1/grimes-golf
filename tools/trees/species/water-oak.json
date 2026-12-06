@@ -1,0 +1,103 @@
+{
+  "id": "water-oak",
+  "name": "Water oak",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 1.0,
+  "height": 14,
+  "variants": [
+    {
+      "aspect": 0.62,
+      "seed": 111
+    },
+    {
+      "aspect": 0.88,
+      "seed": 112
+    },
+    {
+      "aspect": 1.08,
+      "seed": 113
+    }
+  ],
+  "grow": {
+    "points": 2800,
+    "shell": 0.72,
+    "step": 0.4,
+    "influence": 4.0,
+    "kill": 1.25,
+    "trunk": 0.02,
+    "lift": 0.04,
+    "shape": "egg",
+    "clumps": 12,
+    "clump_size": 0.3,
+    "stray": 0.06,
+    "dents": 5,
+    "dent": 0.42
+  },
+  "bark": {
+    "texture": "smooth",
+    "color": [
+      0.12,
+      0.115,
+      0.105
+    ],
+    "trunk": 0.026,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.6
+  },
+  "foliage": {
+    "color": [
+      0.065,
+      0.15,
+      0.04
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.15,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.25,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.12,
+    "lod0_cards": 3000,
+    "lod1_cards": 520,
+    "lod1_scale": 1.9
+  },
+  "leaf": {
+    "spray_kind": "broadleaf",
+    "spray": 0.7,
+    "length": 0.08,
+    "gap": 0.4,
+    "shape": {
+      "kind": "spatula",
+      "width": 0.42
+    },
+    "color": [
+      0.12,
+      0.27,
+      0.08
+    ],
+    "rib": [
+      0.3,
+      0.42,
+      0.16
+    ],
+    "twig": [
+      0.2,
+      0.15,
+      0.1
+    ],
+    "vary": 0.1,
+    "fold": 0.12,
+    "curl": 0.12
+  },
+  "leaf_seed": 7
+}

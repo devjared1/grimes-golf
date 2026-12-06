@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 using GrimesGolf.Core.Course;
 
 namespace GrimesGolf.Game;
@@ -17,6 +17,11 @@ public static class Scenery
         uniform sampler2D grass_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
         uniform sampler2D sand_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
         uniform sampler2D sand_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+        // Close-mown turf (fairways, tees, collars, greens) and the soft sand of a bunker's faces.
+        uniform sampler2D fine_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D fine_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D face_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2D face_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
         vec2 turn(vec2 p) { return mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p; }
         vec3 photo_detail(sampler2D tex, vec2 p, float tile, float strength) {
             vec3 mean = max(textureLod(tex, vec2(0.5), 12.0).rgb, vec3(0.01));
@@ -31,19 +36,74 @@ public static class Scenery
         """;
 
     /// <summary>
+    /// Shared GLSL for what's baked into or lying on the ground: <c>ground_shade_at(world_pos)</c> is the soft shade of
+    /// hollows and of the ground under trees (<see cref="GrimesGolf.Core.Course.GroundShade"/>, 1 = full light), and
+    /// <c>ground_wet</c> is how soaked the ground is (0 dry to 1 in the rain): wet turf and sand are darker and shinier.
+    /// </summary>
+    public const string ShadeGlsl = """
+        global uniform sampler2D ground_shade : filter_linear, repeat_disable;
+        global uniform vec4 ground_shade_box;   // course X and Z of the grid's corner, world units covered along X and Z (0 = no shade)
+        global uniform float ground_wet;
+        global uniform float ground_detail;     // 0 on the Low preset: none of the close-up extras that cost time
+        float ground_shade_at(vec3 world) {
+            if (ground_shade_box.z <= 0.0) return 1.0;
+            vec2 course = vec2(-world.z, world.x);
+            return textureLod(ground_shade, vec2((course.y - ground_shade_box.y) / ground_shade_box.w, (course.x - ground_shade_box.x) / ground_shade_box.z), 0.0).r;
+        }
+        """;
+
+    /// <summary>Sets the ground's baked shade for the course being shown (null = none: a flat course, the range).</summary>
+    public static void SetGroundShade(GrimesGolf.Core.Course.GroundShade? shade)
+    {
+        EnsureGlobals();
+        if (shade == null)
+        {
+            RenderingServer.GlobalShaderParameterSet("ground_shade_box", Vector4.Zero);
+            return;
+        }
+        var image = Image.CreateFromData(shade.Width, shade.Height, false, Image.Format.L8, shade.Values);
+        _shadeTexture = ImageTexture.CreateFromImage(image);
+        RenderingServer.GlobalShaderParameterSet("ground_shade", _shadeTexture);
+        RenderingServer.GlobalShaderParameterSet("ground_shade_box", new Vector4((float)shade.Min.X, (float)shade.Min.Z,
+            (float)(shade.Height * shade.Cell), (float)(shade.Width * shade.Cell)));
+    }
+
+    private static Texture2D? _shadeTexture;
+
+    /// <summary>Whether a preset gets the ground's close-up extras (ragged edges between surfaces): not Low, not the iPad.</summary>
+    public static void SetGroundDetail(GrimesGolf.Core.Storage.GraphicsQuality q)
+    {
+        EnsureGlobals();
+#if GG_IOS
+        bool on = false;
+#else
+        bool on = q != GrimesGolf.Core.Storage.GraphicsQuality.Low;
+#endif
+        RenderingServer.GlobalShaderParameterSet("ground_detail", on ? 1f : 0f);
+    }
+
+    /// <summary>
     /// Shared GLSL for cloud shadows: soft patches of shade a few hundred world units across, drifting with the wind, so
     /// the course isn't evenly lit. <c>cloud_light(world_pos, TIME, PROJECTION_MATRIX)</c> is 1 in sun and lower under a cloud; things
     /// multiply their albedo by it (the sun is most of the light, so that's close to taking the sun away there).
     /// </summary>
     public const string CloudGlsl = """
         global uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
-        global uniform vec4 cloud_shadow;   // drift x, z (wu/s), noise tile size (wu), darkening under a cloud (0 = off)
+        global uniform vec4 cloud_shadow;   // how far the clouds have drifted (x, z; wu), the noise's tile size (wu), darkening under a cloud (0 = off)
+        global uniform vec4 cloud_cover;    // the noise level where cloud begins, how soft a shadow's edge is, the height of the clouds' bases (wu)
+        global uniform vec4 cloud_sun;      // from a point towards the sun: wu sideways (x, z) for each wu up
+        // How much cloud stands over a spot (the sky draws cloud where this is above cloud_cover.x): drifting lumps,
+        // gathered and thinned by a much bigger copy of the same noise so the pattern doesn't visibly repeat.
+        float cloud_amount(vec2 xz) {
+            vec2 p = (xz - cloud_shadow.xy) / cloud_shadow.z;
+            return texture(cloud_noise, p).r + (texture(cloud_noise, p * 0.173 + vec2(0.37, 0.61)).r - 0.5) * 0.6;
+        }
         float cloud_light(vec3 world, float time, mat4 projection) {
             // Not from the overhead map camera (orthographic): shade there would read as features of the hole.
             if (cloud_shadow.w <= 0.0 || projection[3][3] > 0.5) return 1.0;
-            vec2 p = (world.xz - cloud_shadow.xy * time) / cloud_shadow.z;
-            float n = texture(cloud_noise, p).r;
-            return 1.0 - cloud_shadow.w * smoothstep(0.5, 0.66, n);
+            // The cloud that shades a spot is the one up the line to the sun.
+            vec2 under = world.xz + cloud_sun.xy * (cloud_cover.z - world.y);
+            return 1.0 - cloud_shadow.w * smoothstep(cloud_cover.x, cloud_cover.x + cloud_cover.y, cloud_amount(under));
         }
         """;
 
@@ -63,7 +123,7 @@ public static class Scenery
         _ => (2.2f, 1.6f, 1.2f),
     };
 
-    private static Texture2D? _grassAlbedo, _grassNormal, _sandAlbedo, _sandNormal;
+    private static Texture2D? _grassAlbedo, _grassNormal, _sandAlbedo, _sandNormal, _fineAlbedo, _fineNormal, _faceAlbedo, _faceNormal;
 
     /// <summary>Gives a material using <see cref="TurfGlsl"/> its photo textures (loaded once).</summary>
     public static void SetTurfTextures(ShaderMaterial m)
@@ -76,6 +136,10 @@ public static class Scenery
         m.SetShaderParameter("grass_normal", _grassNormal);
         m.SetShaderParameter("sand_albedo", _sandAlbedo);
         m.SetShaderParameter("sand_normal", _sandNormal);
+        m.SetShaderParameter("fine_albedo", _fineAlbedo ??= GD.Load<Texture2D>("res://assets/ground/fine_color.jpg"));
+        m.SetShaderParameter("fine_normal", _fineNormal ??= GD.Load<Texture2D>("res://assets/ground/fine_normal.jpg"));
+        m.SetShaderParameter("face_albedo", _faceAlbedo ??= GD.Load<Texture2D>("res://assets/ground/sandface_color.jpg"));
+        m.SetShaderParameter("face_normal", _faceNormal ??= GD.Load<Texture2D>("res://assets/ground/sandface_normal.jpg"));
     }
 
     /// <summary>Tile size (wu) of the raked-sand photo.</summary>
@@ -91,10 +155,11 @@ public static class Scenery
         uniform float turf_tile = 2.2;
         uniform float turf_detail = 0.9;
         uniform float turf_bump = 1.0;
+        uniform float fine = 0.0;   // 1: close-mown turf (fairways, tees, greens) has its own photo
         // The open cup on the current green: x, z (world) and radius; radius 0 = none. Ground inside it isn't drawn.
         global uniform vec4 cup_hole;
         varying vec3 world_pos;
-        """ + TurfGlsl + CloudGlsl + """
+        """ + TurfGlsl + CloudGlsl + ShadeGlsl + """
         void vertex() {
             world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
         """ + TurfVertex + """
@@ -112,11 +177,12 @@ public static class Scenery
                 float s = step(0.5, fract(world_pos.z / (2.0 * stripe_width)));
                 c *= mix(0.9, 1.07, s);
             }
-            ALBEDO = c * photo_detail(grass_albedo, world_pos.xz, turf_tile, turf_detail) * cloud_light(world_pos, TIME, PROJECTION_MATRIX);
-            NORMAL_MAP = photo_bump(grass_normal, world_pos.xz, turf_tile);
+            vec3 detail = fine > 0.5 ? photo_detail(fine_albedo, world_pos.xz, turf_tile, turf_detail) : photo_detail(grass_albedo, world_pos.xz, turf_tile, turf_detail);
+            ALBEDO = c * detail * cloud_light(world_pos, TIME, PROJECTION_MATRIX) * ground_shade_at(world_pos) * mix(1.0, 0.74, ground_wet);
+            NORMAL_MAP = fine > 0.5 ? photo_bump(fine_normal, world_pos.xz, turf_tile) : photo_bump(grass_normal, world_pos.xz, turf_tile);
             NORMAL_MAP_DEPTH = turf_bump;
-            ROUGHNESS = 0.9;
-            SPECULAR = 0.25;
+            ROUGHNESS = mix(0.9, 0.52, ground_wet);
+            SPECULAR = mix(0.25, 0.4, ground_wet);
         }
         """;
 
@@ -149,13 +215,40 @@ public static class Scenery
     /// Photographed sky (a CC0 "pure sky" panorama with real clouds, see assets/CREDITS.md). It also lights the scene:
     /// ambient light and reflections come from it.
     /// </summary>
-    private const string SkyPanorama = "res://assets/sky/kloofendal_48d_partly_cloudy_puresky_4k.hdr";
+    internal const string SkyPanorama = "res://assets/sky/kloofendal_48d_partly_cloudy_puresky_4k.hdr";
 
     /// <summary>
     /// The sun in <see cref="SkyPanorama"/> is 48° up; turning the sky half way round puts it behind and to the left of
     /// the range tee (looking down -Z). The directional light shines from the same place, so shadows match the sky.
     /// </summary>
     private static readonly Vector3 SkyRotation = new(0, Mathf.Pi, 0), SunRotationDegrees = new(-48, -34.2f, 0);
+
+    /// <summary>The size (wu) of one tile of the cloud pattern: clouds and their shadows are a few hundred wu across.</summary>
+    public const float CloudTile = 1400;
+
+    /// <summary>The way sunlight travels (a unit vector, pointing down and away from the sun).</summary>
+    public static Vector3 SunShines => Basis.FromEuler(SunRotationDegrees * Mathf.Pi / 180) * Vector3.Forward;
+
+    /// <summary>
+    /// Sets the sky a preset draws: the drawn one with moving clouds (<see cref="SkyDome"/>), or the photograph.
+    /// Either way the sun is in the same place.
+    /// </summary>
+    public static void UseSky(Godot.Environment env, GrimesGolf.Core.Storage.GraphicsQuality q)
+    {
+        bool drawn = SkyDome.UsedOn(q);
+        if (drawn)
+        {
+            SkyDome.Material.SetShaderParameter("steps", SkyDome.Steps(q));
+            if (env.Sky.SkyMaterial != SkyDome.Material) env.Sky.SkyMaterial = SkyDome.Material;
+        }
+        else if (env.Sky.SkyMaterial is not PanoramaSkyMaterial)
+            env.Sky.SkyMaterial = _panorama ??= new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>(SkyPanorama), EnergyMultiplier = 1.0f };
+        env.SkyRotation = drawn ? Vector3.Zero : SkyRotation;
+        // The drawn sky changes all the time: its lighting is redone a little each frame, never all at once.
+        env.Sky.ProcessMode = drawn ? Sky.ProcessModeEnum.Incremental : Sky.ProcessModeEnum.Automatic;
+    }
+
+    private static PanoramaSkyMaterial? _panorama;
 
     /// <summary>The way shadows fall along the ground, away from the sun (a horizontal unit vector).</summary>
     public static Vector3 ShadowFalls
@@ -171,7 +264,7 @@ public static class Scenery
     public static (WorldEnvironment World, DirectionalLight3D Sun) AddSkyAndSun(Node3D parent)
     {
         EnsureGlobals();
-        var sky = new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>(SkyPanorama), EnergyMultiplier = 1.0f };
+        var sky = _panorama ??= new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>(SkyPanorama), EnergyMultiplier = 1.0f };
         var world = new WorldEnvironment
         {
             Environment = new Godot.Environment
@@ -193,7 +286,8 @@ public static class Scenery
                 // Distance haze tinted by the sky behind it (aerial perspective), not painted over the sky itself.
                 FogEnabled = true,
                 FogLightColor = new Color(0.74f, 0.82f, 0.90f),
-                FogDensity = 0.0006f,
+                // (Thin enough that the hills a few kilometers off still show through it.)
+                FogDensity = 0.0003f,
                 FogAerialPerspective = 0.6f,
                 FogSkyAffect = 0.0f,
                 AdjustmentEnabled = true,
@@ -265,14 +359,26 @@ public static class Scenery
         if (_globalsAdded) return;
         _globalsAdded = true;
         RenderingServer.GlobalShaderParameterAdd("cup_hole", RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        _shadeTexture = ImageTexture.CreateFromImage(Image.CreateFromData(1, 1, false, Image.Format.L8, [255]));
+        RenderingServer.GlobalShaderParameterAdd("ground_shade", RenderingServer.GlobalShaderParameterType.Sampler2D, _shadeTexture);
+        RenderingServer.GlobalShaderParameterAdd("ground_shade_box", RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterAdd("ground_wet", RenderingServer.GlobalShaderParameterType.Float, 0f);
+        RenderingServer.GlobalShaderParameterAdd("ground_detail", RenderingServer.GlobalShaderParameterType.Float, 0f);
+        RenderingServer.GlobalShaderParameterAdd("sky_zenith", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0.085f, 0.20f, 0.52f, 0));
+        RenderingServer.GlobalShaderParameterAdd("sky_horizon", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0.50f, 0.64f, 0.84f, 0));
+        RenderingServer.GlobalShaderParameterAdd("sky_cloud", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(1.2f, 1.2f, 1.2f, 0));
+        ModelTrees.EnsureGlobals();   // (the wind, which water shares with the trees)
         // Big soft blobs (a tileable noise, thresholded in CloudGlsl) drifting at 4 wu/s, about a third of the ground shaded.
         var noise = new NoiseTexture2D
         {
             Width = 256, Height = 256, Seamless = true, GenerateMipmaps = true,
-            Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Frequency = 0.012f, FractalOctaves = 3 },
+            Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex, Frequency = 0.0055f, FractalOctaves = 3 },
         };
         RenderingServer.GlobalShaderParameterAdd("cloud_noise", RenderingServer.GlobalShaderParameterType.Sampler2D, noise);
-        RenderingServer.GlobalShaderParameterAdd("cloud_shadow", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(3.2f, -2.4f, 700, 0.38f));
+        RenderingServer.GlobalShaderParameterAdd("cloud_shadow", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, CloudTile, 0.38f));
+        RenderingServer.GlobalShaderParameterAdd("cloud_cover", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0.5f, 0.16f, 1200, 0));
+        var shines = SunShines;
+        RenderingServer.GlobalShaderParameterAdd("cloud_sun", RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(-shines.X / -shines.Y, -shines.Z / -shines.Y, 0, 0));
     }
 
     public static ShaderMaterial Grass(Color baseColor, Color alt, float stripeWidth, Turf turf = Turf.Rough)
@@ -286,6 +392,7 @@ public static class Scenery
         m.SetShaderParameter("turf_tile", tile);
         m.SetShaderParameter("turf_detail", detail);
         m.SetShaderParameter("turf_bump", bump);
+        m.SetShaderParameter("fine", turf == Turf.Rough ? 0f : 1f);
         SetTurfTextures(m);
         return m;
     }
@@ -345,37 +452,81 @@ public static class Scenery
     /// far water doesn't shimmer.
     /// </summary>
     public const string WaterGlsl = """
+        global uniform vec4 scenery_wind;   // the way the wind blows (x, z), its speed (mph)
+        global uniform vec4 sky_zenith;     // the sky's colors as the weather has them, for water to reflect
+        global uniform vec4 sky_horizon;
+        global uniform vec4 sky_cloud;      // sunlit cloud (rgb); 1 under a closed-in sky (a)
         float water_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float water_noise(vec2 p) {
             vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(water_hash(i), water_hash(i + vec2(1, 0)), f.x), mix(water_hash(i + vec2(0, 1)), water_hash(i + vec2(1, 1)), f.x), f.y);
         }
+        // Smooth noise without a grid in it (the clouds' texture, read small; needs CloudGlsl).
+        float water_grain(vec2 p) { return textureLod(cloud_noise, p, 0.0).r; }
         float water_height(vec2 p, float t) {
-            return sin(dot(p, vec2(0.82, 0.57)) * 1.7 + t * 1.3) * 0.5
+            // The wind raises a chop that runs before it: a breath leaves the water nearly glassy, 20 mph roughens it.
+            float blow = clamp(scenery_wind.z / 12.0, 0.2, 1.7);
+            vec2 run = scenery_wind.xy * t * (0.25 + 0.45 * blow);
+            return (sin(dot(p, vec2(0.82, 0.57)) * 1.7 + t * 1.3) * 0.5
                  + sin(dot(p, vec2(-0.45, 0.89)) * 2.9 + t * 1.9) * 0.3
-                 + sin(dot(p, vec2(0.97, -0.24)) * 5.3 + t * 2.7) * 0.15
-                 + (water_noise(p * 3.0 + vec2(t * 0.4, t * 0.25)) - 0.5) * 0.4
-                 + (water_noise(p * 9.0 - vec2(t * 0.7, t * 0.3)) - 0.5) * 0.12;
+                 + sin(dot(p, vec2(0.97, -0.24)) * 5.3 + t * 2.7) * 0.15) * (0.55 + 0.45 * blow)
+                 + ((water_grain((p - run) / 5.3) - 0.5) * 0.9
+                 + (water_grain((p - run * 1.3) / 1.7 + 0.37) - 0.5) * 0.3) * blow * 1.6;
         }
-        vec3 water_normal(vec2 p, float t) {
+        // Rings spreading from raindrops (as a slope): each cell of a grid has a drop now and then, somewhere in it.
+        vec2 rain_rings(vec2 p, float t) {
+            vec2 sum = vec2(0.0);
+            for (int k = 0; k < 2; k++) {
+                vec2 q = p * (k == 0 ? 1.9 : 2.7) + float(k) * 17.3;
+                vec2 cell = floor(q);
+                float h = water_hash(cell + float(k) * 7.0);
+                float life = fract(t * (0.8 + 0.3 * h) + h * 5.0);
+                vec2 d = fract(q) - 0.5 - (vec2(water_hash(cell + 3.1), water_hash(cell + 9.7)) - 0.5) * 0.4;
+                float r = length(d), front = life * 0.42;
+                float ring = sin((r - front) * 55.0) * smoothstep(0.07, 0.0, abs(r - front)) * (1.0 - life) * (1.0 - life);
+                sum += d / max(r, 0.001) * ring;
+            }
+            return sum;
+        }
+        // The surface's slope (x, z), calmed with distance so far water doesn't shimmer. Needs ShadeGlsl (ground_wet).
+        vec2 water_slope(vec2 p, float t) {
             const float e = 0.04;
             float h = water_height(p, t);
             vec2 slope = vec2(water_height(p + vec2(e, 0.0), t) - h, water_height(p + vec2(0.0, e), t) - h) / e;
             float calm = 1.0 / (1.0 + length(fwidth(p)) * 6.0);
-            return normalize(vec3(-slope * 0.06 * calm, 1.0)) * 0.5 + 0.5;
+            if (ground_wet > 0.01) slope += rain_rings(p, t) * 6.0 * ground_wet * calm;
+            return slope * 0.06 * calm;
+        }
+        vec3 water_normal(vec2 p, float t) {
+            return normalize(vec3(-water_slope(p, t), 1.0)) * 0.5 + 0.5;
+        }
+        // What the water mirrors along a direction (pointing up and away from it): the sky's own colors and the clouds
+        // that are really up there (CloudGlsl), and low down the dark of the woods around the course, so a pond in
+        // front of trees isn't sky-blue to its far bank. This is the reflection on every preset; nothing on screen is
+        // needed for it.
+        vec3 water_mirror(vec3 world, vec3 r) {
+            float up = clamp(r.y, 0.0, 1.0);
+            vec3 c = mix(sky_horizon.rgb, sky_zenith.rgb, pow(up, 0.45));
+            vec2 over = world.xz + r.xz * (cloud_cover.z / (up + 0.05));
+            float cloud = smoothstep(cloud_cover.x - 0.03, cloud_cover.x + 0.2, cloud_amount(over));
+            // (Clouds low in the reflection are far off and hazed, as in the sky.)
+            c = mix(c, mix(sky_cloud.rgb, sky_horizon.rgb, 0.35 + 0.5 * (1.0 - smoothstep(0.05, 0.4, up))), cloud * mix(0.85, 1.0, sky_cloud.a));
+            vec3 woods = vec3(0.035, 0.07, 0.03) * (0.5 + dot(sky_horizon.rgb, vec3(0.6)));
+            return mix(c, woods, (1.0 - smoothstep(0.035, 0.13, up)) * 0.88);
         }
         """;
 
     private const string WaterShader = """
         shader_type spatial;
-        render_mode blend_mix, cull_disabled, depth_draw_always;
+        // (The sky's light on water is its reflection, which this shader makes itself: see water_mirror.)
+        render_mode blend_mix, cull_disabled, depth_draw_always, ambient_light_disabled;
         uniform vec3 deep_color : source_color;
         uniform vec3 shallow_color : source_color;
         // 1 = see the bed through shallow water (needs real ground under it); 0 = opaque (the flat test holes).
         uniform float see_through = 1.0;
         uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
         varying vec3 world_pos;
-        """ + WaterGlsl + """
+        """ + CloudGlsl + ShadeGlsl + WaterGlsl + """
         void vertex() {
             world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             TANGENT = vec3(1.0, 0.0, 0.0);
@@ -391,15 +542,29 @@ public static class Scenery
                 float along = (VERTEX.z - bed.z) / max(-ray.z, 0.05);
                 depth = max(along, 0.0) * abs(dot(ray, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
             }
-            float murk = 1.0 - exp(-depth * 1.8);
-            NORMAL_MAP = water_normal(world_pos.xz, TIME);
-            float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-            float fresnel = pow(1.0 - facing, 4.0);
+            // Clear over the shallows, where the bed shows; green then dark as it deepens.
+            float murk = 1.0 - exp(-depth * 1.5);
+            vec2 slope = water_slope(world_pos.xz, TIME);
+            // Where the water thins out on the bank it laps: small waves running in to the edge.
+            float edge = 1.0 - smoothstep(0.0, 0.35, depth);
+            slope += vec2(0.8, 0.6) * sin(depth * 38.0 + TIME * 2.4 + water_noise(world_pos.xz * 0.7) * 6.0) * edge * 0.035;
+            NORMAL_MAP = normalize(vec3(-slope, 1.0)) * 0.5 + 0.5;
+            vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+            vec3 eye = normalize(CAMERA_POSITION_WORLD - world_pos);
+            float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 5.0);
+            vec3 mirrored = reflect(-eye, n);
+            mirrored.y = abs(mirrored.y);
+            vec3 mirror = water_mirror(world_pos, mirrored) * cloud_light(world_pos, TIME, PROJECTION_MATRIX);
             // A thin, broken line of foam where the water meets the bank.
-            float foam = (1.0 - smoothstep(0.0, 0.1, depth)) * smoothstep(0.35, 0.75, water_noise(world_pos.xz * 5.0 + vec2(TIME * 0.3, -TIME * 0.2)));
-            ALBEDO = mix(mix(shallow_color, deep_color, murk), vec3(0.75, 0.78, 0.74), foam * 0.6);
-            ALPHA = clamp(mix(0.3, 0.94, murk) + fresnel * 0.6 + foam * 0.4, 0.0, 1.0) * smoothstep(0.0, 0.03, depth);
-            ROUGHNESS = mix(0.03, 0.4, foam);
+            float foam = (1.0 - smoothstep(0.0, 0.1, depth)) * smoothstep(0.42, 0.62, water_grain(world_pos.xz / 2.3 + vec2(TIME * 0.02, -TIME * 0.013)));
+            vec3 body = mix(mix(shallow_color, deep_color, murk), vec3(0.75, 0.78, 0.74), foam * 0.6);
+            ALBEDO = body;
+            float alpha = clamp(mix(0.25, 0.96, murk) + foam * 0.4, 0.0, 1.0);
+            alpha = mix(alpha, 1.0, fresnel) * smoothstep(0.0, 0.03, depth);
+            ALPHA = alpha;
+            // The sky's light: its glow inside the water, and its picture on the surface.
+            EMISSION = body * sky_horizon.rgb * 0.45 * (1.0 - fresnel) + mirror * fresnel * (1.0 - foam * 0.6);
+            ROUGHNESS = mix(0.05, 0.4, foam);
             SPECULAR = 0.5;
         }
         """;

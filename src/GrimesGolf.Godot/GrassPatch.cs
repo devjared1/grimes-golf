@@ -19,7 +19,7 @@ public partial class GrassPatch : MultiMeshInstance3D
         varying vec3 tint;
         varying float tip;
         varying vec3 world_pos;
-        """ + Scenery.CloudGlsl + """
+        """ + Scenery.CloudGlsl + Scenery.ShadeGlsl + """
         void vertex() {
             tip = UV.y;
             tint = INSTANCE_CUSTOM.rgb;
@@ -31,6 +31,8 @@ public partial class GrassPatch : MultiMeshInstance3D
             // Lit mostly like the ground they grow from, so tufts don't flash as their faces turn.
             NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.7));
             world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+            // (The ground's baked shade and the rain's darkening, once per tuft: they hardly change across one.)
+            tint *= ground_shade_at(root) * mix(1.0, 0.76, ground_wet);
         }
         void fragment() {
             // Both sides of a blade face up-ish (the back face's normal would otherwise point into the ground).

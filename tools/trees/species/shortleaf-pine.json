@@ -1,0 +1,90 @@
+{
+  "id": "shortleaf-pine",
+  "name": "Shortleaf pine",
+  "kind": "conifer",
+  "stands": true,
+  "share": 1.0,
+  "height": 18,
+  "variants": [
+    {
+      "aspect": 0.48,
+      "seed": 211
+    },
+    {
+      "aspect": 0.62,
+      "seed": 212
+    },
+    {
+      "aspect": 0.8,
+      "seed": 213
+    }
+  ],
+  "grow": {
+    "whorls": 24,
+    "branches": 6,
+    "pitch_low": -18,
+    "pitch_high": 20,
+    "curl": 14,
+    "arch": 0.04,
+    "fill": 0.97,
+    "spacing": 0.9,
+    "laterals": 0.95,
+    "lateral_length": 0.4
+  },
+  "bark": {
+    "texture": "plated",
+    "color": [
+      0.17,
+      0.11,
+      0.075
+    ],
+    "trunk": 0.013,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4
+  },
+  "foliage": {
+    "color": [
+      0.05,
+      0.115,
+      0.045
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.5,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 3000,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "spray": 0.8,
+    "length": 0.1,
+    "width": 0.006,
+    "per_tuft": 70,
+    "color": [
+      0.11,
+      0.23,
+      0.09
+    ],
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14
+  },
+  "leaf_seed": 9
+}

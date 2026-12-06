@@ -265,6 +265,7 @@ public partial class Main
         var match = _match!;
         var course = _courseDef!;
         if (fresh) match.StartHole(index);
+        if (fresh) _player.ClearMarks();
         ApplyHoleWind();
         // (A practice green has no tee: the ball goes back down where the attempt began.)
         if (fresh && _practice != null) match.Current.Place(_practice.Start);
@@ -286,7 +287,9 @@ public partial class Main
         // The gimme circle around the hole, and auto-putting's second circle (twice as wide).
         var rules = match.Rules;
         _course?.SetGimmeCircles(rules.GimmeUnits, rules.AutoPutt ? rules.SecondCircleUnits : 0);
-        _course?.SetFlagWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI);
+        _course?.SetFlagWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
+        ModelTrees.SetWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
+        _weather?.SetWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
         // With real ground the ball sits on it; on a flat course it sits on the raised green layer.
         var terrain = course.Terrain;
         _player.GroundTop = terrain != null ? 0f : Scenery.GreenTop;

@@ -38,7 +38,16 @@ Built with Godot 4.7 (.NET) and C#. Windows only, because it talks to the monito
 - **A launch monitor hits the shots**: without one you can browse the courses, aim and read greens, but nothing can be hit
   from the screen.
 - **Real courses**: Deer Run (Moulton, AL), all 18 holes from OpenStreetMap, on lidar elevation (about 3 ft resolution), with its
-  ~9,900 real trees at their measured height and spread.
+  ~9,900 real trees at their measured height and spread (oaks, sweetgums, tulip poplars, pines and cedars modeled
+  down to the leaf, moving in the wind), and the real hills, woods and farmland around it out to the horizon.
+- **A living sky**: clouds drift with the wind and their shadows cross the course under them; hot, cold and wet
+  weather each have their own sky.
+- **A course that feels lived-in**: a bench and a ball washer by every tee, flags that ripple in the wind and hang
+  limp in a calm, leaves on a gust, a few birds over the trees, and the clubhouse where a course's map has one.
+- **Water that looks like water**: ponds mirror the sky and its clouds, darken with depth, lap at their banks, roughen
+  with the wind and dimple in the rain, on every graphics preset.
+- **Ground worth a close look**: close-mown turf, soft bunker faces, shade in the hollows and under the trees, a
+  shine in the rain, and the divots and pitch marks your shots leave.
 - **Own physics engine**: aerodynamic flight, wind, altitude and weather, bounce and roll by surface, slopes,
   sloping and rough lies, putts that break and lip out. Every value can be adjusted in a physics tuner.
 - **Games for 1-4 players**: stroke play, scramble, best ball and match play; full 18, front or back 9, or par 3s;
@@ -230,6 +239,9 @@ See [ROADMAP.md](ROADMAP.md). Next up: proving it on real hardware (0.8), the 1.
   [Open Database License](https://opendatacommons.org/licenses/odbl/). The app shows this credit under the scorecard.
 - Elevation and tree data: [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program) lidar, public
   domain.
+- Land cover around the course: [USGS Annual National Land Cover Database](https://www.usgs.gov/centers/eros/science/annual-national-land-cover-database), public domain.
+- Tree models: made by this repository's own scripts with [Blender](https://www.blender.org) (`tools/trees`); bark
+  photos from ambientCG, CC0.
 - Sky and ground textures: Poly Haven and ambientCG, CC0 (see
   [assets/CREDITS.md](src/GrimesGolf.Godot/assets/CREDITS.md)).
 - Square Golf protocol: the community reverse-engineering notes in `divotmaker/allsquare`.

@@ -1,0 +1,6 @@
+{
+  "_comment": "The shape a ball meets for each kind of tree: a copy of the numbers in src/GrimesGolf.Core/Course/TreeShape.cs (a test keeps the two the same). Heights are shares of the tree's height; reaches are shares of the mesh's width. Every model built here has to sit inside its kind's shape.",
+  "conifer": { "reach": 0.35, "bottom": 0.16, "tierSpan": 0.66, "tierTop": 0.96 },
+  "broadleaf": { "reach": 0.43, "middle": 0.68, "halfHeight": 0.35 },
+  "sunk": 0.3
+}

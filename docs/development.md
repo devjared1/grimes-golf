@@ -13,6 +13,7 @@ comes from. For the tools to install, see [System requirements](../README.md#to-
 - [The iPad build](#the-ipad-build)
 - [Code layout](#code-layout)
 - [Course data](#course-data)
+- [Graphics](#graphics)
 - [Online play on one PC](#online-play-on-one-pc)
 
 ## Build and test
@@ -81,6 +82,8 @@ shots by themselves (`--demo-shots`, `--hole`, `--hit-at`, `--tune`) don't save 
 | `--reconnecting`, `--loading-screen`, `--celebrate=Birdie` | Shows the reconnecting banner, the loading screen, or a hole's score announcement |
 | `--players=Ann,Bob,Cat:L` | Players for this run (`:L` = left-handed) |
 | `--text-size=Large`, `--graphics=Ultra` | Display settings for this run |
+| `--no-hud`, `--no-flyover` | For graphics screenshots: hides the whole UI, and skips the hole flyover |
+| `--view=X,Z,up,heading,pitch` | Holds the camera at this course point (wu; X north, Z east), this far above the ground, looking along this course heading (degrees, 0 = +X) and pitched this much (negative = down), to compare the same view before and after a change |
 | `--game=Scramble`, `--holes=Back9`, `--wind=Breezy`, `--weather=Wet` | Game setup for this run (game: Stroke, Scramble, BestBall, MatchPlay) |
 | `--green-read` | Turns on the green heat map and grid (the grid is on by default; this adds the heat map) |
 | `--ball-on-green` | Puts the ball 6 yd short of the pin (needs `--course`), to check the flag, the grid and the putting view |
@@ -355,7 +358,8 @@ of `trees.csv.gz`; their values are in wu.
 ## Course data
 
 A course is a folder (`CoursePack.cs`): `course.json` (`id`, `name`, `place`, `description`, `version`), `map.osm`, and
-optionally `ground.dem` and `trees.csv.gz`. The app looks in two places: `courses\` beside the exe (in the project,
+optionally `ground.dem`, `trees.csv.gz` and the scenery's `horizon.dem` and `horizon.cover`
+(see [The land around a course](#the-land-around-a-course)). The app looks in two places: `courses\` beside the exe (in the project,
 `src/GrimesGolf.Godot/courses`), which ship with it, and `courses\` in the data folder, which are downloaded. If a
 course is in both, the higher `version` wins. To add one, see [Adding a course](#adding-a-course).
 
@@ -402,6 +406,132 @@ the 3DEP point cloud over the box from the public USGS Entwine point tiles on AW
 tree tops with their height and crown radius, grouped as single trees, groups of 2-5 and dense woods (one row per
 tree; `-Preview` also draws a PNG, in the cache folder, to check it by eye).
 
+### The land around a course
+
+Past the modeled ground (which stops 200 wu beyond the course), the game draws the real land out to the horizon from
+two more files in the course folder, both made by `./tools/fetch-horizon.ps1` (same bounding box as the map; it reaches
+4 km further on every side):
+
+- `horizon.dem`: 3DEP elevation at about 10 wu cells, in the same format as `ground.dem` (about 1.5 MB for Deer Run).
+- `horizon.cover`: what covers that land, from the USGS Annual National Land Cover Database at its 30 m cells
+  (`LandCoverGrid` in `Horizon.cs`: forest, pasture, crops, water, towns; about 20 KB).
+
+`HorizonGround.cs` draws it: a collar that starts from the modeled ground's own edge points and eases into the surveyed
+heights over 50 wu (so there's no step where the ground ends), then three rings of cells that double in size (10, 20
+and 40 wu; twice that on Low), then flat ground past the survey's edge. Woods are raised by a canopy's height and
+shaded as tree crowns; there are no tree models out there. The fog is thin enough for hills a few kilometers off to
+show through it.
+
+These files are **scenery only**. Physics never reads them, they aren't part of `CourseFingerprint` (a test pins
+Deer Run's), and a course without them, or with broken ones, loads and plays the same with the flat apron
+`TerrainGround.cs` always drew. The iPad build keeps the apron. `make-course.ps1` fetches them for new courses, and
+carries on without them if the services don't answer.
+
+
+## Graphics
+
+The 3D look is built in code (see [the graphics upgrade plan](graphics-upgrade-plan.md) for where it's going and
+the rules it keeps: nothing drawn may change where a ball goes). To compare a change, take the same views before and
+after:
+
+```bash
+godot --path src/GrimesGolf.Godot --windowed --resolution 1600x900 -- --course --hole=8 --graphics=High --no-hud --no-flyover --screenshot=pond.png --screenshot-delay=7
+```
+
+Useful views on Deer Run: the tee on hole 1, the tee on hole 2 (trees close by), hole 8 (a par 3 over a pond), hole 3
+(looking toward the edge of the property), `--range`, and any of them with `--weather=Wet`. `--view` holds the camera
+anywhere else.
+
+### Trees
+
+Up to the horizon's woods, each tree stands where it was surveyed (`trees.csv.gz`), at its measured height and spread.
+With the tree models built (`./tools/trees/build.ps1`, which needs Blender; see [tools/trees/README.md](../tools/trees/README.md)),
+`ModelTrees.cs` draws seven species of north Alabama (white oak, water oak, sweetgum, tulip poplar, loblolly and
+shortleaf pine, eastern redcedar), each in three builds, chosen per tree by `TreeCatalog` in Core: its kind from
+`TreeShape` as before, its species mostly that of the trees around it, its build the one nearest its own proportions.
+A tree is the full model up close, a light model further off and a card with a picture of it (from the right side,
+lit by baked normals) beyond that; each tree chooses by its own distance in the vertex shader and cross-fades with a
+dither. The distances per preset are `Ranges` in `ModelTrees.cs`; leaves and limbs move with the hole's wind.
+
+The models are **not in git** (about 150 MB): a clone without them, the Low preset and the iPad draw the trees
+`TreeFactory.cs` builds in code. Every model sits inside the shape `TreeShape` flies balls past (the build checks it,
+and a test checks the build's copy of the shape), so which tree is drawn changes nothing about play.
+
+On an RTX 4060 at 1080p, hole 8 of Deer Run runs at about 155 frames a second on Medium, 110 on High and 68 on Ultra
+with the models (166, 117 and 82 with the built-in trees).
+
+### The sky and the weather
+
+On Medium and up the sky is drawn by a shader (`SkyDome.cs`): a clear sky with a layer of cumulus that has thickness
+(flat bases, heaped tops covered in round puffs from a 3D noise, lit from the sun's side and shown several times
+brighter than the blue around them, after the cumulus in the photograph). A ray crosses the layer in long steps and
+goes on in short ones wherever it meets cloud (`SkyDome.Steps` per preset). Low and the iPad keep the photograph
+(`assets/sky`). The sun never moves: there is no time of day.
+
+The clouds overhead are the ones that shade the ground. `cloud_amount` in `Scenery.CloudGlsl` says how much cloud
+stands over a spot; the sky draws cloud where it passes the level in the `cloud_cover` global, and `cloud_light` (used
+by every ground, grass and tree shader) looks the same amount up along the line to the sun (`cloud_sun`), so a shadow
+lies under its cloud and moves with it. `WeatherLook.cs` moves both (`cloud_shadow.xy` is how far the clouds have
+drifted): slowly in calm air, faster and the wind's way otherwise.
+
+`WeatherLook` also holds what each weather sets, sky included (the `Look` record: cover, cloud height and depth,
+colors, haze, sun, fog): mild is fair-weather cumulus, hot has fewer and higher clouds in haze, cold more and flatter
+gray ones, wet a low overcast with the shadows merged into an even dimness. A change of weather comes on over four
+seconds. The sky also lights the scene (ambient light and reflections); its lighting map is kept at 256 pixels and
+redone a little each frame.
+
+With the tree models and this sky, hole 8 of Deer Run runs at about 140 frames a second on Medium, 100 on High and 64
+on Ultra (RTX 4060, 1080p).
+
+### The ground up close
+
+- **Photos per surface.** `Scenery.TurfGlsl` holds the ground's photographs: long grass for the rough, close-mown
+  turf (`fine_*`) for fairways, tees, collars and greens, raked sand for a bunker's floor and soft sand
+  (`sandface_*`) for its faces. The terrain shader (`TerrainGround`) reads each one only where its surface shows.
+- **Ragged edges.** Within about 45 wu of the camera the line between two surfaces follows the grass photo, so
+  rough reaches into a fairway blade by blade instead of along a clean curve. Only the picture moves: the lie under
+  a ball still comes from the course's shapes. Off on Low (`ground_detail`).
+- **Baked shade.** `GroundShade` (Core) works out once per course how much open sky each 2 wu of ground sees:
+  hollows and the feet of banks are darker, and so is the ground under each tree's crown. `Scenery.SetGroundShade`
+  hands it to every ground shader as the global `ground_shade` (`Scenery.ShadeGlsl`); with no terrain it's white.
+- **Wet ground.** The global `ground_wet` (set by `WeatherLook`, 1 in Wet weather, blended as the weather turns)
+  darkens turf and sand and makes them shine.
+- **Marks.** `GroundMarks` draws a divot where an iron or wedge is struck off fairway, fringe or rough, and a pitch
+  mark where a ball falls steeply onto a green: decals, the newest 24, wiped on a new hole. They change nothing
+  about how a ball rolls.
+
+### Water
+
+Ponds are level sheets over the carved bed (`Scenery.Water`); creeks are part of the ground and share the ripples
+(`Scenery.WaterGlsl`).
+
+- **Depth and the shore.** How deep the water is under a pixel comes from the depth buffer: clear over the shallows
+  where the bed shows, dark in the middle, with small waves lapping at the edge and a broken line of foam.
+- **Reflection on every preset.** The water makes its own mirror image (`water_mirror`): the sky's colors as the
+  weather has them (`sky_zenith`, `sky_horizon`, `sky_cloud`, set by `WeatherLook`), the clouds that are really
+  overhead (the same `cloud_amount` the sky and the shadows use), and low down the dark of the woods, so a pond in
+  front of trees isn't sky-blue to its far bank. It needs nothing on screen, so Low gets it too; the sun's glint is
+  still the engine's.
+- **Wind and rain.** The chop grows with the wind and runs before it (`scenery_wind`, shared with the trees), and in
+  Wet weather raindrops spread rings (`rain_rings`).
+
+### Props and life
+
+- **Tee furniture.** `CourseProps.BesideTee` (Core) finds a spot for a bench and a ball washer beside each tee: off
+  the line of play, behind the front of the tee, on the cart path's side, on grass. `Props` models them in code and
+  `CourseWorld.AddTeeFurniture` stands them there. They're scenery: a ball flies through them.
+- **Buildings.** `OsmCourse` keeps the footprints of mapped buildings (`building=*`) in `Course.Buildings`, and
+  `Props.Building` raises each into a plain house with a hipped roof. They're no part of the course's fingerprint
+  and don't stop a ball. `OsmAnonymizer` now keeps the `building` tag; Deer Run's map was anonymized before it did,
+  so it has none until its map is fetched again.
+- **The flag** ripples with the wind's speed and hangs limp in a calm (`Flagstick.SetWind`); a flag nobody gave a
+  wind (the range's targets) is the stiff board it was.
+- **Leaves and birds** (`CourseLife`, not on Low): in a wind of 8 mph or more a gust of leaves blows past now and
+  then, and every minute or so a few birds cross high over the trees, well off to one side and above where a shot
+  flies. Birds make no sound yet.
+
+With the ground, the water and the props, hole 8 measures within a few percent of where it was on Low (240 to 260
+frames a second from run to run, against 256 before; RTX 4060, 1080p) and the same as before on Ultra.
 
 ## Online play on one PC
 

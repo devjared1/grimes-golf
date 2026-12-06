@@ -7,5 +7,23 @@ All assets here are CC0 (public domain): no attribution is required, but it's re
 | `sky/kloofendal_48d_partly_cloudy_puresky_4k.hdr` | [Poly Haven: Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), by Greg Zaal | CC0 |
 | `ground/grass_color.jpg`, `ground/grass_normal.jpg` | [ambientCG: Grass 005](https://ambientcg.com/view?id=Grass005) (2K, Color and NormalGL) | CC0 |
 | `ground/sand_color.jpg`, `ground/sand_normal.jpg` | [Poly Haven: Aerial Sand](https://polyhaven.com/a/aerial_sand) (2K, diffuse and normal GL) | CC0 |
+| `ground/fine_color.jpg`, `ground/fine_normal.jpg` | [ambientCG: Grass 001](https://ambientcg.com/view?id=Grass001) (1K, Color and NormalGL) | CC0 |
+| `ground/sandface_color.jpg`, `ground/sandface_normal.jpg` | [ambientCG: Ground 080](https://ambientcg.com/view?id=Ground080) (1K, Color and NormalGL) | CC0 |
 
-Trees are generated in code (`TreeFactory.cs`), not from model files. Sounds are too (`SoundSynth.cs`), not from recordings.
+Each course's `horizon.dem` and `horizon.cover` (the land around it) come from the USGS 3D Elevation Program and the
+USGS Annual National Land Cover Database, both public domain, fetched by `tools/fetch-horizon.ps1`.
+
+The sky on Medium and up is drawn by a shader (`SkyDome.cs`); the Kloofendal photograph above is the Low preset's and the iPad's sky. The built-in trees are generated in code (`TreeFactory.cs`); the modeled ones are described below. Sounds are too (`SoundSynth.cs`), not from recordings.
+
+## Tree models (`scenery/trees`, not kept in git)
+
+Made by `tools/trees/build.ps1` (see `tools/trees/README.md`): every tree, leaf texture and far-off picture is
+modeled and rendered by the scripts there with [Blender](https://www.blender.org), from the numbers in
+`tools/trees/species`. Nothing is taken from elsewhere except the bark photos:
+
+| File | Source | License |
+| --- | --- | --- |
+| `bark/furrowed.jpg` | [ambientCG Bark001](https://ambientcg.com/view?id=Bark001) (color map) | CC0 |
+| `bark/plated.jpg` | [ambientCG Bark014](https://ambientcg.com/view?id=Bark014) (color map) | CC0 |
+| `bark/stringy.jpg` | [ambientCG Bark012](https://ambientcg.com/view?id=Bark012) (color map) | CC0 |
+| `bark/smooth.jpg` | [ambientCG Bark007](https://ambientcg.com/view?id=Bark007) (color map) | CC0 |
