@@ -5,6 +5,7 @@ using GrimesGolf.Core.Course;
 //   publish <out folder> <folder of courses>...
 //   merge <out folder> <live catalog.json, or "none"> [id to remove]...
 //   anonymize <map.osm> <name in the map> <name to publish it under>
+//   scenery <out folder> <live catalog.json, or "none"> <pack id> <version> <platform> <pack file>
 switch (args)
 {
     case ["check", var folder]:
@@ -15,8 +16,10 @@ switch (args)
         return Merge(outFolder, liveCatalog, remove);
     case ["anonymize", var map, var mappedName, var publicName]:
         return Anonymize(map, mappedName, publicName);
+    case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
+        return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>");
+        Console.Error.WriteLine("Usage: check <course folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
         return 2;
 }
 
@@ -42,6 +45,8 @@ static int Merge(string outFolder, string liveCatalog, string[] remove)
     try
     {
         var live = liveCatalog == "none" ? Array.Empty<CatalogCourse>() : CourseCatalog.Parse(File.ReadAllBytes(liveCatalog));
+        // (The scenery packs on the live list stay on it: tools/publish-scenery.ps1 changes those.)
+        var scenery = liveCatalog == "none" ? Array.Empty<CatalogScenery>() : CourseCatalog.ParseScenery(File.ReadAllBytes(liveCatalog));
         var built = CourseCatalog.Parse(File.ReadAllBytes(catalog));
         foreach (var id in remove.Where(id => live.All(c => c.Id != id) && built.All(c => c.Id != id)))
         {
@@ -59,12 +64,41 @@ static int Merge(string outFolder, string liveCatalog, string[] remove)
         foreach (var u in upload) Console.WriteLine($"{u.Id}: uploading version {u.Version}.");
         foreach (var c in courses.Where(c => built.All(b => b.Id != c.Id))) Console.WriteLine($"{c.Id}: not on this PC; version {c.Version} stays on the list.");
         foreach (var id in remove) Console.WriteLine($"{id}: taking it off the list.");
-        File.WriteAllText(catalog, CourseCatalog.ToJson(courses));
+        File.WriteAllText(catalog, CourseCatalog.ToJson(courses, scenery));
         return 0;
     }
     catch (Exception ex) when (ex is InvalidDataException or IOException)
     {
         Console.Error.WriteLine($"Couldn't work out the new course list: {ex.Message}");
+        return 1;
+    }
+}
+
+// Gets a built scenery pack ready to upload: the out folder gets the live catalog with this pack added, and the pack
+// beside it under its published name (or no pack, if the live list already has this version or a newer one).
+static int Scenery(string outFolder, string liveCatalog, string id, string versionText, string platform, string packFile)
+{
+    try
+    {
+        if (!int.TryParse(versionText, out int version)) throw new InvalidDataException($"'{versionText}' isn't a version number.");
+        byte[]? liveBytes = liveCatalog == "none" ? null : File.ReadAllBytes(liveCatalog);
+        var courses = liveBytes == null ? Array.Empty<CatalogCourse>() : CourseCatalog.Parse(liveBytes);
+        var live = liveBytes == null ? Array.Empty<CatalogScenery>() : CourseCatalog.ParseScenery(liveBytes);
+        var built = SceneryStore.Publish(id, version, platform, packFile, outFolder);
+        var (scenery, upload) = CourseCatalog.MergeScenery(live, new[] { built });
+        if (upload.Count == 0)
+        {
+            File.Delete(Path.Combine(outFolder, built.File));
+            int current = live.First(s => s.Id == id && s.Platform == platform).Version;
+            Console.WriteLine($"{id} ({platform}): version {current} is already up, so this version {version} isn't uploaded (raise the version in tools/scenery/packs.json to replace it).");
+        }
+        else Console.WriteLine($"{built.File}: {built.Bytes / 1e6:0.0} MB, uploading version {version}.");
+        File.WriteAllText(Path.Combine(outFolder, CourseCatalog.FileName), CourseCatalog.ToJson(courses, scenery));
+        return 0;
+    }
+    catch (Exception ex) when (ex is InvalidDataException or IOException)
+    {
+        Console.Error.WriteLine($"Couldn't get the scenery pack ready: {ex.Message}");
         return 1;
     }
 }
@@ -86,6 +120,7 @@ static int Check(string folder)
     Console.WriteLine($"{pack.Title}, version {pack.Version}");
     Console.WriteLine($"  {course.Holes.Count} holes, par {course.Holes.Sum(h => h.Par)}, {course.Holes.Sum(h => h.LengthYards):#,0} yd");
     Console.WriteLine($"  Elevation: {(course.Terrain == null ? "none (flat)" : $"yes, {course.Terrain.Datum * Units.WorldToFeet:#,0} ft above sea level")}");
+    if (pack.Scenery.Count > 0) Console.WriteLine($"  Scenery packs: {string.Join(", ", pack.Scenery)}");
     Console.WriteLine($"  Trees: {(course.Trees == null ? "not surveyed (the scenery plants its own)" : $"{course.Trees.Count:#,0} surveyed")}");
     foreach (var h in course.Holes)
     {

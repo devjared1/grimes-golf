@@ -8,7 +8,7 @@ namespace GrimesGolf.Game;
 /// </summary>
 public partial class LoadingScreen : Control
 {
-    private Label _title = null!, _step = null!;
+    private Label _title = null!, _step = null!, _note = null!;
     private TextureRect _courseLogo = null!;
     private Spinner _spinner = null!;
     private Tween? _fade;
@@ -59,6 +59,9 @@ public partial class LoadingScreen : Control
         _step = UiTheme.Text("", 18, UiTheme.Muted);
         row.AddChild(_step);
         v.AddChild(row);
+        _note = UiTheme.Text("", 15, UiTheme.Muted);
+        _note.HorizontalAlignment = HorizontalAlignment.Center;
+        v.AddChild(_note);
     }
 
     /// <summary>Puts the screen up for <paramref name="title"/> (straight away, no fade in).</summary>
@@ -75,6 +78,9 @@ public partial class LoadingScreen : Control
     }
 
     public void SetStep(string step) => _step.Text = step;
+
+    /// <summary>A line under the step for something going on beside the loading (a download), or null for none.</summary>
+    public void SetNote(string? note) => _note.Text = note ?? "";
 
     /// <summary>Fades the screen out (the first frames of the course show through as it goes).</summary>
     public void Close()

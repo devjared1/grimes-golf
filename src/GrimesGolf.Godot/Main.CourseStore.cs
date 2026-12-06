@@ -46,11 +46,10 @@ public partial class Main
         _courseIndex = Math.Max(0, CourseLibrary.All.ToList().FindIndex(e => e.Name == selected));
     }
 
-    /// <summary>Hooks up Get More Courses. <c>--catalog=url/</c> (debug builds) gets the courses from somewhere else, to try them before publishing.</summary>
+    /// <summary>Hooks up Get More Courses (<see cref="CatalogUrl"/> says where the courses come from).</summary>
     private void SetupCourseStore(string[] args)
     {
-        string catalog = OS.IsDebugBuild() && args.FirstOrDefault(a => a.StartsWith("--catalog="))?[10..] is { Length: > 0 } url ? url : Releases.CoursesUrl;
-        _store = new CourseStore(Web, catalog, DownloadedCourses);
+        _store = new CourseStore(Web, CatalogUrl(args), DownloadedCourses);
         var panel = _hud.Store;
         _hud.MainMenu.GetCoursesPressed += OpenCourseStore;
         panel.RetryPressed += OpenCourseStore;
@@ -92,6 +91,7 @@ public partial class Main
         {
             await _store.Install(course, p => Post(() => panel.SetProgress(p)), cancel.Token);
             ScanCourses();
+            if (CourseLibrary.All.FirstOrDefault(e => e.Pack.Id == course.Id) is { } installed) FetchScenery(installed.Pack);
             message = $"{course.Title} is ready: pick it on the New Game list.";
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { message = "Download canceled."; }

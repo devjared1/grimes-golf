@@ -243,6 +243,61 @@ tuner can still save presets beside the exe. It isn't code-signed, so Windows Sm
    as it is, even if it's not on this PC, and zips nothing lists any more are deleted. `-Remove <id>` takes a course
    off the list. A published course is credited to OpenStreetMap under the ODbL, as the app does for Deer Run.
 
+### Publishing scenery packs
+
+The tree models are too big for git or the installer (about 155 MB), so the app downloads them: a **scenery pack** is
+a Godot resource pack (`.pck`) on the same `courses` release, listed under `scenery` in the same `catalog.json`. Packs
+are shared by every course. A course names the ones it's drawn with in its `course.json`, each at a version or newer:
+
+```json
+"scenery": ["trees-southeast@1"]
+```
+
+In the app (`SceneryStore.cs` in Core, `Main.Scenery.cs`):
+
+- When a course is loaded, or installed from Get More Courses, the packs it lists that aren't on this PC (or are
+  older than the catalog's) are downloaded in the background into `scenery\` in the data folder, as
+  `id-version.platform.pck`. The catalog is looked at once per pack each time the app runs.
+- A download is checked against the catalog's size and SHA-256 before it's kept, and tried once more if it doesn't
+  match. Nothing waits for it: until a pack is here the built-in trees are drawn (as on Low and the iPad), and a pack
+  that arrives is used by the next course loaded.
+- The packs already here are loaded when the app starts (`ProjectSettings.LoadResourcePack`), the newest version of
+  each. One that can't be read is thrown away and downloaded again. A newer version of a pack already loaded takes
+  over the next time the app starts.
+- A checkout that has built the trees itself (`scenery/trees` in the project) draws those and never downloads. The
+  Windows export leaves `scenery/` out, so an installed app always uses the pack.
+- Scenery never enters `CourseFingerprint`: players with and without a pack can play each other online.
+
+To build and publish:
+
+1. Build the trees: `./tools/trees/build.ps1` (see [Trees](#trees)).
+2. Build the pack: `./tools/publish-scenery.ps1` copies the folders `tools/scenery/packs.json` lists for each pack
+   into a small Godot project of their own (staged in `dist\scenery-build`), has Godot import and export them, and
+   writes the pack and a `catalog.json` to `dist\scenery`. Try it as a course is tried, from a copy of the project
+   without `scenery/trees` (a fresh clone, or with that folder moved away), so the download is what's drawn:
+
+   ```bash
+   python -m http.server 8765 --bind 127.0.0.1 --directory dist/scenery
+   ```
+
+   ```bash
+   godot --path src/GrimesGolf.Godot -- --catalog=http://127.0.0.1:8765/ --data=user://scenery-test --course
+   ```
+
+   The first run logs the download and draws the built-in trees; the second logs `Scenery: trees-southeast version 1
+   loaded.` and draws the models.
+3. Publish it: `./tools/publish-scenery.ps1 -Upload` adds the pack to the live catalog and uploads both. It keeps
+   every course and every other pack on the list, and uploads a pack only if its version is higher than the live
+   one: to publish a pack again, raise its `version` in `tools/scenery/packs.json`. (Publishing courses keeps the
+   packs on the list in the same way.)
+
+The catalog's format number stayed at 1: an app from before scenery packs reads the courses and passes over the
+`scenery` list, so it keeps its Get More Courses.
+
+Packs are built per platform, since their textures are compressed for the graphics card: `desktop` (Windows, Linux
+and macOS) is the only one so far. An iPad pack would be another preset in `tools/scenery/export_presets.cfg` (ASTC)
+and `-Platform`; the iPad build doesn't look for packs yet.
+
 ## The iPad build
 
 An experiment so far: the app builds for iPad and nothing more is promised. There's no Mac here, so GitHub Actions
@@ -453,8 +508,9 @@ A tree is the full model up close, a light model further off and a card with a p
 lit by baked normals) beyond that; each tree chooses by its own distance in the vertex shader and cross-fades with a
 dither. The distances per preset are `Ranges` in `ModelTrees.cs`; leaves and limbs move with the hole's wind.
 
-The models are **not in git** (about 150 MB): a clone without them, the Low preset and the iPad draw the trees
-`TreeFactory.cs` builds in code. Every model sits inside the shape `TreeShape` flies balls past (the build checks it,
+The models are **not in git** (about 150 MB), and not in the installer: the app downloads them as a scenery pack
+(see [Publishing scenery packs](#publishing-scenery-packs)). Until it has, and on the Low preset and the iPad, the
+trees `TreeFactory.cs` builds in code are drawn. Every model sits inside the shape `TreeShape` flies balls past (the build checks it,
 and a test checks the build's copy of the shape), so which tree is drawn changes nothing about play.
 
 On an RTX 4060 at 1080p, hole 8 of Deer Run runs at about 155 frames a second on Medium, 110 on High and 68 on Ultra

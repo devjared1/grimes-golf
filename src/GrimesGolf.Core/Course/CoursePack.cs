@@ -13,8 +13,16 @@ namespace GrimesGolf.Core.Course;
 /// <param name="Name">The course's name, as mapped (it picks out the course's outline in the map).</param>
 /// <param name="Place">Where it is ("Moulton, AL"), if that's known.</param>
 /// <param name="Version">Goes up each time the course is published again: the highest version on this PC is the one played.</param>
-public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version)
+/// <param name="SceneryList">The manifest's <c>scenery</c> list, as one text (see <see cref="Scenery"/>).</param>
+public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version, string SceneryList = "")
 {
+    /// <summary>
+    /// The scenery packs the course is drawn with, each at a version or newer: <c>"scenery": ["trees-southeast@1"]</c> in
+    /// the manifest. They're shared by every course and downloaded apart from it (<see cref="SceneryStore"/>); without
+    /// them the course plays the same, with the built-in scenery.
+    /// </summary>
+    public IReadOnlyList<SceneryNeed> Scenery => SceneryNeed.ParseList(SceneryList);
+
     public const string ManifestFile = "course.json", MapFile = "map.osm", GroundFile = "ground.dem", TreesFile = "trees.csv.gz";
 
     /// <summary>Optional scenery files: the land for kilometers around (see <see cref="Horizon"/>). Not needed to play.</summary>
@@ -41,7 +49,11 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
             string name = Text("name") ?? throw new InvalidDataException("It has no name.");
             int version = root.TryGetProperty("version", out var ver) && ver.TryGetInt32(out int n) && n > 0
                 ? n : throw new InvalidDataException("It has no version.");
-            return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version);
+            // (Entries that can't be read are left out: a course never fails to load over scenery.)
+            var scenery = root.TryGetProperty("scenery", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? SceneryNeed.Parse(e.GetString()) : null).OfType<SceneryNeed>()
+                : [];
+            return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version, string.Join(",", scenery));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
