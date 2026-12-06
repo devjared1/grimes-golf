@@ -18,10 +18,41 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-$overpass = "https://overpass-api.de/api/interpreter"
+# The public servers are often busy and answer 429, 502, 503 or 504 for a while, so each query tries them in turn, a
+# few rounds, waiting longer each round. A server can also say 200 and send an HTML error page, or JSON with an error
+# remark and part of the answer, so an answer counts only if it's JSON with no error in it.
+$overpass = @(
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+)
 $headers = @{ "User-Agent" = "GrimesGolf course finder" }
 $inv = [Globalization.CultureInfo]::InvariantCulture
-function Ask($query) { Invoke-RestMethod $overpass -Method Post -Body @{ data = $query } -Headers $headers -TimeoutSec 180 }
+function Ask($query) {
+    $rounds = 3
+    for ($round = 1; $round -le $rounds; $round++) {
+        foreach ($server in $overpass) {
+            $host_ = ([uri]$server).Host
+            try {
+                $r = Invoke-WebRequest $server -Method Post -Body @{ data = $query } -Headers $headers -TimeoutSec 180 -UseBasicParsing
+            } catch {
+                $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+                # Anything but busy or unreachable (a bad query, say) won't get better by asking again.
+                if ($status -and $status -notin 429, 502, 503, 504) { throw }
+                $why = if ($status) { "answered $status" } else { "didn't answer ($($_.Exception.Message))" }
+                Write-Host "  $host_ $why, trying the next server..." -ForegroundColor DarkGray
+                continue
+            }
+            $answer = $null
+            if ($r.Headers['Content-Type'] -like '*json*') { try { $answer = $r.Content | ConvertFrom-Json } catch { } }
+            if ($answer -and $answer.remark -notmatch 'error') { return $answer }
+            $why = if ($answer) { $answer.remark } else { "sent an error page" }
+            Write-Host "  $host_ $why, trying the next server..." -ForegroundColor DarkGray
+        }
+        if ($round -lt $rounds) { Start-Sleep -Seconds (10 * $round) }
+    }
+    throw "Every Overpass server was busy or unreachable after $rounds rounds. Try again in a few minutes."
+}
 
 $pattern = $Name -replace '["\\]', ''
 $found = (Ask "[out:json][timeout:120];(way[`"leisure`"=`"golf_course`"][`"name`"~`"$pattern`",i];relation[`"leisure`"=`"golf_course`"][`"name`"~`"$pattern`",i];);out tags bb;").elements
