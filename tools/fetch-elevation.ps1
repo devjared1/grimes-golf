@@ -19,6 +19,8 @@ param(
     [double]$CellSize = 1.0                            # target cell size, world units
 )
 $ErrorActionPreference = "Stop"
+# (Windows PowerShell redraws its progress bar for every block it downloads, which slows a big download several times over.)
+$ProgressPreference = "SilentlyContinue"
 
 $w, $s, $e, $n = $Bbox.Split(',') | ForEach-Object { [double]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) }
 $midLat = ($s + $n) / 2 * [Math]::PI / 180

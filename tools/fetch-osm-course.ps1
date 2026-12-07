@@ -20,6 +20,8 @@ param(
     [string]$Source
 )
 $ErrorActionPreference = "Stop"
+# (Windows PowerShell redraws its progress bar for every block it downloads, which slows a big download several times over.)
+$ProgressPreference = "SilentlyContinue"
 
 if ($Source) {
     [xml]$doc = Get-Content -Raw -LiteralPath $Source

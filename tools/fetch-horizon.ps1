@@ -25,6 +25,8 @@ param(
     [double]$CellSize = 10                             # elevation cell size, world units
 )
 $ErrorActionPreference = "Stop"
+# (Windows PowerShell redraws its progress bar for every block it downloads, which slows a big download several times over.)
+$ProgressPreference = "SilentlyContinue"
 $inv = [Globalization.CultureInfo]::InvariantCulture
 
 $w, $s, $e, $n = $Bbox.Split(',') | ForEach-Object { [double]::Parse($_, $inv) }

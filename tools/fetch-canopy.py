@@ -156,7 +156,7 @@ def choose_depth(nodes, area_m2, density):
     return max(by_depth)
 
 
-def download_nodes(survey, nodes, cache, workers=8):
+def download_nodes(survey, nodes, cache, workers=32):
     """Downloads the nodes' LAZ files into cache (skipping ones already there); returns their paths."""
     os.makedirs(cache, exist_ok=True)
     paths = [os.path.join(cache, f"{k}.laz") for k, *_ in nodes]
@@ -195,24 +195,14 @@ class Grid:
         self.ground_sum = np.zeros(n, np.float64)
         self.ground_count = np.zeros(n, np.int32)
 
-    def add(self, path):
-        import laspy
-        las = laspy.read(path)
-        x, y, z = np.asarray(las.x), np.asarray(las.y), np.asarray(las.z, np.float32)
-        cls = np.asarray(las.classification)
-        b = self.box
-        inside = (x >= b[0]) & (x < b[2]) & (y >= b[1]) & (y < b[3])
-        if not inside.any():
+    def add(self, summary):
+        """Takes in one file's points, as summed up by `summarize`."""
+        if summary is None:
             return
-        x, y, z, cls = x[inside], y[inside], z[inside], cls[inside]
-        col = np.minimum(((x - b[0]) * self.k / self.cell_size).astype(np.int64), self.cols - 1)
-        row = np.minimum(((y - b[1]) * self.k / self.cell_size).astype(np.int64), self.rows - 1)
-        cell = row * self.cols + col
-        canopy = ~np.isin(cls, NOT_CANOPY)
-        np.maximum.at(self.top, cell[canopy], z[canopy])
-        ground = cls == 2
-        self.ground_sum += np.bincount(cell[ground], weights=z[ground], minlength=self.top.size)
-        self.ground_count += np.bincount(cell[ground], minlength=self.top.size).astype(np.int32)
+        cells, tops, ground_cells, ground_sum, ground_count = summary
+        self.top[cells] = np.maximum(self.top[cells], tops)
+        self.ground_sum[ground_cells] += ground_sum
+        self.ground_count[ground_cells] += ground_count
 
     def canopy_height(self):
         """Top minus ground, world units (2D, row 0 south). Ground under thick cover is filled in from the cells around it."""
@@ -226,6 +216,37 @@ class Grid:
         return np.clip(top - ground, 0, None).astype(np.float32), ground
 
 
+def summarize(job):
+    """
+    One LAZ file's points as the grid needs them: the highest return in each cell it has canopy points in, and the sum
+    and number of the ground returns in each cell it has those in (None if no point is inside the box). Unpacking the
+    files is most of the work, so this runs in several processes at once (it takes and returns only plain arrays).
+    """
+    path, box, k, cell_size, cols, rows = job
+    import laspy
+    las = laspy.read(path)
+    x, y, z = np.asarray(las.x), np.asarray(las.y), np.asarray(las.z, np.float32)
+    cls = np.asarray(las.classification)
+    inside = (x >= box[0]) & (x < box[2]) & (y >= box[1]) & (y < box[3])
+    if not inside.any():
+        return None
+    x, y, z, cls = x[inside], y[inside], z[inside], cls[inside]
+    col = np.minimum(((x - box[0]) * k / cell_size).astype(np.int64), cols - 1)
+    row = np.minimum(((y - box[1]) * k / cell_size).astype(np.int64), rows - 1)
+    cell = row * cols + col
+    canopy = ~np.isin(cls, NOT_CANOPY)
+    c, zc = cell[canopy], z[canopy]
+    order = np.argsort(c, kind="stable")
+    c, zc = c[order], zc[order]
+    starts = np.flatnonzero(np.r_[True, c[1:] != c[:-1]]) if c.size else np.zeros(0, np.int64)
+    tops = np.maximum.reduceat(zc, starts) if c.size else zc
+    ground = cls == 2
+    ground_cells, which = np.unique(cell[ground], return_inverse=True)
+    ground_sum = np.bincount(which, weights=z[ground], minlength=ground_cells.size)
+    ground_count = np.bincount(which, minlength=ground_cells.size).astype(np.int32)
+    return c[starts], tops, ground_cells, ground_sum, ground_count
+
+
 def shifted(a, dy, dx, fill):
     """a moved by (dy, dx) cells, edges filled with fill."""
     out = np.full_like(a, fill)
@@ -236,22 +257,29 @@ def shifted(a, dy, dx, fill):
 
 def fill_holes(a, rounds=500):
     """Fills NaN cells with the mean of their filled neighbors, growing in from the edges of each hole."""
-    a = a.copy()
+    # Only the holes are worked on (their cells, as lists of rows and columns), not the whole grid each round: a pond
+    # a hundred cells across takes fifty rounds, and the grid has ten million cells.
+    a = np.pad(a, 1, constant_values=np.nan)
+    r, c = np.nonzero(np.isnan(a[1:-1, 1:-1]))
+    r, c = r + 1, c + 1
     for _ in range(rounds):
-        holes = np.isnan(a)
-        if not holes.any():
+        if r.size == 0:
             break
-        total = np.zeros_like(a)
-        count = np.zeros_like(a)
+        total = np.zeros(r.size, a.dtype)
+        count = np.zeros(r.size, a.dtype)
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
                 if dy or dx:
-                    s = shifted(a, dy, dx, np.nan)
+                    s = a[r - dy, c - dx]
                     ok = ~np.isnan(s)
                     total[ok] += s[ok]
                     count[ok] += 1
-        grow = holes & (count > 0)
-        a[grow] = total[grow] / count[grow]
+        grow = count > 0
+        if not grow.any():
+            break
+        a[r[grow], c[grow]] = total[grow] / count[grow]
+        r, c = r[~grow], c[~grow]
+    a = a[1:-1, 1:-1]
     return np.where(np.isnan(a), np.nanmean(a), a)
 
 
@@ -436,10 +464,13 @@ def main():
 
     grid = Grid(box, lat0, args.cell_size)
     log(f"Gridding into {grid.cols} x {grid.rows} cells of {args.cell_size} world units")
-    for i, path in enumerate(paths):
-        grid.add(path)
-        if (i + 1) % 100 == 0:
-            log(f"  {i + 1}/{len(paths)} nodes")
+    jobs = [(path, box, grid.k, args.cell_size, grid.cols, grid.rows) for path in paths]
+    # (In the files' order, so the sums come out the same on every run.)
+    with concurrent.futures.ProcessPoolExecutor(min(len(jobs), os.cpu_count() or 4, 16) or 1) as pool:
+        for i, summary in enumerate(pool.map(summarize, jobs, chunksize=4)):
+            grid.add(summary)
+            if (i + 1) % 100 == 0:
+                log(f"  {i + 1}/{len(paths)} nodes")
     chm, _ = grid.canopy_height()
 
     log("Finding the trees")

@@ -3,8 +3,8 @@
   Makes a course folder: downloads its map, ground and trees for one box, writes course.json and checks it loads.
 
 .DESCRIPTION
-  Runs fetch-osm-course.ps1, fetch-elevation.ps1, fetch-horizon.ps1 and fetch-canopy.ps1 on the same box and puts the results in
-  courses/<Id> at the top of the repository (not in git: they can be downloaded again). publish-courses.ps1 then
+  Runs fetch-osm-course.ps1, fetch-elevation.ps1, fetch-horizon.ps1 and fetch-canopy.ps1 on the same box, all at
+  once (their lines come mixed, each with its step's name in front), and puts the results in courses/<Id> at the top of the repository (not in git: they can be downloaded again). publish-courses.ps1 then
   makes them downloadable. Use find-course.ps1 to get the box. Making a course again raises its version, which is how
   players get offered the update.
 
@@ -36,6 +36,7 @@ param(
     [switch]$KeepLidar
 )
 $ErrorActionPreference = "Stop"
+$jobs = $null
 
 if ($Id -notmatch '^[a-z0-9]+(-[a-z0-9]+)*$') { throw "-Id must be lower-case letters, digits and hyphens." }
 $folder = Join-Path ([System.IO.Path]::GetFullPath($Out)) $Id
@@ -46,21 +47,63 @@ New-Item -ItemType Directory -Force $folder | Out-Null
 $work = Join-Path $folder ".new"
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory $work | Out-Null
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
 try {
-    & "$PSScriptRoot/fetch-osm-course.ps1" -Bbox $Bbox -Out "$work/map.osm"
+    # The map, the ground, the land around and the trees come from different servers and don't depend on each other,
+    # so they're all fetched at once, each in a PowerShell of its own: the run takes as long as the slowest (the
+    # trees' lidar) instead of all of them one after another. The course tool is built meanwhile.
+    $fetch = [ordered]@{ map = @("fetch-osm-course.ps1", @{ Bbox = $Bbox; Out = "$work/map.osm" }) }
     if (-not $NoElevation) {
-        & "$PSScriptRoot/fetch-elevation.ps1" -Bbox $Bbox -Out "$work/ground.dem"
-        # The land around the course, for the view from it. The course plays the same without it, so a failure here isn't one.
-        try { & "$PSScriptRoot/fetch-horizon.ps1" -Bbox $Bbox -Out $work }
-        catch {
-            Write-Warning "Couldn't fetch the land around the course ($($_.Exception.Message)); it will have flat ground beyond it."
-            Remove-Item "$work/horizon.dem", "$work/horizon.cover" -ErrorAction SilentlyContinue
+        $fetch["ground"] = @("fetch-elevation.ps1", @{ Bbox = $Bbox; Out = "$work/ground.dem" })
+        $fetch["horizon"] = @("fetch-horizon.ps1", @{ Bbox = $Bbox; Out = $work })
+    }
+    if (-not $NoTrees) { $fetch["trees"] = @("fetch-canopy.ps1", @{ Bbox = $Bbox; Out = "$work/trees.csv.gz"; Cache = $lidar }) }
+    $jobs = [ordered]@{}
+    foreach ($step in $fetch.Keys) {
+        $jobs[$step] = Start-Job -ArgumentList (Join-Path $PSScriptRoot $fetch[$step][0]), $fetch[$step][1] -ScriptBlock {
+            param($script, $with)
+            # (What a script says, as lines of text, so it can be shown as it comes with the step's name before it.)
+            & $script @with 3>&1 6>&1 | ForEach-Object { "$_" }
         }
     }
-    if (-not $NoTrees) { & "$PSScriptRoot/fetch-canopy.ps1" -Bbox $Bbox -Out "$work/trees.csv.gz" -Cache $lidar }
+    $jobs["tool"] = Start-Job -ArgumentList "$PSScriptRoot/../src/GrimesGolf.CourseTool" -ScriptBlock {
+        param($project)
+        dotnet build $project -v q --nologo 2>&1 | Select-Object -Last 3 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "The course tool didn't build." }
+    }
+    $failed = @{}
+    $waiting = [System.Collections.ArrayList]@($jobs.Keys)
+    while ($waiting.Count -gt 0) {
+        Start-Sleep -Milliseconds 300
+        foreach ($step in @($waiting)) {
+            if (-not $waiting.Contains($step)) { continue }
+            $job = $jobs[$step]
+            $over = $job.State -notin @("NotStarted", "Running")
+            foreach ($line in @(Receive-Job $job -ErrorAction SilentlyContinue)) { if ("$line".Trim()) { Write-Host "[$step] $line" } }
+            if (-not $over) { continue }
+            $waiting.Remove($step)
+            if ($job.State -eq "Failed") {
+                $failed[$step] = "$($job.ChildJobs[0].JobStateInfo.Reason.Message)"
+                Write-Host "[$step] failed after $([int]$clock.Elapsed.TotalSeconds) s: $($failed[$step])"
+                # Without the land around there's still a course; without anything else there isn't, so the rest stop here.
+                if ($step -ne "horizon") {
+                    foreach ($other in @($waiting)) { Stop-Job $jobs[$other] }
+                    $waiting.Clear()
+                }
+            }
+            else { Write-Host "[$step] done after $([int]$clock.Elapsed.TotalSeconds) s" }
+        }
+    }
+    # The land around the course is for the view from it. The course plays the same without it, so a failure there isn't one.
+    if ($failed.ContainsKey("horizon")) {
+        Write-Warning "Couldn't fetch the land around the course ($($failed["horizon"])); it will have flat ground beyond it."
+        Remove-Item "$work/horizon.dem", "$work/horizon.cover" -ErrorAction SilentlyContinue
+        $failed.Remove("horizon")
+    }
+    if ($failed.Count -gt 0) { throw "Making the course stopped at '$(@($failed.Keys)[0])': $(@($failed.Values)[0]) $folder hasn't been changed." }
 
     if ($PublicName) {
-        dotnet run --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -v q -- anonymize "$work/map.osm" $Name $PublicName
+        dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- anonymize "$work/map.osm" $Name $PublicName
         if ($LASTEXITCODE -ne 0) { throw "Couldn't rename the course in its map, so $folder hasn't been changed." }
     }
 
@@ -71,14 +114,15 @@ try {
     [System.IO.File]::WriteAllText("$work/course.json", $text)
 
     Write-Host ""
-    dotnet run --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -v q -- check $work
+    dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- check $work
     if ($LASTEXITCODE -ne 0) { throw "The course didn't load, so $folder hasn't been changed." }
 
     Get-ChildItem $folder -File | Remove-Item
     Get-ChildItem $work -File | Move-Item -Destination $folder
     if (-not $KeepLidar -and (Test-Path $lidar)) { Remove-Item -Recurse -Force $lidar }
-    Write-Host "`nMade $folder (version $version)."
+    Write-Host "`nMade $folder (version $version) in $([int]$clock.Elapsed.TotalSeconds) s."
 }
 finally {
+    Get-Job | Where-Object { $jobs -and $jobs.Values -contains $_ } | Remove-Job -Force
     if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 }
