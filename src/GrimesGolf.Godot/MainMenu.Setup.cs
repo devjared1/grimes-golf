@@ -4,8 +4,8 @@ using GrimesGolf.Core.Course;
 namespace GrimesGolf.Game;
 
 /// <summary>
-/// New Round's Game Setup, under the player list: the game (stroke play, scramble, best ball, match play), which holes,
-/// the weather (wind, altitude, temperature and rain) and the course (fairway speed, green firmness and speed). Each
+/// New Round's Game Setup, under the player list: the game (stroke play, scramble, best ball, match play), which holes
+/// and from which tees, the weather (wind, altitude, temperature and rain) and the course (fairway speed, green firmness and speed). Each
 /// choice is a row of buttons (one press with a gamepad), with a line saying what the game and holes mean for the
 /// players picked. Opens with the last setup used.
 /// </summary>
@@ -16,6 +16,9 @@ public partial class MainMenu
     private IReadOnlyList<Golfer> _golfers = Array.Empty<Golfer>();
     private readonly Dictionary<int, IReadOnlyList<Hole>> _holes = new();
     private readonly Dictionary<int, double> _altitudeFeet = new();
+    /// <summary>Each loaded course's holes as played from each set of tees.</summary>
+    private readonly Dictionary<int, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>> _teed = new();
+    private List<(TeeColor Value, Button Button)> _teeButtons = new();
     private readonly Dictionary<GameType, Button> _typeButtons = new();
     private Button _courseAltitude = null!;
     /// <summary>Puts every row's buttons back to match <see cref="_setup"/>.</summary>
@@ -47,6 +50,13 @@ public partial class MainMenu
         foreach (var (t, b) in types) _typeButtons[t] = b;
         _typeNote = Note(v);
         Row(v, "Holes", Enum.GetValues<HoleSet>(), GameSetup.Name, () => _setup.Holes, h => _setup = _setup with { Holes = h });
+        _teeButtons = Row(v, "Tees", Enum.GetValues<TeeColor>(), t => t.ToString(), () => _setup.Tees, t => _setup = _setup with { Tees = t },
+            t => t switch
+            {
+                TeeColor.White => "The middle tees: about 7% shorter than the blue ones",
+                TeeColor.Red => "The forward tees: about 20% shorter than the blue ones",
+                _ => "The back tees: the course at its full length",
+            });
         _holesNote = Note(v);
 
         v.AddChild(new HSeparator());
@@ -157,18 +167,27 @@ public partial class MainMenu
 
         if (_holes.TryGetValue(_selected, out var all))
         {
-            var holes = _setup.Pick(all);
+            var teed = _teed.GetValueOrDefault(_selected);
+            var holes = _setup.Pick(teed?.GetValueOrDefault(_setup.Tees) ?? all);
+            // Each tee button says how long these holes are from there.
+            foreach (var (color, button) in _teeButtons)
+                button.Text = teed?.GetValueOrDefault(color) is { } from ? $"{color}  {_setup.Pick(from).Sum(h => h.LengthYards):#,0} yd" : color.ToString();
             string which = holes.Count == all.Count ? "" : holes.Count <= 6 ? $" ({string.Join(", ", holes.Select(h => h.Number))})" : $" ({holes[0].Number}-{holes[^1].Number})";
             _holesNote.Text = $"{holes.Count} hole{(holes.Count == 1 ? "" : "s")}{which}  ·  Par {holes.Sum(h => h.Par)}  ·  {holes.Sum(h => h.LengthYards):#,0} yd";
         }
-        else _holesNote.Text = "Loading the course…";
+        else
+        {
+            _holesNote.Text = "Loading the course…";
+            foreach (var (color, button) in _teeButtons) button.Text = color.ToString();
+        }
         _courseAltitude.Text = _altitudeFeet.TryGetValue(_selected, out var ft) ? $"Course ({ft:#,0} ft)" : "Course";
     }
 
     /// <summary>A course's holes and height above sea level (ft), once it's loaded, for Game Setup.</summary>
-    public void SetCourseHoles(int index, IReadOnlyList<Hole> holes, double altitudeFeet)
+    public void SetCourseHoles(int index, IReadOnlyList<Hole> holes, double altitudeFeet, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>? teed = null)
     {
         _holes[index] = holes;
+        if (teed != null) _teed[index] = teed; else _teed.Remove(index);
         _altitudeFeet[index] = altitudeFeet;
         if (index == _selected && OnSubPage) RefreshSetupNotes();
         if (index == _pinCourse && _pinLeft.Visible) RefreshPinHoles();

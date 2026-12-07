@@ -120,9 +120,17 @@ public partial class Main
     {
         if (_courseIndex >= CourseLibrary.All.Count) { Log("There's no course to load: the courses folder is missing or empty."); return false; }
         var entry = CourseLibrary.All[_courseIndex];
+        SavedRound? saved = null;
         try
         {
-            _courseDef = entry.Load();
+            var mapped = entry.Load();
+            // A round being carried on is played from the tees it started on.
+            if (resume && _data?.LoadCurrentRound() is { } s && s.Course == entry.Name && s.Fits(s.HolesOf(mapped.Holes)))
+            {
+                saved = s;
+                _game = s.Game;
+            }
+            _courseDef = TeeBoxes.Play(mapped, _game.Tees);
         }
         catch (Exception ex)
         {
@@ -132,12 +140,12 @@ public partial class Main
         _course?.QueueFree();
         _course = null;
         _hud.SetCredit(_courseDef.Credit);
-        Log($"{_courseDef.Name}: {_courseDef.Holes.Count} holes, par {_courseDef.Holes.Sum(h => h.Par)}, {_courseDef.Holes.Sum(h => h.LengthYards):0} yd.");
+        Log($"{_courseDef.Name}: {_courseDef.Holes.Count} holes, par {_courseDef.Holes.Sum(h => h.Par)}, {_courseDef.Holes.Sum(h => h.LengthYards):0} yd from the {_courseDef.Tees.ToString().ToLowerInvariant()} tees.");
         foreach (var note in _courseDef.Notes) Log("  " + note);
 
-        if (resume && _data?.LoadCurrentRound() is { } saved && saved.Course == entry.Name && saved.HolesOf(_courseDef.Holes) is var holes && saved.Fits(holes))
+        if (saved != null)
         {
-            _game = saved.Game;
+            var holes = saved.HolesOf(_courseDef.Holes);
             _match = new Match(holes, _courseDef.Terrain, saved.Golfers, saved.Rules, _game.Type) { Trees = _courseDef.Obstacles };
             saved.ApplyTo(_match);
             _roundStarted = saved.Started;

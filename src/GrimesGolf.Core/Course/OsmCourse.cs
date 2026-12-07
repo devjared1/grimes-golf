@@ -211,11 +211,7 @@ public static class OsmCourse
                 if (g != null) { pin = g.Centroid; notes.Add($"Hole {n}'s line ends off the green; pin moved to the green's center."); }
             }
 
-            // Aim off the tee: the dog-leg point if it's in driving range, otherwise ~250 yd down the line.
-            P2 aim;
-            if (par <= 3 || len < 250) aim = pin;
-            else if (l.Route.Count > 2 && tee.DistanceTo(l.Route[1]) is >= 150 and <= 280) aim = l.Route[1];
-            else aim = PointAt(l.Route, Math.Min(230, len - 100));
+            var aim = AimFor(l.Route, par, pin);
 
             var route = l.Route.ToList();
             route[0] = tee; route[^1] = pin;
@@ -340,6 +336,18 @@ public static class OsmCourse
             if (ring.Count >= 4 && ring[0] == ring[^1]) rings.Add(ring);
         }
         return rings;
+    }
+
+    /// <summary>
+    /// Where a tee shot is aimed on a hole with this line: the pin on a par 3 or a short hole; otherwise the dog-leg
+    /// point if it's in driving range, or about 250 yd down the line.
+    /// </summary>
+    public static P2 AimFor(IReadOnlyList<P2> route, int par, P2 pin)
+    {
+        double len = Length(route);
+        if (par <= 3 || len < 250) return pin;
+        if (route.Count > 2 && route[0].DistanceTo(route[1]) is >= 150 and <= 280) return route[1];
+        return PointAt(route, Math.Min(230, len - 100));
     }
 
     public static double Length(IReadOnlyList<P2> route)

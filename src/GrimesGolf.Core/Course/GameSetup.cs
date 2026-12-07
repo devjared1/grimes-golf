@@ -27,10 +27,12 @@ public enum GreenFirmness { Soft, Medium, Firm }
 /// conditions. Kept in the settings (the last one used) and with each saved round.
 /// </summary>
 /// <param name="Stimp">Green speed on the stimpmeter, ft (<see cref="Stimps"/>).</param>
+/// <param name="Tees">The tees everyone plays from: blue (the back tees), white or red.</param>
 public sealed record GameSetup(
     GameType Type = GameType.Stroke, HoleSet Holes = HoleSet.Full18,
     WindStrength Wind = WindStrength.Calm, AltitudeSetting Altitude = AltitudeSetting.Course, Weather Weather = Weather.Mild,
-    FairwaySpeed Fairways = FairwaySpeed.Medium, GreenFirmness Greens = GreenFirmness.Medium, double Stimp = 10)
+    FairwaySpeed Fairways = FairwaySpeed.Medium, GreenFirmness Greens = GreenFirmness.Medium, double Stimp = 10,
+    TeeColor Tees = TeeColor.Blue)
 {
     public static readonly GameSetup Default = new();
 
@@ -122,6 +124,7 @@ public sealed record GameSetup(
     public string Summary(int players)
     {
         var parts = new List<string> { Name(TypeFor(players)), Name(Holes) };
+        if (Tees != TeeColor.Blue) parts.Add($"{Tees} tees");
         if (Wind != WindStrength.Calm) parts.Add(Wind.ToString());
         if (Weather != Weather.Mild) parts.Add(Weather.ToString());
         if (Altitude != AltitudeSetting.Course) parts.Add(Name(Altitude));

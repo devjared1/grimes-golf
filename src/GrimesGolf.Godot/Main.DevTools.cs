@@ -91,11 +91,12 @@ public partial class Main
             _settings = _settings with { Graphics = quality };
             ApplyGraphics();
         }
-        // --game=Scramble, --holes=Back9, --wind=Breezy, --weather=Wet: the game setup for this run only (not saved).
+        // --game=Scramble, --holes=Back9, --tees=White, --wind=Breezy, --weather=Wet: the game setup for this run only (not saved).
         if (Enum.TryParse<GameType>(Arg("--game"), true, out var game)) _game = _game with { Type = game };
         if (Enum.TryParse<HoleSet>(Arg("--holes"), true, out var holes)) _game = _game with { Holes = holes };
         if (Enum.TryParse<WindStrength>(Arg("--wind"), true, out var wind)) _game = _game with { Wind = wind };
         if (Enum.TryParse<Weather>(Arg("--weather"), true, out var weather)) _game = _game with { Weather = weather };
+        if (Enum.TryParse<TeeColor>(Arg("--tees"), true, out var tees)) _game = _game with { Tees = tees };
         _settings = _settings with { Game = _game };
         // --hit-at=2,8.5: press HIT SHOT at these times (seconds after start).
         if (Arg("--hit-at") is { } at)

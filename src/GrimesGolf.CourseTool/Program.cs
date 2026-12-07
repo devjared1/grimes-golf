@@ -126,8 +126,12 @@ static int Check(string folder)
     {
         // A par that doesn't fit the length usually means a mistake in the map: worth a look on openstreetmap.org.
         bool odd = h.Par switch { 3 => h.LengthYards > 280, 4 => h.LengthYards is < 230 or > 520, 5 => h.LengthYards < 400, _ => true };
-        Console.WriteLine($"  Hole {h.Number,2}: par {h.Par}, {h.LengthYards,4:0} yd{(odd ? "   <-- check this par against the scorecard" : "")}");
+        // The white and red tees: a mapped tee box, or (marked +) one the game makes because none is mapped at that length.
+        var tees = TeeBoxes.Colors(h, course.Holes);
+        string Tee(TeeOption t) => $"{t.Yards,4:0}{(h.Tees.Any(box => box.Contains(t.At)) || t.At == h.Tee ? " " : "+")}";
+        Console.WriteLine($"  Hole {h.Number,2}: par {h.Par}, {h.LengthYards,4:0} yd, white {Tee(tees[1])}, red {Tee(tees[2])}{(odd ? "   <-- check this par against the scorecard" : "")}");
     }
+    Console.WriteLine($"  Tees: {string.Join(", ", Enum.GetValues<TeeColor>().Select(c => $"{c} {TeeBoxes.Play(course, c).Holes.Sum(h => h.LengthYards):#,0} yd"))}  (+ = no tee box mapped there: the game makes one)");
     if (course.Notes.Count > 0) Console.WriteLine("  What the import fixed or generated:");
     foreach (var note in course.Notes) Console.WriteLine($"    {note}");
     Console.WriteLine($"  Fingerprint: {CourseFingerprint.Of(course)}");

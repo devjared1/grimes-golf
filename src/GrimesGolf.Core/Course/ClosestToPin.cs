@@ -10,6 +10,12 @@ public sealed record TeeOption(string Name, P2 At, double Yards)
 }
 
 /// <summary>
+/// The tees a round is played from. <see cref="Blue"/> is the back tees: where each hole's mapped line starts.
+/// <see cref="White"/> and <see cref="Red"/> are further forward (<see cref="TeeBoxes.Colors"/>).
+/// </summary>
+public enum TeeColor { Blue, White, Red }
+
+/// <summary>
 /// The tee boxes of a hole. A mapped course has no named tees (white, blue, red), but it does have every tee box
 /// drawn as an area: the ones lined up with a hole and close to where its line starts are that hole's tees,
 /// listed from the longest to the shortest.
@@ -58,9 +64,123 @@ public static class TeeBoxes
     public static Hole Play(Hole hole, TeeOption tee)
     {
         if (tee.At == hole.Tee) return hole;
-        var route = hole.Route is { Count: >= 2 } r ? r.Skip(1).Prepend(tee.At).ToList() : new List<P2> { tee.At, hole.Pin };
-        // A par 3 is aimed at the pin; a longer hole keeps the aim it had.
-        return hole with { Tee = tee.At, TeeAim = hole.Par <= 3 ? hole.Pin : hole.TeeAim, Route = route };
+        var line = Line(hole);
+        // The line from the new tee: what's left of the old one past the point nearest it.
+        var route = OsmCourse.SubPath(line, Math.Max(Along(line, tee.At), 1), OsmCourse.Length(line));
+        route[0] = tee.At;
+        route[^1] = line[^1];
+        return hole with { Tee = tee.At, TeeAim = OsmCourse.AimFor(route, hole.Par, hole.Pin), Route = route };
+    }
+
+    // ---- blue, white and red tees ----
+
+    /// <summary>The white and red tees are about this much of the hole's length from the blue ones.</summary>
+    public const double WhiteShare = 0.93, RedShare = 0.80;
+    /// <summary>A generated tee box: this long (down the hole) and this wide, wu.</summary>
+    private const double BoxLength = 11, BoxWidth = 8;
+
+    /// <summary>
+    /// The hole's blue, white and red tees, in that order (<see cref="TeeColor"/>). Blue is the hole's own tee. White
+    /// and red are the mapped tee boxes whose lengths suit them (white 88-98% of the hole's length, red 68-88%, each
+    /// the nearest to its usual share); where a hole has no such box, a spot that far down the hole line, moved
+    /// along it off any green, sand, water or path. <see cref="TeeOption.Yards"/> is the hole's length from there.
+    /// </summary>
+    public static IReadOnlyList<TeeOption> Colors(Hole hole, IReadOnlyList<Hole>? course = null)
+    {
+        var line = Line(hole);
+        double length = OsmCourse.Length(line);
+        // How long the hole is from a spot: to the hole line, then down it.
+        double From(P2 at)
+        {
+            double s = Along(line, at);
+            return at.DistanceTo(OsmCourse.PointAt(line, s)) + length - s;
+        }
+        var mapped = For(hole, course).Select(t => (t.At, Share: From(t.At) / length)).Where(t => t.At != hole.Tee).ToList();
+        P2? Mapped(double share, double least, double most) =>
+            mapped.Where(t => t.Share >= least && t.Share < most).OrderBy(t => Math.Abs(t.Share - share)).Select(t => (P2?)t.At).FirstOrDefault();
+
+        P2? white = Mapped(WhiteShare, 0.88, 0.985), red = Mapped(RedShare, 0.68, 0.88);
+        // (A generated tee keeps its distance from the mapped one: at least 15 yd of the hole between them.)
+        double gap = Math.Max(0.05, 14 / length);
+        white ??= Generated(hole, line, red is { } r ? Math.Max(WhiteShare, From(r) / length + gap) : WhiteShare) ?? hole.Tee;
+        red ??= Generated(hole, line, Math.Min(RedShare, From(white.Value) / length - gap)) ?? white;
+        TeeOption Option(TeeColor color, P2 at) => new(color.ToString(), at, From(at) * Units.WorldToYards);
+        return new[] { Option(TeeColor.Blue, hole.Tee), Option(TeeColor.White, white.Value), Option(TeeColor.Red, red.Value) };
+    }
+
+    /// <summary>
+    /// The course as played from <paramref name="color"/>'s tees: every hole's tee, aim and line moved there
+    /// (<see cref="Colors"/>), and a tee box added wherever a tee isn't on a mapped one. Blue is the course as it is.
+    /// </summary>
+    public static Course Play(Course course, TeeColor color)
+    {
+        if (color == TeeColor.Blue || course.Practice != null) return course with { Tees = TeeColor.Blue };
+        var holes = new List<Hole>();
+        var boxes = new List<Shape>();
+        foreach (var hole in course.Holes)
+        {
+            var played = Play(hole, Colors(hole, course.Holes)[(int)color]);
+            holes.Add(played);
+            // (The hand-made test holes have no mapped tees: their tee box is drawn wherever the tee is.)
+            if (hole.Tees.Count > 0 && !hole.Tees.Any(t => t.Contains(played.Tee))) boxes.Add(Box(played));
+        }
+        // On a mapped course every hole has the same list of tees (the whole course's), so each gets all the new ones.
+        if (boxes.Count > 0 && course.SharedLayout)
+        {
+            IReadOnlyList<Shape> all = course.Holes[0].Tees.Concat(boxes).ToList();
+            holes = holes.Select(h => h with { Tees = all }).ToList();
+        }
+        else if (boxes.Count > 0)
+            holes = holes.Select(h => h with { Tees = h.Tees.Concat(boxes.Where(b => b.Contains(h.Tee))).ToList() }).ToList();
+        return course with { Holes = holes, Tees = color };
+    }
+
+    /// <summary>A spot for a tee <paramref name="share"/> of the hole's length from the pin: on the hole line, or the nearest clear ground along it.</summary>
+    private static P2? Generated(Hole hole, IReadOnlyList<P2> line, double share)
+    {
+        double length = OsmCourse.Length(line), s = length * (1 - share);
+        if (s < 5) return null;
+        foreach (double off in new double[] { 0, -7, 7, -14, 14, -21, 21, -28, 28, -35, 35 })
+        {
+            double at = s + off;
+            if (at < 5 || at > length * 0.45) continue;
+            var p = OsmCourse.PointAt(line, at);
+            var ahead = OsmCourse.PointAt(line, at + 1) - p;
+            if (ahead.Length < 1e-6) continue;
+            P2 along = ahead * (1 / ahead.Length), across = new(-along.Z, along.X);
+            // Clear ground under the whole box, and no mapped tee in the way.
+            bool clear = new[] { p, p + along * (BoxLength / 2), p - along * (BoxLength / 2), p + across * (BoxWidth / 2), p - across * (BoxWidth / 2) }
+                .All(c => hole.LieAt(c) is Lie.Rough or Lie.DeepRough or Lie.Fairway);
+            if (clear) return p;
+        }
+        return null;
+    }
+
+    /// <summary>A tee box around the hole's tee, square to its tee shot.</summary>
+    private static Shape Box(Hole hole)
+    {
+        var aim = hole.TeeAim - hole.Tee;
+        P2 along = aim * (1 / Math.Max(aim.Length, 1e-6)), across = new(-along.Z, along.X);
+        P2 l = along * (BoxLength / 2), w = across * (BoxWidth / 2);
+        return new Polygon(new[] { hole.Tee - l - w, hole.Tee + l - w, hole.Tee + l + w, hole.Tee - l + w }).Rounded(1.5);
+    }
+
+    private static IReadOnlyList<P2> Line(Hole hole) => hole.Route is { Count: >= 2 } r ? r : new[] { hole.Tee, hole.Pin };
+
+    /// <summary>How far along <paramref name="line"/> (wu) its nearest point to <paramref name="p"/> is.</summary>
+    private static double Along(IReadOnlyList<P2> line, P2 p)
+    {
+        double best = double.MaxValue, at = 0, s = 0;
+        for (int i = 1; i < line.Count; i++)
+        {
+            P2 a = line[i - 1], d = line[i] - a;
+            double seg = d.Length;
+            double t = seg < 1e-9 ? 0 : Math.Clamp(((p.X - a.X) * d.X + (p.Z - a.Z) * d.Z) / (seg * seg), 0, 1);
+            double dist = p.DistanceTo(a + d * t);
+            if (dist < best) { best = dist; at = s + seg * t; }
+            s += seg;
+        }
+        return at;
     }
 
     /// <summary>

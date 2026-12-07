@@ -7,6 +7,18 @@ namespace GrimesGolf.Core.Course;
 /// </summary>
 public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
 {
+    private readonly IReadOnlyList<Hole> _holes = Holes;
+
+    /// <summary>The holes. (A copy with other holes works out its own standing trees: they depend on where the tees are.)</summary>
+    public IReadOnlyList<Hole> Holes
+    {
+        get => _holes;
+        init { _holes = value; _standing = null; _obstacles = null; }
+    }
+
+    /// <summary>The tees the holes are played from (<see cref="TeeBoxes.Play(Course, TeeColor)"/>).</summary>
+    public TeeColor Tees { get; init; }
+
     public bool SharedLayout { get; init; }
 
     /// <summary>Area covered by the course (shared layouts), for the ground and scenery.</summary>

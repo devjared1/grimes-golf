@@ -333,6 +333,11 @@ and the last setup is remembered):
   ball two against two); a game that doesn't suit the players is grayed out, and plays as stroke play if picked.
 - **Holes**: Full 18, Front 9 (holes 1-9), Back 9 (10-18) or Par 3s (just the par-3 holes), with the count, par and
   length shown. The badge and scorecard show the real hole numbers.
+- **Tees**: Blue (the back tees: the course at its full length), White (about 7% shorter) or Red (about 20% shorter),
+  each with the length of the chosen holes from there. Everyone in the round plays from the same tees, and the tee
+  markers are in their color. White and red use the course's own forward tee boxes where it has them at about those
+  lengths; where it doesn't, a tee box is made that far down the hole. A round left unfinished carries on from the
+  tees it started on.
 - **Environment**: wind (below); altitude (the course's own height from its elevation data, sea level, or 2,500 /
   5,000 / 7,500 ft: thinner air carries further); weather (Mild as tuned; Hot 95 °F; Cold 45 °F; Wet: rain falling
   around the camera under an overcast sky, and soft, wet ground).

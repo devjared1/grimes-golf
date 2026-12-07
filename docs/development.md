@@ -84,7 +84,7 @@ shots by themselves (`--demo-shots`, `--hole`, `--hit-at`, `--tune`) don't save 
 | `--text-size=Large`, `--graphics=Ultra` | Display settings for this run |
 | `--no-hud`, `--no-flyover` | For graphics screenshots: hides the whole UI, and skips the hole flyover |
 | `--view=X,Z,up,heading,pitch` | Holds the camera at this course point (wu; X north, Z east), this far above the ground, looking along this course heading (degrees, 0 = +X) and pitched this much (negative = down), to compare the same view before and after a change |
-| `--game=Scramble`, `--holes=Back9`, `--wind=Breezy`, `--weather=Wet` | Game setup for this run (game: Stroke, Scramble, BestBall, MatchPlay) |
+| `--game=Scramble`, `--holes=Back9`, `--tees=White`, `--wind=Breezy`, `--weather=Wet` | Game setup for this run (game: Stroke, Scramble, BestBall, MatchPlay; tees: Blue, White, Red) |
 | `--green-read` | Turns on the green heat map and grid (the grid is on by default; this adds the heat map) |
 | `--ball-on-green` | Puts the ball 6 yd short of the pin (needs `--course`), to check the flag, the grid and the putting view |
 | `--landing-view` | Presses Zoom just before the screenshot, to check how the landing ring looks |
@@ -225,7 +225,10 @@ tuner can still save presets beside the exe. It isn't code-signed, so Windows Sm
    data). Then add `-Server http://localhost:12345/api/interpreter`, or set `OVERPASS_URL` to it. For a course outside
    the United States leave `-Server` off, or set the server up for that region (`-Region europe/france`).
 2. Make it: `./tools/make-course.ps1 -Id ... -Name ... -Place ... -Bbox ...` downloads the map, elevation and trees
-   into `courses/<id>` (not in git) and prints the holes. Outside the United States add `-NoElevation -NoTrees`.
+   into `courses/<id>` (not in git) and prints the holes. The downloads run at the same time, so their lines come
+   mixed, each with its step in front (`[map]`, `[ground]`, `[horizon]`, `[trees]`). Outside the United States add
+   `-NoElevation -NoTrees`. The white and red tees need nothing from this step: the game works them out from the map
+   each time it loads a course (the list marks with `+` the ones it makes because no tee box is mapped there).
    Compare the holes with the course's scorecard: a par that doesn't fit its length is flagged, and fixing it on
    openstreetmap.org and running the command again helps everyone. Each run raises the course's version. To publish a
    course's shape under another name, add `-PublicName`: the map then keeps only what the game plays from, without

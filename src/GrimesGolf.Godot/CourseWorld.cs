@@ -354,7 +354,6 @@ public partial class CourseWorld : Node3D
         });
     }
 
-    /// <summary>Two blue markers either side of the tee, square to the hole.</summary>
     /// <summary>A bench and a ball washer beside the tee, where <see cref="CourseProps"/> finds room off the line of play.</summary>
     private void AddTeeFurniture(Hole hole)
     {
@@ -377,9 +376,18 @@ public partial class CourseWorld : Node3D
         foreach (var footprint in _courseDef.Buildings) AddChild(Props.Building(footprint, GroundAt));
     }
 
+    /// <summary>Two markers either side of the tee, square to the hole, in the color of the tees being played.</summary>
     private void AddTeeMarkers(Hole hole)
     {
-        var markerMat = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.35f, 0.85f) };
+        var markerMat = new StandardMaterial3D
+        {
+            AlbedoColor = _courseDef.Tees switch
+            {
+                TeeColor.White => new Color(0.92f, 0.92f, 0.90f),
+                TeeColor.Red => new Color(0.82f, 0.14f, 0.12f),
+                _ => new Color(0.20f, 0.35f, 0.85f),
+            },
+        };
         var across = new Vector3(3, 0, 0).Rotated(Vector3.Up, -TeeYaw(hole));
         foreach (float s in new[] { -1f, 1f })
         {

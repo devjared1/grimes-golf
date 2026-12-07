@@ -301,6 +301,75 @@ public class ClosestToPinTests
     }
 
     [Fact]
+    public void WhiteAndRedTeesAreMappedBoxesOfTheRightLength()
+    {
+        // 150 yd from the back tee: boxes 10 yd (93%) and 30 yd (80%) forward are the white and the red.
+        var hole = WithTees(Box(-1, 0), Box(10 * Units.YardsToWorld, 0), Box(30 * Units.YardsToWorld, 0)) with { Route = new[] { Par3.Tee, Par3.Pin } };
+        var tees = TeeBoxes.Colors(hole);
+        Assert.Equal(new[] { "Blue", "White", "Red" }, tees.Select(t => t.Name));
+        Assert.Equal(hole.Tee, tees[0].At);
+        Assert.Equal(hole.LengthYards, tees[0].Yards, 6);
+        Assert.InRange(tees[0].Yards - tees[1].Yards, 8, 12);
+        Assert.InRange(tees[0].Yards - tees[2].Yards, 28, 32);
+        Assert.All(tees.Skip(1), t => Assert.Contains(hole.Tees, box => box.Contains(t.At)));
+    }
+
+    [Fact]
+    public void AHoleWithoutForwardTeeBoxesGetsThemDownItsLine()
+    {
+        var hole = TestCourse.Holes[0];   // a straight par 4, no mapped tees
+        var tees = TeeBoxes.Colors(hole);
+        Assert.InRange(tees[1].Yards / tees[0].Yards, 0.90, 0.96);
+        Assert.InRange(tees[2].Yards / tees[0].Yards, 0.74, 0.86);
+        Assert.All(tees.Skip(1), t => Assert.True(hole.LieAt(t.At) is Lie.Rough or Lie.DeepRough or Lie.Fairway));
+
+        // A par 3 over water: neither tee is put in the pond.
+        var over = TeeBoxes.Colors(TestCourse.Holes[1]);
+        Assert.All(over, t => Assert.NotEqual(Lie.Water, TestCourse.Holes[1].LieAt(t.At)));
+        Assert.True(over[0].Yards >= over[1].Yards && over[1].Yards >= over[2].Yards);
+    }
+
+    [Fact]
+    public void ACoursePlayedFromTheRedTeesIsShorterAndHasTeeBoxesThere()
+    {
+        var course = CourseLibrary.All.Single(e => e.Pack.Id == "deer-run").Load();
+        Assert.Same(course.Holes, TeeBoxes.Play(course, TeeColor.Blue).Holes);
+        var white = TeeBoxes.Play(course, TeeColor.White);
+        var red = TeeBoxes.Play(course, TeeColor.Red);
+        Assert.Equal(TeeColor.Red, red.Tees);
+        Assert.Equal(course.Holes.Select(h => (h.Number, h.Par, h.Pin)), red.Holes.Select(h => (h.Number, h.Par, h.Pin)));
+        for (int i = 0; i < course.Holes.Count; i++)
+        {
+            Hole blue = course.Holes[i], w = white.Holes[i], r = red.Holes[i];
+            Assert.True(blue.LengthYards > w.LengthYards && w.LengthYards > r.LengthYards, $"hole {blue.Number}");
+            Assert.InRange(r.LengthYards / blue.LengthYards, 0.65, 0.9);
+            // The ball starts on a tee box (mapped or made), and the hole's line starts there.
+            Assert.Contains(r.Tees, box => box.Contains(r.Tee));
+            Assert.Equal(r.Tee, r.Route![0]);
+            Assert.Equal(r.Pin, r.Route[^1]);
+            if (r.Par == 3) Assert.Equal(r.Pin, r.TeeAim);
+        }
+        // Every hole sees every tee box, as on the mapped course.
+        Assert.Same(red.Holes[0].Tees, red.Holes[1].Tees);
+        // The trees cleared around the tees are the ones around the tees being played.
+        _ = course.StandingTrees;
+        Assert.DoesNotContain(red.StandingTrees!, t => red.Holes.Any(h => GrimesGolf.Core.Course.Course.ClearedAroundTee(h, t.At)));
+        Assert.NotEqual(CourseFingerprint.Of(course), CourseFingerprint.Of(red));
+    }
+
+    [Fact]
+    public void TheTeesAreKeptWithTheGameSetup()
+    {
+        var setup = new GameSetup(Tees: TeeColor.White);
+        Assert.Contains("White tees", setup.Summary(1));
+        Assert.DoesNotContain("tees", GameSetup.Default.Summary(1));
+        var json = System.Text.Json.JsonSerializer.Serialize(new AppSettings(Game: setup), GolfData.Json);
+        Assert.Equal(TeeColor.White, System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json, GolfData.Json)!.Setup.Tees);
+        // Settings saved before there were tees to pick: the blue ones.
+        Assert.Equal(TeeColor.Blue, System.Text.Json.JsonSerializer.Deserialize<AppSettings>("""{"game":{"type":"Scramble"}}""", GolfData.Json)!.Setup.Tees);
+    }
+
+    [Fact]
     public void DeerRunsParThreesHaveTeesToPickFrom()
     {
         var course = CourseLibrary.All.Single(e => e.Pack.Id == "deer-run").Load();

@@ -287,7 +287,7 @@ public partial class Main
         await WithLoadingScreen(index, () =>
         {
             var entry = CourseLibrary.All[index];
-            try { _courseDef = entry.Load(); }
+            try { _courseDef = TeeBoxes.Play(entry.Load(), config.Setup.Tees); }
             catch (Exception ex) { problem = $"Couldn't load {entry.Name}: {ex.Message}"; return; }
             _course?.QueueFree();
             _course = null;
