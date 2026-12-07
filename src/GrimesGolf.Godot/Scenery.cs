@@ -92,11 +92,28 @@ public static class Scenery
         global uniform vec4 cloud_shadow;   // how far the clouds have drifted (x, z; wu), the noise's tile size (wu), darkening under a cloud (0 = off)
         global uniform vec4 cloud_cover;    // the noise level where cloud begins, how soft a shadow's edge is, the height of the clouds' bases (wu)
         global uniform vec4 cloud_sun;      // from a point towards the sun: wu sideways (x, z) for each wu up
-        // How much cloud stands over a spot (the sky draws cloud where this is above cloud_cover.x): drifting lumps,
-        // gathered and thinned by a much bigger copy of the same noise so the pattern doesn't visibly repeat.
+        // How much cloud stands over a spot (the sky draws cloud where this is above cloud_cover.x): drifting lumps
+        // of two sizes, gathered and thinned by a much bigger copy of the same noise. The noise is one small tile,
+        // and from a high tee the sky shows dozens of them, so the copies are turned and scaled by amounts that never
+        // line up with the tile, and the big one pushes the small lumps about: no part of the sky comes round again.
+        // (cloud_amount_at reads the texture's smaller copies chosen by hand, for the sky: far clouds would shimmer otherwise.)
+        float cloud_amount_at(vec2 xz, float lod) {
+            vec2 p = (xz - cloud_shadow.xy) / cloud_shadow.z;
+            vec2 turned = vec2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y);
+            float broad = textureLod(cloud_noise, turned * 0.173 + vec2(0.37, 0.61), lod).r - 0.5;
+            float a = broad * 6.0;
+            float lumps = textureLod(cloud_noise, p + vec2(cos(a), sin(a)) * 0.22, lod).r - 0.5;
+            float heaps = textureLod(cloud_noise, vec2(0.28 * p.x + 0.96 * p.y, 0.28 * p.y - 0.96 * p.x) * 0.41 + vec2(0.13, 0.71), lod).r - 0.5;
+            return 0.5 + lumps * 0.8 + heaps * 0.6 + broad * 0.6;
+        }
         float cloud_amount(vec2 xz) {
             vec2 p = (xz - cloud_shadow.xy) / cloud_shadow.z;
-            return texture(cloud_noise, p).r + (texture(cloud_noise, p * 0.173 + vec2(0.37, 0.61)).r - 0.5) * 0.6;
+            vec2 turned = vec2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y);
+            float broad = texture(cloud_noise, turned * 0.173 + vec2(0.37, 0.61)).r - 0.5;
+            float a = broad * 6.0;
+            float lumps = texture(cloud_noise, p + vec2(cos(a), sin(a)) * 0.22).r - 0.5;
+            float heaps = texture(cloud_noise, vec2(0.28 * p.x + 0.96 * p.y, 0.28 * p.y - 0.96 * p.x) * 0.41 + vec2(0.13, 0.71)).r - 0.5;
+            return 0.5 + lumps * 0.8 + heaps * 0.6 + broad * 0.6;
         }
         float cloud_light(vec3 world, float time, mat4 projection) {
             // Not from the overhead map camera (orthographic): shade there would read as features of the hole.

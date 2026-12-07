@@ -43,11 +43,7 @@ public static class SkyDome
         uniform float steps = 10.0;
         uniform sampler3D billows : filter_linear, repeat_enable;
         """ + Scenery.CloudGlsl + """
-        // (As cloud_amount, with the texture's smaller copies chosen by hand: far clouds would shimmer otherwise.)
-        float amount(vec2 xz, float lod) {
-            vec2 p = (xz - cloud_shadow.xy) / cloud_shadow.z;
-            return textureLod(cloud_noise, p, lod).r + (textureLod(cloud_noise, p * 0.173 + vec2(0.37, 0.61), lod).r - 0.5) * 0.6;
-        }
+        float amount(vec2 xz, float lod) { return cloud_amount_at(xz, lod); }
         float cloud_at(vec3 p, float lod, float small) {
             float h = p.y - cloud_cover.z;
             float a = clamp(h / cloud_thick, 0.0, 1.0);
