@@ -247,10 +247,14 @@ def grow_conifer(frame, sp, rng):
     sk = Skeleton()
     lean = rng.normal(size=2) * 0.008
     step = h / 60
-    # The leader stops where the cone gets too narrow for a card, so its tip carries the tree's top tuft
-    # instead of standing bare above the last branches.
+    # The branches stop where the cone gets too narrow for a card. The leader goes on to the tip: the narrow top of
+    # the cone is clothed by small cards on the leader itself (foliage_mesh), so the tree comes to a point like the
+    # shape a ball meets, with no tuft standing on its own above the last branches.
+    branched = 60
+    while branched > 30 and float(frame.reach(branched * step)) < card * 0.3:
+        branched -= 1
     last = 60
-    while last > 30 and float(frame.reach(last * step)) < card * 0.3:
+    while last > branched and float(frame.reach(last * step)) < 0.2:
         last -= 1
     trunk = [sk.add((0, 0, 0), -1, True)]
     for k in range(1, last + 1):
@@ -260,7 +264,7 @@ def grow_conifer(frame, sp, rng):
     def trunk_at(y):
         return trunk[int(np.clip(round(y / step), 0, last))]
 
-    bottom, top = e["bottom"] * h + 0.15, last * step
+    bottom, top = e["bottom"] * h + 0.15, branched * step
     whorls = g["whorls"]
     turn = rng.uniform(0, math.tau)
     for w in range(whorls):
@@ -421,22 +425,33 @@ def foliage_mesh(sk, frame, sp, rng, count, size, cell_choices, bend, lod):
     center_y = (crown_bottom(frame.conifer) + (1.0 - crown_bottom(frame.conifer)) * 0.45) * h
     cols = f["atlas"][0]
     rows = f["atlas"][1]
-    for i in picks:
+    jobs = [(i, None) for i in picks]
+    if frame.conifer:
+        # The top of a conifer: where the cone is too narrow for branches, cards stand on the leader itself, three
+        # around it at each step, reaching up and a little out, and no wider than the cone is there.
+        spire = [i for i in np.where(sk.leader)[0]
+                 if sk.pos[i][1] > h * 0.5 and float(frame.reach(sk.pos[i][1])) < f["size"] * 0.9]
+        for k, i in enumerate(spire):
+            jobs += [(i, k * 2.4 + j * math.tau / 3) for j in range(3)]
+    for i, around in jobs:
         p = sk.pos[i]
         par = sk.pos[sk.parent[i]]
         d = p - par
         d /= max(np.linalg.norm(d), 1e-9)
         outward = np.array([p[0], (p[1] - center_y) * 0.6, p[2]])
         outward /= max(np.linalg.norm(outward), 1e-9)
-        # Leaves spread towards the light: along the twig, turned part-way out of the crown and (broadleaf) up.
-        direction = d * f["follow"] + outward * (1 - f["follow"]) + np.array([0, f.get("lift", 0.0), 0]) + rng.normal(size=3) * f.get("scatter", 0.15)
+        if around is None:
+            # Leaves spread towards the light: along the twig, turned part-way out of the crown and (broadleaf) up.
+            direction = d * f["follow"] + outward * (1 - f["follow"]) + np.array([0, f.get("lift", 0.0), 0]) + rng.normal(size=3) * f.get("scatter", 0.15)
+        else:
+            direction = np.array([math.cos(around) * 0.5, 1.0, math.sin(around) * 0.5])
         direction /= np.linalg.norm(direction)
         side, _ = _perp(direction)
         # Lying across "up" to start with (a spray is flat), then rolled.
         flat = np.cross(direction, np.array([0.0, 1.0, 0.0]))
         if np.linalg.norm(flat) > 0.2:
             side = flat / np.linalg.norm(flat)
-        roll = rng.uniform(-1, 1) * math.radians(f["roll"])
+        roll = rng.uniform(-1, 1) * (math.radians(f["roll"]) if around is None else 0.3)
         normal = np.cross(side, direction)
         side = side * math.cos(roll) + normal * math.sin(roll)
         normal = np.cross(side, direction)
@@ -444,14 +459,17 @@ def foliage_mesh(sk, frame, sp, rng, count, size, cell_choices, bend, lod):
             normal = -normal
         s = size * rng.uniform(0.8, 1.15)
         # A card that would end outside the shape a ball meets is cut short until it doesn't.
-        for _ in range(10):
+        for _ in range(10 if around is None else 30):
             tip = p + direction * s * (1 - f.get("back", 0.15))
-            across = side * s * 0.5 * f.get("aspect", 1.0)
+            half = s * 0.5 * f.get("aspect", 1.0)
+            if around is not None:
+                half = min(half, float(frame.reach(p[1])) + 0.02 * frame.width)
+            across = side * half
             if min(frame.inside(tip), frame.inside(tip + across), frame.inside(tip - across),
                    frame.inside(p + across), frame.inside(p - across)) >= -0.03 * frame.width and tip[1] < h * 1.02:
                 break
             s *= 0.88
-        if lod and s < size * 0.3:
+        if lod and around is None and s < size * 0.3:
             continue          # (a scrap of a bough card, on its own at the tip of the light model, only looks adrift)
         start = p - direction * s * f.get("back", 0.15)
         cell = cell_choices[rng.integers(len(cell_choices))]
@@ -460,7 +478,8 @@ def foliage_mesh(sk, frame, sp, rng, count, size, cell_choices, bend, lod):
         if rng.random() < 0.5:
             u0, du = u0 + du, -du                      # mirrored, so two cards of one spray don't look the same
         # How deep in the crown: darker inside and low, where less sky reaches.
-        depth = float(np.clip(frame.inside(p) / max(float(frame.reach(p[1])), 0.3), 0, 1))
+        # (The cards on the leader are the top of the tree, in full light, though they start on its axis.)
+        depth = float(np.clip(frame.inside(p) / max(float(frame.reach(p[1])), 0.3), 0, 1)) if around is None else 0.2
         high = float(np.clip((p[1] / h - crown_bottom(frame.conifer)) / (1 - crown_bottom(frame.conifer)), 0, 1))
         shade = float(np.clip(1.0 - 0.75 * depth ** 0.8, 0.25, 1.0)) * (0.62 + 0.38 * high)
         phase = rng.random()
@@ -471,7 +490,7 @@ def foliage_mesh(sk, frame, sp, rng, count, size, cell_choices, bend, lod):
             sag = -bend * s * t * t
             c = start + direction * s * t + np.array([0.0, sag, 0.0]) + normal * (bend * 0.5 * s * math.sin(t * math.pi))
             for x in (-0.5, 0.5):
-                q = c + side * s * x * f.get("aspect", 1.0)
+                q = c + side * half * 2 * x
                 vs.append(q)
                 o = np.array([q[0], (q[1] - center_y) * 0.6, q[2]])
                 o /= max(np.linalg.norm(o), 1e-9)
