@@ -50,7 +50,7 @@ try {
     }
 
     Add-Type -Language CSharp -TypeDefinition @"
-using System; using System.IO; using System.IO.Compression;
+using System; using System.Collections.Generic; using System.IO; using System.IO.Compression;
 public static class DemConverter
 {
     // Reads an uncompressed little-endian float32 GeoTIFF (tiled or stripped) in EPSG:4326 and writes the .dem format.
@@ -102,11 +102,32 @@ public static class DemConverter
                 for (int k = 0; k < rowsPerStrip * width && s * rowsPerStrip * width + k < z.Length; k++)
                     z[s * rowsPerStrip * width + k] = BitConverter.ToSingle(b, (int)offsets[s] + 4 * k);
 
-        // Fill no-data (very large/small values) from the left neighbor, then the row above.
+        // No-data is very large/small values. Next to it, along a coast, the service's interpolation blends heights with
+        // it, leaving spikes hundreds or thousands of metres high (Newport had 174 cells over 1000 m), so the cells within
+        // two of no-data count as no-data too.
+        var noData = new bool[z.Length];
+        for (int i = 0; i < z.Length; i++) noData[i] = !(z[i] > -500 && z[i] < 9000);
+        var drop = (bool[])noData.Clone();
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                if (noData[y * width + x])
+                    for (int yy = Math.Max(0, y - 2); yy <= Math.Min(height - 1, y + 2); yy++)
+                        for (int xx = Math.Max(0, x - 2); xx <= Math.Min(width - 1, x + 2); xx++) drop[yy * width + xx] = true;
+        // A few spikes stand on their own too (Hualalai: 4 cells over 300 m where 99.9% are under 80 m), so a cell 150 m
+        // beyond nearly all the rest counts as no-data as well. Real ground is continuous, so it's never that far out.
+        var sample = new List<float>();
+        for (int i = 0; i < z.Length; i += 7) if (!drop[i]) sample.Add(z[i]);
+        sample.Sort();
+        if (sample.Count > 0)
+        {
+            float low = sample[sample.Count / 1000] - 150, high = sample[sample.Count - 1 - sample.Count / 1000] + 150;
+            for (int i = 0; i < z.Length; i++) if (z[i] < low || z[i] > high) drop[i] = true;
+        }
+        // Fill no-data from the left neighbor, then the row above.
         float min = float.MaxValue, max = float.MinValue; int holes = 0;
         for (int i = 0; i < z.Length; i++)
         {
-            if (!(z[i] > -500 && z[i] < 9000)) { holes++; z[i] = i % width > 0 ? z[i - 1] : i >= width ? z[i - width] : float.NaN; }
+            if (drop[i]) { holes++; z[i] = i % width > 0 ? z[i - 1] : i >= width ? z[i - width] : float.NaN; }
             if (!float.IsNaN(z[i])) { min = Math.Min(min, z[i]); max = Math.Max(max, z[i]); }
         }
         for (int i = 0; i < z.Length; i++) if (float.IsNaN(z[i])) z[i] = min;
