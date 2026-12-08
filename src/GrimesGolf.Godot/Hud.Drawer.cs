@@ -98,13 +98,11 @@ public partial class Hud
         v.AddChild(_log);
     }
 
-    /// <summary>Opens or closes the launch monitor drawer (over everything but the settings, so it works from the main menu too).</summary>
+    /// <summary>Opens or closes the launch monitor drawer (over everything, so it works from any menu page, Settings too).</summary>
     public void ToggleDrawer()
     {
         _drawer.Visible = !_drawer.Visible;
-        if (!_drawer.Visible) return;
-        _drawer.MoveToFront();
-        _settings.MoveToFront();
+        if (_drawer.Visible) _drawer.MoveToFront();
     }
 
     // ---- monitor -----------------------------------------------------------------------------

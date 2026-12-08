@@ -4,64 +4,68 @@ using GrimesGolf.Core.Course;
 
 namespace GrimesGolf.Game;
 
-/// <summary>A course in the New Round list.</summary>
-public sealed record CourseCard(string Name, string Description);
+/// <summary>A course in the New Round grid.</summary>
+/// <param name="Name">The name the course is known by in saved rounds and settings ("Deer Run (Moulton, AL)").</param>
+/// <param name="Course">The course's own name ("Deer Run").</param>
+/// <param name="Place">Where it is ("Moulton, AL"), if that's known.</param>
+public sealed record CourseCard(string Name, string Description, string Course, string? Place);
 
 /// <summary>
-/// The screen the app opens on: a list of buttons down the left, for Resume Round (when a round is unfinished), New Round (pick a course,
-/// the players and the Game Setup, <c>MainMenu.Setup.cs</c>, and start a round), Practice (the Practice Options page:
-/// the Range, the Putting Green and the Chipping Green), Online Round, History and Settings; Quit at the bottom left and
-/// the launch monitor's status at the bottom right, with the version under the logo. The range is visible behind it.
+/// The main menu: the home screen the app opens on (<see cref="HomeScreen"/>) and the pages it leads to, all in its look:
+/// New Round (pick a course from a grid that can be searched and filtered by state, the players and the Game Setup,
+/// <c>MainMenu.Setup.cs</c>, and start a round), Practice (the Range, the Putting Green and the Chipping Green) and Games
+/// (<c>MainMenu.Games.cs</c>, with Closest to the Pin's setup). Practice and Games are <see cref="CardPage"/>s; New Round
+/// and a game's setup share one two-column page (<see cref="_setupPage"/>).
 /// Works with a mouse, keyboard or gamepad (arrows / D-pad move, Enter / A picks, Esc / B goes back from a page).
 /// </summary>
 public partial class MainMenu : Control
 {
-    public event Action? ResumePressed, RangePressed, HistoryPressed, SettingsPressed, QuitPressed, MonitorPressed, OnlinePressed;
-    /// <summary>A practice green was picked on Practice Options.</summary>
+    // (The launch monitor, the home player and Settings are in the top bar of every page: see TopBar's events.)
+    public event Action? ResumePressed, RangePressed, HistoryPressed, QuitPressed, OnlinePressed;
+    /// <summary>A practice green was picked on Practice.</summary>
     public event Action<PracticeKind>? PracticePressed;
     /// <summary>Start a new round on this course, set up like this.</summary>
     public event Action<int, GameSetup>? StartCourse;
     /// <summary>The course list wants this course's stats (answer with <see cref="SetCourseStats"/>).</summary>
     public event Action<int>? CourseStatsWanted;
+    /// <summary>The course grid wants every course's holes, par and length (answer with <see cref="SetCourseSummary"/>).</summary>
+    public event Action? CourseSummariesWanted;
     public event Action? GetCoursesPressed;
     /// <summary>The player list was edited (it applies straight away).</summary>
     public event Action<IReadOnlyList<Golfer>>? PlayersEdited;
     /// <summary>Save was pressed on a row of the player list.</summary>
     public event Action<Golfer>? GuestSaved;
 
-    // The pages: the home page (the cards) and Practice Options share one layout (_homePage); New Round has its own (_columnMargin
-    // with the course list, and _newGameRight). The logo block and the monitor card are moved to whichever page is showing.
-    private VBoxContainer _column = null!, _courses = null!, _courseList = null!, _header = null!;
-    private MarginContainer _columnMargin = null!, _homePage = null!;
-    private VBoxContainer _homeTop = null!, _homeBody = null!, _practiceBody = null!;
-    private HBoxContainer _homeBottom = null!;
-    private Control _cardStash = null!;
-    private TextureRect _shade = null!;
-    private GlyphButton _quit = null!, _back = null!;
+    // The pages, each filling the screen: the home screen, Practice, Games, and the setup page that New Round and Closest
+    // to the Pin's setup share (each has its own header, left and right columns and Start button on it).
+    private HomeScreen _home = null!;
+    private CardPage _practicePage = null!, _gamesPage = null!;
+    private Control _setupPage = null!;
+    private HBoxContainer _coursesHead = null!, _pinHead = null!;
+    private PanelContainer _coursesCard = null!;
+    private VBoxContainer _courses = null!, _newGameRight = null!;
+    private GridContainer _courseGrid = null!;
+    private LineEdit _search = null!;
+    private OptionButton _stateFilter = null!;
+    private Label _noMatch = null!;
     private ScrollContainer _courseScroll = null!;
-    private Button _update = null!, _start = null!;
-    private string? _updatePage;
-    private MenuCard _newGame = null!, _resume = null!, _online = null!, _practice = null!, _range = null!;
-    private readonly List<MenuCard> _homeCards = new();
-
-    /// <summary>Shows Online Round (only in development builds until it has been tried between two houses).</summary>
-    public void SetOnlineAvailable(bool available)
-    {
-        _online.Visible = available;
-        ArrangeCards(_homeBody, _homeCards);
-    }
-    private Label _monitorText = null!, _courseName = null!, _courseDescription = null!, _courseStats = null!;
-    private PanelContainer _monitorCard = null!, _monitorDot = null!;
-    private Button _monitorDetails = null!;
-    private bool _monitorConnected;
-    private Color _monitorAccent = UiTheme.Muted;
-    private VBoxContainer _newGameRight = null!;
+    private Button _start = null!;
     private PlayerListEditor _playerList = null!;
-    private readonly List<Button> _courseButtons = new();
-    private readonly Dictionary<int, string> _stats = new();
+    private readonly List<CourseTile> _courseTiles = new();
+    /// <summary>Each course's stats line: from loading it to play (<see cref="_stats"/>), or from its map alone for the grid (<see cref="_summaries"/>).</summary>
+    private readonly Dictionary<int, string> _stats = new(), _summaries = new();
     private IReadOnlyList<CourseCard> _cards = Array.Empty<CourseCard>();
     private int _selected;
     private bool _scrollingToCourse;
+
+    private const string NoMatchText = "No courses match. Try fewer words, or All states.";
+    private const string NoCoursesText = "No courses found: the app's courses folder is missing or empty. Reinstalling will put it back, or get one with Get More Courses.";
+
+    /// <summary>Shows Online Round (only in development builds until it has been tried between two houses).</summary>
+    public void SetOnlineAvailable(bool available) => _home.SetOnlineAvailable(available);
+
+    /// <summary>The last few finished rounds, for the home screen.</summary>
+    public void SetRecentRounds(IReadOnlyList<RecentRound> rounds) => _home.SetRecentRounds(rounds);
 
     public override void _Ready()
     {
@@ -69,197 +73,115 @@ public partial class MainMenu : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
 
-        // Dark on the left, fading out over the range on the right.
-        _shade = new TextureRect { Texture = Fade(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore };
-        _shade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(_shade);
-        // Buttons that aren't shown (no round to resume, no online play) wait here.
-        _cardStash = new Control { Visible = false };
-        AddChild(_cardStash);
+        _home = new HomeScreen { Visible = false };
+        _home.NewRoundPressed += ShowCourses;
+        _home.ResumePressed += () => ResumePressed?.Invoke();
+        _home.PracticePressed += ShowPractice;
+        _home.GamesPressed += ShowGames;
+        _home.OnlinePressed += () => OnlinePressed?.Invoke();
+        _home.HistoryPressed += () => HistoryPressed?.Invoke();
+        _home.QuitPressed += () => QuitPressed?.Invoke();
+        AddChild(_home);
 
-        var margin = new MarginContainer();
-        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.LeftWide);
-        margin.OffsetRight = MenuWidth;
-        margin.AddThemeConstantOverride("margin_left", 64);
-        margin.AddThemeConstantOverride("margin_top", 36);
-        margin.AddThemeConstantOverride("margin_bottom", 40);
-        AddChild(margin);
-        _columnMargin = margin;
-        var column = new VBoxContainer();
-        column.AddThemeConstantOverride("separation", 10);
-        margin.AddChild(column);
-        _column = column;
-        column.MinimumSizeChanged += FitCourseList;
-        Resized += FitCourseList;
-
-        // The logo, the version and the update button: top left of whichever page is showing.
-        _header = new VBoxContainer();
-        _header.AddThemeConstantOverride("separation", 10);
-        column.AddChild(_header);
-        if (Brand.Logo is { } logo)
-        {
-            var logoRect = Brand.LogoRect(logo, new Vector2(440, 110), TextureRect.StretchModeEnum.KeepAspect);
-            logoRect.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-            logoRect.TooltipText = Hud.Version;
-            _header.AddChild(logoRect);
-        }
-        else _header.AddChild(UiTheme.Text($"{Brand.Name.ToUpperInvariant()} SIMULATOR", 44, UiTheme.Accent, bold: true));
-        var version = UiTheme.Text(Hud.Version, 12, UiTheme.Muted);
-        _header.AddChild(version);
-        _update = new Button { ThemeTypeVariation = "FlatButton", Visible = false, SizeFlagsHorizontal = SizeFlags.ShrinkBegin, TooltipText = "Open the download page" };
-        _update.Pressed += () => { if (_updatePage != null) OS.ShellOpen(_updatePage); };
-        _header.AddChild(_update);
-        _header.AddChild(new Control { CustomMinimumSize = new Vector2(0, 10) });
-
-        BuildCoursePage(column);
-        BuildPinPage(column);
-
-        column.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
-        _monitorCard = BuildMonitorCard();
-        column.AddChild(_monitorCard);
+        BuildSetupPage();
+        BuildPracticePage();
+        BuildGamesPage();
         SetMonitorStatus("Not connected", UiTheme.Muted);
-        BuildHomePage();
-        BuildNewGameRight();
-        BuildPinRight();
     }
 
     /// <summary>
-    /// The home page (a button for each part of the app) and Practice Options, in one layout: the logo at the top left, the
-    /// buttons in a list under it, Quit (Back on Practice Options) at the bottom left and the launch monitor at the bottom right.
+    /// The page New Round and Closest to the Pin's setup share: the top bar, then Back and the title; the course on the left
+    /// and the players and the setup on the right; Start at the bottom right.
     /// </summary>
-    private void BuildHomePage()
+    private void BuildSetupPage()
     {
-        _homePage = new MarginContainer { Visible = false };
-        _homePage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        // The same margins as the New Round page, so the logo stays put from one page to the next.
-        _homePage.AddThemeConstantOverride("margin_left", 64);
-        _homePage.AddThemeConstantOverride("margin_right", 56);
-        _homePage.AddThemeConstantOverride("margin_top", 36);
-        _homePage.AddThemeConstantOverride("margin_bottom", 40);
-        AddChild(_homePage);
-        var page = new VBoxContainer();
-        _homePage.AddChild(page);
-        _homeTop = new VBoxContainer();
-        page.AddChild(_homeTop);
+        _setupPage = new Control { Visible = false };
+        HomeLook.AddBackdrop(_setupPage);
+        AddChild(_setupPage);
+        var page = HomeLook.AddPage(_setupPage, 24);
+        page.AddChild(new TopBar());
 
-        // ---- the home page: a list of buttons down the left
-        _homeBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        _homeBody.AddThemeConstantOverride("separation", ButtonGap);
-        page.AddChild(_homeBody);
-        _resume = Card("Resume Round", Glyph.Resume, "Carry on with the unfinished round", () => ResumePressed?.Invoke());
-        _newGame = Card("New Round", Glyph.NewRound, "Pick a course and start a round", ShowCourses);
-        _practice = Card("Practice", Glyph.Practice, "Warm up: the range, and the putting and chipping greens", ShowPractice);
-        _games = Card("Games", Glyph.Games, "Party games: closest to the pin, and more to come", ShowGames);
-        _online = Card("Online Round", Glyph.Online, "Play a round with friends at their own simulators", () => OnlinePressed?.Invoke());
-        _online.Visible = false;
-        var history = Card("History", Glyph.History, "Finished rounds and practice, with averages per club", () => HistoryPressed?.Invoke());
-        var settings = Card("Settings", Glyph.Settings, "Players, house rules, launch monitor, text size", () => SettingsPressed?.Invoke());
-        _homeCards.AddRange(new[] { _resume, _newGame, _practice, _games, _online, history, settings });
-        foreach (var card in _homeCards) _cardStash.AddChild(card);
+        _coursesHead = HomeLook.Header("New Round", "Pick a course and who's playing, and set up the game", "Back to the menu  [Esc, gamepad B]", ShowHome, out _);
+        page.AddChild(_coursesHead);
+        _pinHead = HomeLook.Header("Closest to the Pin", "Pick a par 3 and who's playing: the closest shot wins", "Back to the games  [Esc, gamepad B]", ShowGames, out _);
+        page.AddChild(_pinHead);
 
-        // ---- Practice Options
-        _practiceBody = new VBoxContainer { Visible = false, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        _practiceBody.AddThemeConstantOverride("separation", ButtonGap);
-        page.AddChild(_practiceBody);
-        _practiceBody.AddChild(UiTheme.Text("Practice Options", 26, UiTheme.Ink, bold: true));
-        _range = Card("Range", Glyph.Range, "Hit balls on the driving range", () => RangePressed?.Invoke());
-        var putting = Card("Putting Green", Glyph.Putting, "A big practice green with six holes: put the ball anywhere on it and aim at any hole", () => PracticePressed?.Invoke(PracticeKind.Putting));
-        var chipping = Card("Chipping Green", Glyph.Chipping, "Chips, pitches and bunker shots from spots around a green with four holes", () => PracticePressed?.Invoke(PracticeKind.Chipping));
-        foreach (var card in new[] { _range, putting, chipping }) _practiceBody.AddChild(card);
+        // The course a little wider than the players and the setup.
+        const float leftShare = 1.05f, rightShare = 1;
+        var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        body.AddThemeConstantOverride("separation", 28);
+        page.AddChild(body);
+        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = leftShare };
+        body.AddChild(left);
+        var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = rightShare };
+        body.AddChild(right);
+        BuildCoursePage(left);
+        BuildNewGameRight(right);
+        BuildPinPage(left);
+        BuildPinRight(right);
 
-        // ---- Games
-        BuildGamesBody(page);
-
-        // ---- the bottom of the page: Quit (or Back) on the left, the launch monitor on the right
-        page.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
-        _homeBottom = new HBoxContainer();
-        page.AddChild(_homeBottom);
-        _quit = new GlyphButton("Quit", Glyph.Quit, $"Close {Brand.Name}") { SizeFlagsVertical = SizeFlags.ShrinkEnd };
-        _quit.Pressed += () => QuitPressed?.Invoke();
-        _homeBottom.AddChild(_quit);
-        _back = new GlyphButton("Back", Glyph.Back, "Back to the menu  [Esc, gamepad B]") { Visible = false, SizeFlagsVertical = SizeFlags.ShrinkEnd };
-        _back.Pressed += ShowHome;
-        _homeBottom.AddChild(_back);
-        _homeBottom.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        ArrangeCards(_homeBody, _homeCards);
+        // Start, at the bottom right.
+        var starts = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        starts.AddThemeConstantOverride("separation", 14);
+        page.AddChild(starts);
+        _start = PillButton.Primary("Start Round", 64, 22, Glyph.Flag, "Start the round on the course picked");
+        _start.CustomMinimumSize = new Vector2(280, 64);
+        _start.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _start.Pressed += () => StartCourse?.Invoke(_selected, _setup);
+        starts.AddChild(_start);
+        _pinStart = PillButton.Primary("Start Game", 64, 22, Glyph.Flag, "Start Closest to the Pin");
+        _pinStart.CustomMinimumSize = new Vector2(280, 64);
+        _pinStart.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _pinStart.Pressed += StartPin;
+        starts.AddChild(_pinStart);
     }
 
-    private const int ButtonGap = 12;
-
-    private static MenuCard Card(string label, Glyph glyph, string tooltip, Action? pressed)
+    /// <summary>Practice: the range, the putting green and the chipping green, as big cards (the Games page is built the same way, <c>MainMenu.Games.cs</c>).</summary>
+    private void BuildPracticePage()
     {
-        var card = new MenuCard(label, glyph, tooltip);
-        if (pressed != null) card.Pressed += pressed;
+        _practicePage = NewCardPage("Practice", "Warm up on the range, or work on your short game");
+        _practicePage.AddCard("Range", "Hit balls on the driving range, with every shot's numbers", Glyph.Range,
+            "Hit balls on the driving range", () => RangePressed?.Invoke());
+        _practicePage.AddCard("Putting Green", "A big green with six holes: put the ball anywhere on it and aim at any hole", Glyph.Putting,
+            "A big practice green with six holes", () => PracticePressed?.Invoke(PracticeKind.Putting));
+        _practicePage.AddCard("Chipping Green", "Chips, pitches and bunker shots from spots around a green with four holes", Glyph.Chipping,
+            "Chips, pitches and bunker shots around a practice green", () => PracticePressed?.Invoke(PracticeKind.Chipping));
+    }
+
+    private CardPage NewCardPage(string title, string subtitle)
+    {
+        var page = new CardPage(title, subtitle) { Visible = false };
+        page.BackPressed += ShowHome;
+        AddChild(page);
+        return page;
+    }
+
+    /// <summary>A card on the setup page with a title, and room for something at the right of it (<paramref name="head"/>).</summary>
+    private static PanelContainer SetupCard(string title, out VBoxContainer body, out HBoxContainer head, float padH = 26, float padV = 22)
+    {
+        var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        card.AddThemeStyleboxOverride("panel", HomeLook.Card(padH, padV));
+        body = new VBoxContainer();
+        body.AddThemeConstantOverride("separation", 10);
+        card.AddChild(body);
+        head = new HBoxContainer();
+        head.AddThemeConstantOverride("separation", 10);
+        var name = UiTheme.Text(title, 22, UiTheme.Ink, bold: true);
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        name.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        head.AddChild(name);
+        body.AddChild(head);
         return card;
     }
 
-    /// <summary>Puts the buttons that are shown (<see cref="CanvasItem.Visible"/>) in the list in order; the others wait in the stash.</summary>
-    private void ArrangeCards(VBoxContainer list, IReadOnlyList<MenuCard> cards)
+    /// <summary>New Round's right side: the player list, then Game Setup under it, filling the column (and scrolling).</summary>
+    private void BuildNewGameRight(VBoxContainer right)
     {
-        foreach (var card in cards) card.GetParent()?.RemoveChild(card);
-        foreach (var card in cards) (card.Visible ? list : _cardStash).AddChild(card);
-    }
+        _newGameRight = new VBoxContainer { Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill };
+        _newGameRight.AddThemeConstantOverride("separation", 24);
+        right.AddChild(_newGameRight);
 
-    /// <summary>The launch monitor's card: its status, and a button for the monitor drawer ("Connected" once it is).</summary>
-    private PanelContainer BuildMonitorCard()
-    {
-        var card = new PanelContainer { CustomMinimumSize = new Vector2(380, 0), SizeFlagsVertical = SizeFlags.ShrinkEnd };
-        var mv = new HBoxContainer();
-        mv.AddThemeConstantOverride("separation", 12);
-        _monitorDot = new PanelContainer { CustomMinimumSize = new Vector2(12, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        mv.AddChild(_monitorDot);
-        var mt = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        mt.AddThemeConstantOverride("separation", 2);
-        _monitorCaption = UiTheme.Caption("Launch monitor");
-        mt.AddChild(_monitorCaption);
-        _monitorText = UiTheme.Text("Not connected", 18, UiTheme.Ink, bold: true);
-        mt.AddChild(_monitorText);
-        mv.AddChild(mt);
-        _monitorDetails = new Button { Text = "Connection…", ThemeTypeVariation = "FlatButton", SizeFlagsVertical = SizeFlags.ShrinkCenter, TooltipText = "Devices, connect / disconnect, battery, log  [L]" };
-        _monitorDetails.Pressed += () => MonitorPressed?.Invoke();
-        mv.AddChild(_monitorDetails);
-        card.AddChild(mv);
-        return card;
-    }
-
-    /// <summary>Takes the logo block and the monitor card to the page that is showing (they are one set of controls, so their state is shared).</summary>
-    private void MoveChrome(bool toHomePage)
-    {
-        if (toHomePage)
-        {
-            if (_header.GetParent() != _homeTop) _header.Reparent(_homeTop, false);
-            if (_monitorCard.GetParent() != _homeBottom) _monitorCard.Reparent(_homeBottom, false);
-        }
-        else
-        {
-            if (_header.GetParent() != _column) { _header.Reparent(_column, false); _column.MoveChild(_header, 0); }
-            if (_monitorCard.GetParent() != _column) _monitorCard.Reparent(_column, false);
-        }
-    }
-
-    /// <summary>New Round's right side, over the range: the player list and Game Setup under it (a share of the width, so large text leaves them room).</summary>
-    private void BuildNewGameRight()
-    {
-        _newGameRight = new VBoxContainer { Visible = false };
-        _newGameRight.AddThemeConstantOverride("separation", 10);
-        _newGameRight.AnchorLeft = 0.5075f;
-        _newGameRight.AnchorRight = 0.97f;
-        _newGameRight.AnchorBottom = 1;
-        _newGameRight.OffsetTop = 36;
-        _newGameRight.OffsetBottom = -40;
-        AddChild(_newGameRight);
-        var playerPanel = new PanelContainer();
-        playerPanel.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Card, 12, 1, 18, 14));
-        _newGameRight.AddChild(playerPanel);
-        var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 10);
-        playerPanel.AddChild(v);
-        var head = new HBoxContainer();
-        var title = UiTheme.Text("Player List", 24, UiTheme.Ink, bold: true);
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        title.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        head.AddChild(title);
-        v.AddChild(head);
+        _newGameRight.AddChild(SetupCard("Player List", out var v, out var head));
         _playerList = new PlayerListEditor { AddButtonHost = head };
         _playerList.SaveGuest += g => GuestSaved?.Invoke(g);
         _playerList.Changed += () => PlayersEdited?.Invoke(_playerList.Golfers);
@@ -267,64 +189,65 @@ public partial class MainMenu : Control
         BuildSetupCard(_newGameRight);
     }
 
-    private void BuildCoursePage(VBoxContainer column)
+    /// <summary>New Round's left side: the courses, in a card: Get More Courses, a search box and a state filter over a grid of them.</summary>
+    private void BuildCoursePage(VBoxContainer left)
     {
-        _courses = new VBoxContainer { Visible = false };
-        _courses.AddThemeConstantOverride("separation", 10);
-        column.AddChild(_courses);
-        _courses.AddChild(UiTheme.Text("New Round", 26, UiTheme.Ink, bold: true));
-        _courses.AddChild(UiTheme.Caption("Course"));
-        // Scrolls once there are more courses than fit above the card.
-        _courseScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
-        _courseList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _courseList.AddThemeConstantOverride("separation", 6);
-        _courseScroll.AddChild(_courseList);
-        _courses.AddChild(_courseScroll);
-
-        var card = new PanelContainer();
-        card.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Card, 12, 1, 18));
-        var cv = new VBoxContainer();
-        cv.AddThemeConstantOverride("separation", 8);
-        _courseName = UiTheme.Text("", 22, UiTheme.Ink, bold: true);
-        cv.AddChild(_courseName);
-        _courseStats = UiTheme.Text("", 17, UiTheme.Accent, bold: true);
-        cv.AddChild(_courseStats);
-        _courseDescription = UiTheme.Text("", 15, UiTheme.Muted);
-        _courseDescription.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _courseDescription.CustomMinimumSize = new Vector2(420, 0);
-        cv.AddChild(_courseDescription);
-        card.AddChild(cv);
-        _courses.AddChild(card);
-
-        var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 10);
-        _start = new Button { Text = "Start Round", ThemeTypeVariation = "PrimaryButton", CustomMinimumSize = new Vector2(220, 54) };
-        _start.AddThemeFontSizeOverride("font_size", 20);
-        _start.Pressed += () => StartCourse?.Invoke(_selected, _setup);
-        buttons.AddChild(_start);
-        var more = new Button { Text = "Get More Courses", ThemeTypeVariation = "FlatButton", CustomMinimumSize = new Vector2(0, 54), TooltipText = "Download other courses" };
+        _coursesCard = SetupCard("Course", out _courses, out var head, 22, 20);
+        _coursesCard.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _coursesCard.Visible = false;
+        _courses.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _courses.AddThemeConstantOverride("separation", 14);
+        left.AddChild(_coursesCard);
+        var more = PillButton.Quiet("Get More Courses", 42, 16, "Download other courses");
         more.Pressed += () => GetCoursesPressed?.Invoke();
-        buttons.AddChild(more);
-        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        var back = new Button { Text = "Back", ThemeTypeVariation = "FlatButton", CustomMinimumSize = new Vector2(0, 54), TooltipText = "Back to the menu  [Esc, gamepad B]" };
-        back.Pressed += ShowHome;
-        buttons.AddChild(back);
-        _courses.AddChild(buttons);
+        head.AddChild(more);
+
+        var find = new HBoxContainer();
+        find.AddThemeConstantOverride("separation", 10);
+        _search = new LineEdit { PlaceholderText = "Search courses or towns", ClearButtonEnabled = true, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                                 CustomMinimumSize = new Vector2(0, 46) };
+        _search.AddThemeFontSizeOverride("font_size", 16);
+        var field = UiTheme.Box(new Color(0, 0, 0, 0.25f), 23, 1, 6, 18);
+        field.BorderColor = new Color(1, 1, 1, 0.1f);
+        var fieldFocus = (StyleBoxFlat)field.Duplicate();
+        fieldFocus.BorderColor = new Color(UiTheme.Accent, 0.7f);
+        _search.AddThemeStyleboxOverride("normal", field);
+        _search.AddThemeStyleboxOverride("focus", fieldFocus);
+        _search.TextChanged += _ => FilterCourses();
+        find.AddChild(_search);
+        _stateFilter = new OptionButton { CustomMinimumSize = new Vector2(190, 46), TooltipText = "Only the courses in one state", FitToLongestItem = true };
+        _stateFilter.AddThemeFontSizeOverride("font_size", 16);
+        foreach (var (state, bg) in new[] { ("normal", new Color(1, 1, 1, 0.07f)), ("hover", new Color(1, 1, 1, 0.12f)), ("pressed", new Color(1, 1, 1, 0.05f)) })
+            _stateFilter.AddThemeStyleboxOverride(state, UiTheme.Box(bg, 23, 0, 6, 18));
+        find.AddChild(_stateFilter);
+        _stateFilter.ItemSelected += _ => FilterCourses();
+        _courses.AddChild(find);
+
+        // Fills the card, and scrolls.
+        _courseScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true,
+                                              SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 120) };
+        _courseGrid = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _courseGrid.AddThemeConstantOverride("h_separation", 12);
+        _courseGrid.AddThemeConstantOverride("v_separation", 12);
+        _courseScroll.AddChild(_courseGrid);
+        _courseScroll.Resized += FitCourseColumns;
+        _courses.AddChild(_courseScroll);
+        _noMatch = UiTheme.Text(NoMatchText, 16, UiTheme.Muted);
+        _noMatch.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _noMatch.Visible = false;
+        _courses.AddChild(_noMatch);
     }
 
-    /// <summary>A horizontal fade from nearly opaque on the left to clear on the right.</summary>
-    private static Texture2D Fade()
+    /// <summary>Three columns of courses when there's room for them (a wide window, normal text), two otherwise.</summary>
+    private void FitCourseColumns()
     {
-        var g = new Gradient();
-        g.SetColor(0, new Color(0.04f, 0.05f, 0.06f, 0.96f));
-        g.SetColor(1, new Color(0.04f, 0.05f, 0.06f, 0.0f));
-        g.AddPoint(0.42f, new Color(0.04f, 0.05f, 0.06f, 0.88f));
-        return new GradientTexture2D { Gradient = g, Width = 256, Height = 4, FillFrom = Vector2.Zero, FillTo = new Vector2(1, 0) };
+        int columns = _courseScroll.Size.X >= 3 * 250 ? 3 : 2;
+        if (_courseGrid.Columns != columns) _courseGrid.Columns = columns;
     }
 
     public bool IsOpen => Visible;
-    /// <summary>On New Round, Practice Options, Games or a game's setup (Esc / B goes back from there, see <see cref="Back"/>).</summary>
-    public bool OnSubPage => Visible && (_courses.Visible || _practiceBody.Visible || _gamesBody.Visible || _pinLeft.Visible);
+    /// <summary>On New Round, Practice, Games or a game's setup (Esc / B goes back from there, see <see cref="Back"/>).</summary>
+    public bool OnSubPage => Visible && (_setupPage.Visible || _practicePage.Visible || _gamesPage.Visible);
 
     /// <summary>
     /// Shows the menu. <paramref name="resume"/> describes the unfinished round (null = none, Resume is hidden);
@@ -337,6 +260,7 @@ public partial class MainMenu : Control
         if (!_cards.SequenceEqual(courses))
         {
             _stats.Clear();
+            _summaries.Clear();
             _holes.Clear();
             _altitudeFeet.Clear();
         }
@@ -344,9 +268,10 @@ public partial class MainMenu : Control
         SetPlayers(golfers, saved, home);
         _setup = setup;
         _selected = Math.Clamp(selected, 0, Math.Max(0, courses.Count - 1));
-        _resume.Visible = resume != null;
-        _resume.SetNote(resume);
-        _resume.TooltipText = resume == null ? "Carry on with the unfinished round" : $"Carry on with the unfinished round: {resume}";
+        _home.SetResume(resume);
+        // (A search is kept while going to Get More Courses and back, not from one visit to the menu to the next.)
+        _search.Text = "";
+        if (_stateFilter.ItemCount > 0) _stateFilter.Select(0);
         Visible = true;
         ShowHome();
     }
@@ -365,6 +290,7 @@ public partial class MainMenu : Control
         _playerList.Load(golfers);
         _pinPlayerList.NotSavable = home;
         _pinPlayerList.SetSavedPlayers(saved);
+        TopBar.SetPlayer(home);
         SetGolfers(golfers);
     }
 
@@ -382,15 +308,10 @@ public partial class MainMenu : Control
         _pinPlayerList.SetSavedPlayers(saved);
     }
 
-    /// <summary>A newer version of the app can be downloaded: a button for it under the version number.</summary>
-    public void ShowUpdate(Releases.Update update)
-    {
-        _update.Text = $"Version {update.Version} is available";
-        _update.Visible = true;
-        _updatePage = update.Page;
-    }
+    /// <summary>A newer version of the app can be downloaded: the home screen says so beside the version number.</summary>
+    public void ShowUpdate(Releases.Update update) => _home.ShowUpdate(update.Version, update.Page);
 
-    /// <summary>Straight to Practice Options (to check how it looks).</summary>
+    /// <summary>Straight to Practice (to check how it looks).</summary>
     public void OpenPracticePage()
     {
         if (Visible) ShowPractice();
@@ -402,116 +323,120 @@ public partial class MainMenu : Control
         if (Visible) ShowCourses();
     }
 
-    /// <summary>The home page: the cards. (Also where Back goes from the other pages.)</summary>
+    /// <summary>Shows one of the pages and hides the others.</summary>
+    private void ShowPage(Control page)
+    {
+        foreach (var p in new[] { _home, _practicePage, _gamesPage, _setupPage }) p.Visible = p == page;
+    }
+
+    /// <summary>The home screen. (Also where Back goes from the other pages.)</summary>
     public void ShowHome()
     {
-        ShowCardPage(home: true);
-        ArrangeCards(_homeBody, _homeCards);
-        (_resume.Visible ? _resume : _newGame).GrabFocus();
+        ShowPage(_home);
+        _home.FocusFirst();
     }
 
-    /// <summary>Practice Options: the range, the putting green and the chipping green.</summary>
-    private void ShowPractice()
+    /// <summary>Practice: the range, the putting green and the chipping green.</summary>
+    private void ShowPractice() => ShowCardPage(_practicePage);
+
+    /// <summary>Shows Practice or Games.</summary>
+    private void ShowCardPage(CardPage page)
     {
-        ShowCardPage(home: false);
-        _range.GrabFocus();
+        ShowPage(page);
+        page.FocusFirst();
     }
 
-    /// <summary>
-    /// Shows the home page, Practice Options or Games (they share the page: the title and the cards change, and Quit becomes
-    /// Back). <paramref name="sub"/> is the page other than home (Practice Options if none is given).
-    /// </summary>
-    private void ShowCardPage(bool home, Control? sub = null)
+    /// <summary>The setup page with New Round's parts on it (<paramref name="round"/>) or Closest to the Pin's.</summary>
+    private void ShowSetupPage(bool round)
     {
-        _courses.Visible = false;
-        _newGameRight.Visible = false;
-        _pinLeft.Visible = false;
-        _pinRight.Visible = false;
-        _columnMargin.Visible = false;
-        _shade.Visible = true;
-        _homePage.Visible = true;
-        var page = home ? null : sub ?? _practiceBody;
-        _homeBody.Visible = home;
-        _practiceBody.Visible = page == _practiceBody;
-        _gamesBody.Visible = page == _gamesBody;
-        _quit.Visible = home;
-        _back.Visible = !home;
-        MoveChrome(toHomePage: true);
+        ShowPage(_setupPage);
+        _coursesHead.Visible = _coursesCard.Visible = _newGameRight.Visible = _start.Visible = round;
+        _pinHead.Visible = _pinLeft.Visible = _pinRight.Visible = _pinStart.Visible = !round;
     }
 
     private void ShowCourses()
     {
-        _homePage.Visible = false;
-        _shade.Visible = true;
-        _columnMargin.Visible = true;
-        MoveChrome(toHomePage: false);
-        _pinLeft.Visible = false;
-        _pinRight.Visible = false;
-        _courses.Visible = true;
-        _newGameRight.Visible = true;
+        ShowSetupPage(round: true);
         foreach (var sync in _syncRows) sync();
         RefreshSetupNotes();
-        foreach (var c in _courseList.GetChildren()) c.Free();
-        _courseButtons.Clear();
+        foreach (var c in _courseGrid.GetChildren()) c.Free();
+        _courseTiles.Clear();
         var group = new ButtonGroup();
         for (int i = 0; i < _cards.Count; i++)
         {
             int index = i;
-            var b = new Button { Text = _cards[i].Name, ToggleMode = true, ButtonGroup = group, ThemeTypeVariation = "TabButton",
-                                 Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 48) };
-            b.AddThemeFontSizeOverride("font_size", 19);
-            b.Toggled += on => { if (on) SelectCourse(index); };
-            _courseList.AddChild(b);
-            _courseButtons.Add(b);
+            var tile = new CourseTile(_cards[i], group);
+            tile.SetStats(TileStats(i));
+            tile.Button.Toggled += on => { if (on) SelectCourse(index); };
+            _courseGrid.AddChild(tile);
+            _courseTiles.Add(tile);
         }
-        FitCourseList();
-        if (_courseButtons.Count > 0) _courseButtons[_selected].ButtonPressed = true;
+        FitCourseColumns();
+        RefreshStateFilter();
+        FilterCourses();
+        if (_courseTiles.Count > 0) _courseTiles[_selected].Button.ButtonPressed = true;
         SelectCourse(_selected);
         _start.Disabled = _cards.Count == 0;
-        if (_cards.Count == 0)
-        {
-            _courseName.Text = "No courses found";
-            _courseStats.Text = "";
-            _courseDescription.Text = "The app's courses folder is missing or empty. Reinstalling will put it back, or get one with Get More Courses.";
-            return;
-        }
+        if (_cards.Count == 0) return;
+        CourseSummariesWanted?.Invoke();
         _start.GrabFocus();
     }
 
-    /// <summary>
-    /// Room for up to four courses (48 high and 6 apart), less if that would push the launch monitor card off the screen
-    /// (large text on a low window): the list scrolls instead, and always shows at least one course.
-    /// </summary>
-    private void FitCourseList()
+    /// <summary>The states the courses are in, for the filter (it keeps the one picked, if it's still there).</summary>
+    private void RefreshStateFilter()
     {
-        if (_courseScroll == null || !_courses.Visible) return;
-        const float margins = 36 + 40, row = 54;
-        float rest = _column.GetCombinedMinimumSize().Y - _courseScroll.CustomMinimumSize.Y;
-        float height = Mathf.Clamp(Size.Y - margins - rest, row, Math.Min(_cards.Count, 4) * row);
-        if (_cards.Count == 0) height = 0;
-        if (!Mathf.IsEqualApprox(height, _courseScroll.CustomMinimumSize.Y)) _courseScroll.CustomMinimumSize = new Vector2(0, height);
-        ShowSelectedCourse();
+        string? picked = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
+        _stateFilter.Clear();
+        _stateFilter.AddItem("All states");
+        var states = _cards.Select(c => CoursePlace.State(c.Place)).OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var state in states) _stateFilter.AddItem(state);
+        int keep = picked == null ? -1 : states.FindIndex(s => string.Equals(s, picked, StringComparison.OrdinalIgnoreCase));
+        _stateFilter.Select(keep + 1);
+        _stateFilter.Visible = states.Count > 0;
     }
 
-    /// <summary>Scrolls the list to the selected course, once the list's new size has been laid out.</summary>
+    /// <summary>
+    /// Shows the courses in the state picked whose name, town or state has every word typed in the search box. (The course picked
+    /// stays picked even if it's filtered out.)
+    /// </summary>
+    private void FilterCourses()
+    {
+        string? state = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
+        var words = _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int shown = 0;
+        for (int i = 0; i < _courseTiles.Count; i++)
+        {
+            var card = _cards[i];
+            string? inState = CoursePlace.State(card.Place);
+            // (The state's full name too, so "Alabama" finds "Moulton, AL".)
+            string text = $"{card.Name} {inState}";
+            bool show = (state == null || string.Equals(inState, state, StringComparison.OrdinalIgnoreCase))
+                && words.All(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+            _courseTiles[i].Visible = show;
+            if (show) shown++;
+        }
+        _noMatch.Text = _courseTiles.Count == 0 ? NoCoursesText : NoMatchText;
+        _noMatch.Visible = shown == 0;
+    }
+
+    /// <summary>Scrolls the grid to the selected course, once the grid's new size has been laid out.</summary>
     private async void ShowSelectedCourse()
     {
-        // One scroll per frame: each is worked out from where the list was, so a second one would scroll it twice as far.
+        // One scroll per frame: each is worked out from where the grid was, so a second one would scroll it twice as far.
         if (_scrollingToCourse) return;
         _scrollingToCourse = true;
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         _scrollingToCourse = false;
-        if (_courses.Visible && _selected < _courseButtons.Count) _courseScroll.EnsureControlVisible(_courseButtons[_selected]);
+        if (_courses.IsVisibleInTree() && _selected < _courseTiles.Count && _courseTiles[_selected].Visible) _courseScroll.EnsureControlVisible(_courseTiles[_selected]);
     }
 
+    /// <summary>A course was picked (its tile is lit): it's loaded for its holes and tees, which the setup notes use.</summary>
     private void SelectCourse(int index)
     {
         if (index >= _cards.Count) return;
         _selected = index;
         ShowSelectedCourse();
-        _courseName.Text = _cards[index].Name;
-        _courseDescription.Text = _cards[index].Description;
-        _courseStats.Text = _stats.GetValueOrDefault(index, "Loading course…");
         if (!_stats.ContainsKey(index)) CourseStatsWanted?.Invoke(index);
         RefreshSetupNotes();
     }
@@ -520,36 +445,26 @@ public partial class MainMenu : Control
     public void SetCourseStats(int index, string stats)
     {
         _stats[index] = stats;
-        if (index == _selected) _courseStats.Text = stats;
+        if (index < _courseTiles.Count) _courseTiles[index].SetStats(stats);
+        if (index < _pinCourseGrid.GetChildCount()) ((CourseTile)_pinCourseGrid.GetChild(index)).SetStats(stats);
     }
 
-    private Label _monitorCaption = null!;
-
-    /// <summary>Which monitor is connected ("Garmin Approach R10"), over its status (null: none).</summary>
-    public void SetMonitorName(string? name) => _monitorCaption.Text = name == null ? "Launch monitor" : $"Launch monitor  ·  {name}";
-
-    /// <summary>Monitor status as in the top bar ("Ready — hit!", "Not connected", ...) with its color (the dot beside it).</summary>
-    public void SetMonitorStatus(string text, Color accent)
+    /// <summary>A course's stats line for the grid, read from its map alone (see <see cref="CourseSummariesWanted"/>).</summary>
+    public void SetCourseSummary(int index, string stats)
     {
-        _monitorText.Text = text;
-        _monitorAccent = accent;
-        StyleMonitorCard();
+        _summaries[index] = stats;
+        if (index < _courseTiles.Count) _courseTiles[index].SetStats(TileStats(index));
+        if (index < _pinCourseGrid.GetChildCount()) ((CourseTile)_pinCourseGrid.GetChild(index)).SetStats(TileStats(index));
     }
 
-    /// <summary>A launch monitor is connected: the button says so and the card gets a green border.</summary>
-    public void SetMonitorConnected(bool connected)
-    {
-        _monitorConnected = connected;
-        _monitorDetails.Text = connected ? "Connected" : "Connection…";
-        StyleMonitorCard();
-    }
+    private string TileStats(int index) => _stats.GetValueOrDefault(index) ?? _summaries.GetValueOrDefault(index) ?? "";
 
-    private void StyleMonitorCard()
-    {
-        var box = UiTheme.Box(UiTheme.Card, 12, 2, 16);
-        box.BorderColor = _monitorConnected ? UiTheme.Accent : new Color(1, 1, 1, 0.14f);
-        _monitorCard.AddThemeStyleboxOverride("panel", box);
-        var dot = UiTheme.Box(_monitorAccent, 6, 0, 0);
-        _monitorDot.AddThemeStyleboxOverride("panel", dot);
-    }
+    /// <summary>Which monitor is connected ("Garmin Approach R10"), beside its status in the top bar (null: none).</summary>
+    public void SetMonitorName(string? name) => TopBar.SetMonitorName(name);
+
+    /// <summary>Monitor status as in the round's top bar ("Ready — hit!", "Not connected", ...) with its color (the dot beside it).</summary>
+    public void SetMonitorStatus(string text, Color accent) => TopBar.SetMonitorStatus(text, accent);
+
+    /// <summary>A launch monitor is connected: its pill in the top bar turns green.</summary>
+    public void SetMonitorConnected(bool connected) => TopBar.SetMonitorConnected(connected);
 }

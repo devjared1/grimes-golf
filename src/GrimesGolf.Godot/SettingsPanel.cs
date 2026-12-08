@@ -6,7 +6,7 @@ using GrimesGolf.Core.Storage;
 namespace GrimesGolf.Game;
 
 /// <summary>
-/// The settings screen, over everything: the home player, players (1-4: name and handedness), house rules (with the gimme
+/// The settings screen, over everything and in the home screen's look (cards in two columns, Save at the bottom right): the home player, players (1-4: name and handedness), house rules (with the gimme
 /// circle, auto-aligned putts and auto-putting), the "Ready" chime, the launch monitor,
 /// text size, full screen and graphics quality, and the camera's hole flyover and landing zoom. Works with a mouse, the keyboard or a gamepad (arrows /
 /// D-pad move between fields, Enter / A presses; Esc / B closes without saving). Nothing changes until it's saved.
@@ -35,174 +35,182 @@ public partial class SettingsPanel : Control
     public override void _Ready()
     {
         Visible = false;
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        MouseFilter = MouseFilterEnum.Stop;   // modal: nothing behind it is clickable
-        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.55f), MouseFilter = MouseFilterEnum.Ignore };
-        dim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(dim);
+        HomeLook.AddBackdrop(this);   // over everything: nothing behind it is clickable
+        var page = HomeLook.AddPage(this, 24);
+        page.AddChild(new TopBar { SettingsEnabled = false });
+        page.AddChild(HomeLook.Header("Settings", "Players, house rules, the launch monitor, display and sound. Nothing changes until you save.",
+            "Close without saving  [Esc, gamepad B]", Close, out _));
 
-        var panel = new PanelContainer();
-        panel.AddThemeStyleboxOverride("panel", UiTheme.Box(new Color(UiTheme.Bar, 1), 16, 1, 24));
-        panel.SetAnchorsPreset(LayoutPreset.Center);
-        panel.GrowHorizontal = GrowDirection.Both;
-        panel.GrowVertical = GrowDirection.Both;
-        AddChild(panel);
-
-        // Scrolls when the screen is too short for it all (large text); follows the focus for a gamepad.
-        _scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
-        panel.AddChild(_scroll);
-        var v = _content = new VBoxContainer { CustomMinimumSize = new Vector2(620, 0), SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        v.AddThemeConstantOverride("separation", 10);
-        _scroll.AddChild(v);
-
-        var head = new HBoxContainer();
-        var title = UiTheme.Text("Settings", 24, UiTheme.Ink, bold: true);
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        head.AddChild(title);
-        var close = new Button { Text = "✕", ThemeTypeVariation = "FlatButton", TooltipText = "Close without saving  [Esc, gamepad B]" };
-        close.Pressed += Close;
-        head.AddChild(close);
-        v.AddChild(head);
+        // Two columns of cards (one when the text is too big for two); scrolls, and follows the focus for a gamepad.
+        _scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, SizeFlagsVertical = SizeFlags.ExpandFill };
+        page.AddChild(_scroll);
+        _columns = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _columns.AddThemeConstantOverride("h_separation", 28);
+        _columns.AddThemeConstantOverride("v_separation", 24);
+        var inset = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        inset.AddThemeConstantOverride("margin_right", 16);   // (room for the scroll bar)
+        inset.AddChild(_columns);
+        _scroll.AddChild(inset);
+        _scroll.Resized += FitColumns;
+        VBoxContainer Column()
+        {
+            var c = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkBegin };
+            c.AddThemeConstantOverride("separation", 24);
+            _columns.AddChild(c);
+            return c;
+        }
+        var left = Column();
+        var right = Column();
 
         // Home player
-        v.AddChild(UiTheme.Caption("Home player (loaded every time the app starts)"));
-        _editHome = new Button { CustomMinimumSize = new Vector2(100, 0) };
+        left.AddChild(HomeLook.Section("Home player", "Loaded every time the app starts, with their club distances", out var v));
+        _editHome = new Button { CustomMinimumSize = new Vector2(120, 44) };
+        _editHome.AddThemeFontSizeOverride("font_size", 16);
         _editHome.Pressed += () => HomePressed?.Invoke();
         var homeRow = Row("", _editHome);
         _home = (Label)homeRow.GetChild(0);
-        _home.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _home.AddThemeFontOverride("font", UiTheme.Bold);
         v.AddChild(homeRow);
-        v.AddChild(new HSeparator());
 
         // Players
-        v.AddChild(UiTheme.Caption("Players this session (in teeing order for the first hole)"));
+        left.AddChild(HomeLook.Section("Players this session", "In teeing order for the first hole", out v));
         _players = new PlayerListEditor();
         _players.SaveGuest += g =>
         {
             if (_current.NeedsHomePlayer || !g.Name.Equals(_current.Home!.Name, StringComparison.OrdinalIgnoreCase)) _guests.AddOrUpdate(g);
         };
         v.AddChild(_players);
-        v.AddChild(new HSeparator());
 
         // Saved guests
-        v.AddChild(UiTheme.Caption("Saved guests (kept after the app closes: name and hand)"));
+        left.AddChild(HomeLook.Section("Saved guests", "Kept after the app closes: name and hand", out v));
         _guests = new GuestListEditor();
         _guests.Changed += UpdateSavedPlayers;
         v.AddChild(_guests);
-        v.AddChild(new HSeparator());
 
         // House rules
-        v.AddChild(UiTheme.Caption("House rules"));
-        _mulligans = new SpinBox { MinValue = 0, MaxValue = 9, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
+        right.AddChild(HomeLook.Section("House rules", "The game, holes, wind, weather and course conditions are picked for each round, under Game Setup on New Round.", out v));
+        _mulligans = new SpinBox { MinValue = 0, MaxValue = 9, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         v.AddChild(Row("Mulligans per player, per round", _mulligans));
-        _gimme = new OptionButton { CustomMinimumSize = new Vector2(110, 0),
+        _gimme = new OptionButton { CustomMinimumSize = new Vector2(120, 0),
                                     TooltipText = "A circle drawn round the hole: putts that finish inside it are tapped in for one more stroke" };
         foreach (int feet in HouseRules.GimmeFeetChoices) _gimme.AddItem($"{feet} ft");
         v.AddChild(Row("Gimme circle (radius around the hole)", _gimme));
-        _doublePar = new CheckBox { Text = "Pick up at double par (a hole never costs more than twice its par)" };
+        _doublePar = Check("Pick up at double par (a hole never costs more than twice its par)");
         v.AddChild(_doublePar);
-        _autoAlign = new CheckBox { Text = "Auto-align putts (aim along the read, allowing for the break; off: aim at the hole)" };
+        _autoAlign = Check("Auto-align putts (aim along the read, allowing for the break; off: aim at the hole)");
         v.AddChild(_autoAlign);
-        _autoPutt = new CheckBox { Text = "Auto-putting (no putting: 1 putt inside the gimme circle, 2 inside twice that, 2 or 3 beyond)",
-                                   TooltipText = "Once the ball stops on the green, the hole is finished with the putts its distance from the hole calls for" };
+        _autoPutt = Check("Auto-putting (no putting: 1 putt inside the gimme circle, 2 inside twice that, 2 or 3 beyond)",
+                          "Once the ball stops on the green, the hole is finished with the putts its distance from the hole calls for");
         v.AddChild(_autoPutt);
-        var setupNote = UiTheme.Text("The game, holes, wind, weather and course conditions are picked for each round under Game Setup on New Game.", 13, UiTheme.Muted);
-        setupNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        v.AddChild(setupNote);
-        v.AddChild(new HSeparator());
 
-        // Monitor, display, start-up
-        v.AddChild(UiTheme.Caption("Launch monitor"));
-        _autoConnect = new CheckBox { Text = "Connect automatically (to the last monitor used, or the first one found)" };
+        // Launch monitor
+        right.AddChild(HomeLook.Section("Launch monitor", null, out v));
+        _autoConnect = Check("Connect automatically (to the last monitor used, or the first one found)");
         v.AddChild(_autoConnect);
-        _monitorType = new OptionButton { CustomMinimumSize = new Vector2(220, 0), TooltipText = "Which launch monitors to look for" };
+        _monitorType = new OptionButton { CustomMinimumSize = new Vector2(240, 0), TooltipText = "Which launch monitors to look for" };
         foreach (var t in new[] { LaunchMonitorType.Auto, LaunchMonitorType.Square, LaunchMonitorType.GarminR10 })   // in LaunchMonitorType order
             _monitorType.AddItem(t == LaunchMonitorType.Auto ? "Auto (any supported)" : MonitorIdentity.Label(t));
         v.AddChild(Row("Launch monitor", _monitorType));
         _monitorName = new LineEdit
         {
-            CustomMinimumSize = new Vector2(220, 0), PlaceholderText = "Any", MaxLength = 40,
+            CustomMinimumSize = new Vector2(240, 0), PlaceholderText = "Any", MaxLength = 40,
             TooltipText = "Only connect to the monitor advertising exactly this name (as shown under Devices nearby), when there are several",
         };
+        _monitorName.AddThemeFontSizeOverride("font_size", 16);
         v.AddChild(Row("Device name (optional)", _monitorName));
-        _openConnect = new CheckBox
-        {
-            Text = "Accept shots from GSPro connector apps (for a Garmin R10, Rapsodo MLM2PRO and other monitors)",
-            TooltipText = "Listens where GSPro would (port 921 on this PC), so a monitor's GSPro connector sends its shots here.\n" +
-                          "Close GSPro first: only one app can use the port.",
-        };
+        _openConnect = Check("Accept shots from GSPro connector apps (for a Garmin R10, Rapsodo MLM2PRO and other monitors)",
+            "Listens where GSPro would (port 921 on this PC), so a monitor's GSPro connector sends its shots here.\n" +
+            "Close GSPro first: only one app can use the port.");
         v.AddChild(_openConnect);
-        v.AddChild(UiTheme.Caption("Updates"));
-        _checkForUpdates = new CheckBox { Text = "Tell me when there's a new version (checks GitHub when the app starts)" };
-        v.AddChild(_checkForUpdates);
-        v.AddChild(UiTheme.Caption("Display"));
-        _textSize = new OptionButton { CustomMinimumSize = new Vector2(170, 0) };
+
+        // Display
+        right.AddChild(HomeLook.Section("Display", null, out v));
+        _textSize = new OptionButton { CustomMinimumSize = new Vector2(180, 0) };
         _textSize.AddItem("Small");   // in TextSize order
         _textSize.AddItem("Normal");
         _textSize.AddItem("Large");
         _textSize.AddItem("Extra large");
         v.AddChild(Row("Text size (bigger for the mat or a projector)", _textSize));
-        _fullScreen = new CheckBox { Text = "Full screen", TooltipText = "The app always opens full screen. Untick this to use a window until you close it." };
-        v.AddChild(_fullScreen);
-        _graphics = new OptionButton { CustomMinimumSize = new Vector2(170, 0),
+        _graphics = new OptionButton { CustomMinimumSize = new Vector2(180, 0),
                                        TooltipText = "Lower it if the ball flight stutters; Ultra wants a fast graphics card" };
         _graphics.AddItem("Low");   // in GraphicsQuality order
         _graphics.AddItem("Medium");
         _graphics.AddItem("High");
         _graphics.AddItem("Ultra");
         v.AddChild(Row("Graphics quality (shadows, lighting, smoothing)", _graphics));
-        _frameRate = new CheckBox { Text = "Show the frame rate", TooltipText = "In the top-left corner of the view, to find the graphics quality this device can keep up with" };
+        _fullScreen = Check("Full screen", "The app always opens full screen. Untick this to use a window until you close it.");
+        v.AddChild(_fullScreen);
+        _frameRate = Check("Show the frame rate", "In the top-left corner of the view, to find the graphics quality this device can keep up with");
         v.AddChild(_frameRate);
-        v.AddChild(UiTheme.Caption("Camera"));
-        _flyover = new CheckBox { Text = "Fly down each hole before the first tee shot (Space skips it)" };
-        v.AddChild(_flyover);
-        v.AddChild(UiTheme.Caption("Sound"));
-        _soundEffects = new CheckBox { Text = "Sound effects (club, ball, cup and crowd)" };
-        v.AddChild(_soundEffects);
-        _readySound = new CheckBox { Text = "\"Ready\" chime when the launch monitor sees a ball and is ready for the shot" };
-        v.AddChild(_readySound);
-        v.AddChild(new HSeparator());
 
-        _roundNote = UiTheme.Text("A round is in progress: player and rule changes apply from the next round.", 13, UiTheme.Muted);
-        _roundNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        v.AddChild(_roundNote);
+        // Camera and sound
+        right.AddChild(HomeLook.Section("Camera and sound", null, out v));
+        _flyover = Check("Fly down each hole before the first tee shot (Space skips it)");
+        v.AddChild(_flyover);
+        _soundEffects = Check("Sound effects (club, ball, cup and crowd)");
+        v.AddChild(_soundEffects);
+        _readySound = Check("\"Ready\" chime when the launch monitor sees a ball and is ready for the shot");
+        v.AddChild(_readySound);
+
+        // Updates
+        right.AddChild(HomeLook.Section("Updates", null, out v));
+        _checkForUpdates = Check("Tell me when there's a new version (checks GitHub when the app starts)");
+        v.AddChild(_checkForUpdates);
+
+        // ---- the bottom: a note while a round is being played; Cancel and the two saves at the right
         var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 10);
-        _save = new Button { Text = "Save", ThemeTypeVariation = "PrimaryButton", CustomMinimumSize = new Vector2(120, 44) };
-        _save.Pressed += () => Apply(newRound: false);
-        _saveNewRound = new Button { Text = "Save and start a new round", CustomMinimumSize = new Vector2(0, 44) };
-        _saveNewRound.Pressed += () => Apply(newRound: true);
-        var cancel = new Button { Text = "Cancel", ThemeTypeVariation = "FlatButton", CustomMinimumSize = new Vector2(0, 44) };
+        buttons.AddThemeConstantOverride("separation", 14);
+        _roundNote = UiTheme.Text("A round is in progress: player and rule changes apply from the next round.", 16, UiTheme.Muted);
+        _roundNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _roundNote.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _roundNote.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        buttons.AddChild(_roundNote);
+        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });   // (the buttons stay at the right without the note)
+        var cancel = new Button { Text = "Cancel", ThemeTypeVariation = "FlatButton", CustomMinimumSize = new Vector2(120, 56), TooltipText = "Close without saving  [Esc, gamepad B]" };
+        cancel.AddThemeFontSizeOverride("font_size", 18);
         cancel.Pressed += Close;
-        buttons.AddChild(_save);
-        buttons.AddChild(_saveNewRound);
-        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         buttons.AddChild(cancel);
-        v.AddChild(buttons);
+        _saveNewRound = PillButton.Quiet("Save and start a new round");
+        _saveNewRound.Pressed += () => Apply(newRound: true);
+        buttons.AddChild(_saveNewRound);
+        _save = PillButton.Primary("Save");
+        _save.CustomMinimumSize = new Vector2(170, 56);
+        _save.Pressed += () => Apply(newRound: false);
+        buttons.AddChild(_save);
+        page.AddChild(buttons);
     }
 
     private ScrollContainer _scroll = null!;
-    private VBoxContainer _content = null!;
+    private GridContainer _columns = null!;
 
-    /// <summary>Sizes the panel to its contents, up to the height of the screen (then it scrolls).</summary>
-    public override void _Process(double delta)
+    /// <summary>Two columns of cards when each has room (normal text on a wide screen), one otherwise.</summary>
+    private void FitColumns()
     {
-        if (!Visible) return;
-        var want = _content.GetCombinedMinimumSize();
-        float room = GetViewportRect().Size.Y - 48 - 40;   // the panel's margins and a little space above and below
-        var size = new Vector2(want.X + (want.Y > room ? 14 : 0), Mathf.Min(want.Y, room));
-        if (_scroll.CustomMinimumSize != size) _scroll.CustomMinimumSize = size;
+        int columns = _scroll.Size.X >= 1150 ? 2 : 1;
+        if (_columns.Columns != columns) _columns.Columns = columns;
     }
 
     private static HBoxContainer Row(string label, Control field)
     {
         var h = new HBoxContainer();
-        h.AddThemeConstantOverride("separation", 12);
-        var l = UiTheme.Text(label, 14, UiTheme.Ink);
+        h.AddThemeConstantOverride("separation", 16);
+        var l = UiTheme.Text(label, 16, UiTheme.Ink);
         l.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         h.AddChild(l);
+        field.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        if (field is Button or SpinBox) field.AddThemeFontSizeOverride("font_size", 16);
         h.AddChild(field);
         return h;
+    }
+
+    /// <summary>A tick box whose words wrap to the card's width.</summary>
+    private static CheckBox Check(string text, string tooltip = "")
+    {
+        var c = new CheckBox { Text = text, TooltipText = tooltip, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        c.AddThemeFontSizeOverride("font_size", 16);
+        return c;
     }
 
     /// <summary>Shows the settings as they are now.</summary>

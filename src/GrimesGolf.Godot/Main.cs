@@ -26,7 +26,9 @@ namespace GrimesGolf.Game;
 /// Development: <c>--demo-shots=N</c> hits N demo shots after start-up,
 /// and <c>--screenshot=file.png</c> saves the window to a PNG (after <c>--screenshot-delay=seconds</c>, default 4, or
 /// once the demo shots have finished) and quits; <c>--monitor-drawer</c> opens the launch monitor drawer;
-/// <c>--settings</c> opens the settings; <c>--home-player</c> (<c>=clubs</c> with the club distances open) opens the home
+/// <c>--course-id=deer-run</c> plays that course for this run; <c>--scenery-only</c> leaves the ball, the shot line and the
+/// tee markers out of the screenshot (how the home screen's pictures, <c>assets/home</c>, were taken, with <c>--course
+/// --hole=N --no-hud --no-flyover --graphics=High</c>); <c>--settings</c> opens the settings; <c>--home-player</c> (<c>=clubs</c> with the club distances open) opens the home
 /// player panel; <c>--menu</c> opens the in-game menu; <c>--new-game</c> opens New Round; <c>--practice</c> opens Practice Options;
 /// <c>--putting-green</c> and <c>--chipping-green</c> start on a practice green (<c>Main.Practice.cs</c>);
 /// <c>--game=Scramble</c>, <c>--holes=Back9</c>, <c>--wind=Breezy</c> and <c>--weather=Wet</c> set up
@@ -153,6 +155,10 @@ public partial class Main : Node3D
         int savedCourse = unfinished == null ? -1 : CourseLibrary.All.ToList().FindIndex(e => e.Name == unfinished.Course);
         int lastCourse = CourseLibrary.All.ToList().FindIndex(e => e.Name == _settings.Course);
         _courseIndex = savedCourse >= 0 ? savedCourse : Math.Max(0, lastCourse);
+        // --course-id=deer-run: this course for this run (development: screenshots of a course other than the last one played).
+        if (args.FirstOrDefault(a => a.StartsWith("--course-id=")) is { } courseId
+            && CourseLibrary.All.ToList().FindIndex(e => e.Pack.Id == courseId["--course-id=".Length..]) is var picked and >= 0)
+            _courseIndex = picked;
         ShowRangePlayer();
         SuggestPower();
         EnterRange();

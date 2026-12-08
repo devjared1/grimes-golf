@@ -2,8 +2,15 @@ using Godot;
 
 namespace GrimesGolf.Game;
 
-/// <summary>The pictures drawn by <see cref="Glyphs"/>: the main menu's buttons (and the Practice ones) and the Quit / Back icons.</summary>
-public enum Glyph { Resume, NewRound, Practice, Online, Games, History, Settings, Range, Putting, Chipping, ClosestToPin, LongDrive, PuttPutt, Quit, Back }
+/// <summary>
+/// The pictures drawn by <see cref="Glyphs"/>: the menu's buttons (and the Practice ones) and the Quit / Back icons. Flag to
+/// ChevronDown are the home screen's plainer line icons.
+/// </summary>
+public enum Glyph
+{
+    Resume, NewRound, Practice, Online, Games, History, Settings, Range, Putting, Chipping, ClosestToPin, LongDrive, PuttPutt, Quit, Back,
+    Flag, Target, Gamepad, Globe, Sliders, Arrow, ChevronDown,
+}
 
 /// <summary>
 /// Icons for the menu, drawn in code so they stay sharp at any size and need no image files. Each is drawn inside a
@@ -196,6 +203,57 @@ public static class Glyphs
             }
             case Glyph.Back:
                 ci.DrawPolyline(new[] { c + new Vector2(0.35f, -0.85f) * s, c + new Vector2(-0.45f, 0) * s, c + new Vector2(0.35f, 0.85f) * s }, line, width, true);
+                break;
+            case Glyph.Flag:
+                // A flagstick with a pennant flying from its top.
+                ci.DrawLine(P(-0.55f, 0.95f), P(-0.55f, -0.9f), line, width, true);
+                ci.DrawPolyline(new[] { P(-0.55f, -0.9f), P(0.7f, -0.9f), P(0.3f, -0.45f), P(0.7f, 0.0f), P(-0.55f, 0.0f) }, line, width, true);
+                break;
+            case Glyph.Target:
+                ci.DrawArc(c, s * 0.92f, 0, Mathf.Tau, 48, line, width, true);
+                ci.DrawArc(c, s * 0.56f, 0, Mathf.Tau, 40, line, width, true);
+                ci.DrawCircle(c, s * 0.2f, solid);
+                break;
+            case Glyph.Gamepad:
+            {
+                // A rounded controller with a D-pad on the left and two buttons on the right.
+                var body = new List<Vector2>();
+                void Corner(Vector2 at, float from) { for (int i = 0; i <= 6; i++) { float a = Mathf.DegToRad(from + i * 15); body.Add(at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * s * 0.3f); } }
+                Corner(P(0.65f, -0.25f), -90);
+                Corner(P(0.65f, 0.25f), 0);
+                Corner(P(-0.65f, 0.25f), 90);
+                Corner(P(-0.65f, -0.25f), 180);
+                body.Add(body[0]);
+                ci.DrawPolyline(body.ToArray(), line, width, true);
+                ci.DrawLine(P(-0.62f, 0), P(-0.22f, 0), line, width, true);
+                ci.DrawLine(P(-0.42f, -0.2f), P(-0.42f, 0.2f), line, width, true);
+                ci.DrawCircle(P(0.35f, -0.08f), width * 0.9f, solid);
+                ci.DrawCircle(P(0.58f, 0.12f), width * 0.9f, solid);
+                break;
+            }
+            case Glyph.Globe:
+            {
+                float r = s * 0.92f;
+                ci.DrawArc(c, r, 0, Mathf.Tau, 56, line, width, true);
+                ci.DrawLine(c + new Vector2(-r, 0), c + new Vector2(r, 0), line, width * 0.9f, true);
+                ci.DrawPolyline(Ellipse(c, r * 0.45f, r, 40), line, width * 0.9f, true);
+                break;
+            }
+            case Glyph.Sliders:
+                // Three slider tracks, each with its knob at a different place.
+                foreach (var (y, knob) in new[] { (-0.6f, 0.3f), (0.0f, -0.35f), (0.6f, 0.15f) })
+                {
+                    ci.DrawLine(P(-0.9f, y), P(knob - 0.2f, y), line, width, true);
+                    ci.DrawLine(P(knob + 0.2f, y), P(0.9f, y), line, width, true);
+                    ci.DrawArc(P(knob, y), s * 0.2f, 0, Mathf.Tau, 20, line, width, true);
+                }
+                break;
+            case Glyph.Arrow:
+                ci.DrawLine(P(-0.8f, 0), P(0.75f, 0), line, width, true);
+                ci.DrawPolyline(new[] { P(0.2f, -0.55f), P(0.8f, 0), P(0.2f, 0.55f) }, line, width, true);
+                break;
+            case Glyph.ChevronDown:
+                ci.DrawPolyline(new[] { P(-0.7f, -0.3f), P(0, 0.4f), P(0.7f, -0.3f) }, line, width, true);
                 break;
         }
     }

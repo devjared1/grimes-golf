@@ -373,7 +373,7 @@ public partial class CourseWorld : Node3D
     private void AddBuildings()
     {
         if (!Shared) return;
-        foreach (var footprint in _courseDef.Buildings) AddChild(Props.Building(footprint, GroundAt));
+        foreach (var footprint in _courseDef.Buildings) AddChild(Props.Building(footprint, GroundAt));
     }
 
     /// <summary>Two markers either side of the tee, square to the hole, in the color of the tees being played.</summary>
@@ -393,8 +393,19 @@ public partial class CourseWorld : Node3D
         {
             var at = Scenery.ToGodot(hole.Tee) + across * s;
             at.Y = GroundAt(FromGodot(at)) + (Ground != null ? 0.07f : 0.15f);
-            AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.07f, Height = 0.14f }, Position = at, MaterialOverride = markerMat });
+            var marker = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.07f, Height = 0.14f }, Position = at, MaterialOverride = markerMat };
+            _teeMarkers.Add(marker);
+            AddChild(marker);
         }
+    }
+
+    private readonly List<MeshInstance3D> _teeMarkers = new();
+
+    /// <summary>Hides the tee markers and the aim line (development: pictures of the course alone).</summary>
+    public void HideTeeMarkers()
+    {
+        foreach (var marker in _teeMarkers) marker.Visible = false;
+        _aim.Visible = false;
     }
 
     /// <summary>

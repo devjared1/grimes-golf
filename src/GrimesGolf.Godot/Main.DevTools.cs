@@ -16,6 +16,7 @@ public partial class Main
     private string? _screenshotPath;
     private int _demoShotsLeft;
     private double _devClock, _screenshotAt = 4, _nextDemoAt = 1.5;
+    private bool _sceneryOnly;
 
     private void SetupDevTools(string[] args)
     {
@@ -61,6 +62,8 @@ public partial class Main
         // --no-hud: the 3D view alone, and --no-flyover: straight to the tee (for graphics screenshots).
         if (args.Contains("--no-hud")) _ui.Visible = false;
         if (args.Contains("--no-flyover")) _settings = _settings with { HoleFlyover = false };
+        // --scenery-only: no ball, shot line or tee markers in the screenshot (the main menu's pictures of the courses).
+        _sceneryOnly = args.Contains("--scenery-only");
         // --view=X,Z,up,heading,pitch: hold the camera at this course point (wu), this far above the ground, looking
         // along this course heading (degrees, 0 = +X) and pitched this much (degrees, negative = down).
         if (Arg("--view") is { } view && view.Split(',') is { Length: 5 } vp) _devView = vp.Select(Number).ToArray();
@@ -195,6 +198,7 @@ public partial class Main
         {
             if (_landingViewForScreenshot) { _landingViewForScreenshot = false; ToggleLandingView(); _screenshotAt = _devClock + 3; return; }
             if (_showScorecardForScreenshot) { _showScorecardForScreenshot = false; _hud.ShowScorecard(true); _screenshotAt = _devClock + 0.3; return; }
+            if (_sceneryOnly) { _sceneryOnly = false; _player.Visible = false; _course?.HideTeeMarkers(); _screenshotAt = _devClock + 0.3; return; }
             string path = _screenshotPath;
             _screenshotPath = null;
             GetViewport().GetTexture().GetImage().SavePng(path);

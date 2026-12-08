@@ -104,6 +104,50 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     private static partial Regex IdPattern();
 }
 
+/// <summary>A course's holes, par and length (yd).</summary>
+public sealed record CourseSummary(int Holes, int Par, int Yards)
+{
+    public static CourseSummary Of(Course course) =>
+        new(course.Holes.Count, course.Holes.Sum(h => h.Par), (int)Math.Round(course.Holes.Sum(h => h.LengthYards)));
+
+    /// <summary>"18 holes  ·  Par 72  ·  6,412 yd"</summary>
+    public override string ToString() => $"{Holes} holes  ·  Par {Par}  ·  {Yards:#,0} yd";
+}
+
+/// <summary>Where a course is, split for the course list's state filter.</summary>
+public static class CoursePlace
+{
+    /// <summary>
+    /// The state (or country) a place is in: what follows its last comma, or all of it if it has none. A US state is
+    /// given by its full name whichever way it's written ("Moulton, AL" and "Mississippi" are in Alabama and Mississippi;
+    /// "St Andrews, Scotland" in Scotland). Null if there's no place.
+    /// </summary>
+    public static string? State(string? place)
+    {
+        if (string.IsNullOrWhiteSpace(place)) return null;
+        int comma = place.LastIndexOf(',');
+        string state = (comma < 0 ? place : place[(comma + 1)..]).Trim();
+        if (state.Length == 0) return null;
+        if (UsStates.TryGetValue(state, out var name)) return name;
+        return UsStates.Values.FirstOrDefault(n => n.Equals(state, StringComparison.OrdinalIgnoreCase)) ?? state;
+    }
+
+    private static readonly Dictionary<string, string> UsStates = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["AL"] = "Alabama", ["AK"] = "Alaska", ["AZ"] = "Arizona", ["AR"] = "Arkansas", ["CA"] = "California",
+        ["CO"] = "Colorado", ["CT"] = "Connecticut", ["DE"] = "Delaware", ["DC"] = "District of Columbia", ["FL"] = "Florida",
+        ["GA"] = "Georgia", ["HI"] = "Hawaii", ["ID"] = "Idaho", ["IL"] = "Illinois", ["IN"] = "Indiana",
+        ["IA"] = "Iowa", ["KS"] = "Kansas", ["KY"] = "Kentucky", ["LA"] = "Louisiana", ["ME"] = "Maine",
+        ["MD"] = "Maryland", ["MA"] = "Massachusetts", ["MI"] = "Michigan", ["MN"] = "Minnesota", ["MS"] = "Mississippi",
+        ["MO"] = "Missouri", ["MT"] = "Montana", ["NE"] = "Nebraska", ["NV"] = "Nevada", ["NH"] = "New Hampshire",
+        ["NJ"] = "New Jersey", ["NM"] = "New Mexico", ["NY"] = "New York", ["NC"] = "North Carolina", ["ND"] = "North Dakota",
+        ["OH"] = "Ohio", ["OK"] = "Oklahoma", ["OR"] = "Oregon", ["PA"] = "Pennsylvania", ["RI"] = "Rhode Island",
+        ["SC"] = "South Carolina", ["SD"] = "South Dakota", ["TN"] = "Tennessee", ["TX"] = "Texas", ["UT"] = "Utah",
+        ["VT"] = "Vermont", ["VA"] = "Virginia", ["WA"] = "Washington", ["WV"] = "West Virginia", ["WI"] = "Wisconsin",
+        ["WY"] = "Wyoming",
+    };
+}
+
 /// <summary>The courses on this PC: the ones that came with the app and any downloaded since. Each is loaded on first use, then kept.</summary>
 public static class CourseLibrary
 {
@@ -113,6 +157,8 @@ public static class CourseLibrary
         private Course? _loaded;
         private readonly object _gate = new();
 
+        private CourseSummary? _summary;
+
         public CoursePack Pack { get; } = pack;
         public string Name => Pack.Title;
         public string Description => Pack.Description;
@@ -121,6 +167,15 @@ public static class CourseLibrary
         public Course Load()
         {
             lock (_gate) return _loaded ??= Pack.Load();
+        }
+
+        /// <summary>
+        /// The course's holes, par and length, for a list of courses (safe from any thread). Read from the map alone, without
+        /// the ground and trees, unless the course is loaded already; the course isn't kept. Throws if the map can't be read.
+        /// </summary>
+        public CourseSummary Summary()
+        {
+            lock (_gate) return _summary ??= CourseSummary.Of(_loaded ?? Pack.Load(ground: false, trees: false, shapeWater: false));
         }
     }
 

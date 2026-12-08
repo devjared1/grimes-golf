@@ -22,10 +22,18 @@ public partial class Main
         menu.ClosestToPinStarted += StartClosestToPin;
         menu.HistoryPressed += OpenHistory;
         _hud.History.Closed += () => { if (_hud.MainMenu.IsOpen) _hud.MainMenu.ShowHome(); };
-        menu.SettingsPressed += OpenSettings;
         menu.QuitPressed += Quit;
-        menu.MonitorPressed += _hud.ToggleDrawer;
+        // The bar along the top of every menu page (Settings and History too): the monitor, the home player, Settings.
+        TopBar.MonitorPressed += _hud.ToggleDrawer;
+        TopBar.PlayerPressed += () => { OpenHomePlayer(); _hud.Home.MoveToFront(); };
+        TopBar.SettingsPressed += () =>
+        {
+            if (_hud.SettingsOpen) return;
+            if (_hud.History.IsOpen) _hud.History.Close();
+            OpenSettings();
+        };
         menu.CourseStatsWanted += LoadCourseStats;
+        menu.CourseSummariesWanted += LoadCourseSummaries;
         menu.PlayersEdited += EditMenuPlayers;
         menu.GuestSaved += SaveMenuGuest;
     }
@@ -39,23 +47,45 @@ public partial class Main
         if (_outcome != null) FinishShot();
         if (_courseMode) { SaveRound(); EnterRange(); }
         _hud.ShowMainMenu(true);
-        var courses = CourseLibrary.All.Select(e => new CourseCard(e.Name, e.Description)).ToList();
+        var courses = CourseLibrary.All.Select(e => new CourseCard(e.Name, e.Description, e.Pack.Name, e.Pack.Place)).ToList();
         _hud.MainMenu.Open(ResumeText(), courses, _courseIndex, _settings.Golfers, _settings.SavedPlayers, _settings.Home?.Name, _settings.Setup);
         _hud.MainMenu.SetClosestToPin(_settings.ClosestToPin);
+        _hud.MainMenu.SetRecentRounds(RecentRounds());
     }
 
-    /// <summary>"Deer Run · hole 5 of 18 · Ann, Bob · Tue 14:05" for the round Resume Round would carry on (null = none).</summary>
+    /// <summary>The last few finished rounds, as the home player played them, for the home screen.</summary>
+    private IReadOnlyList<RecentRound> RecentRounds()
+    {
+        if (_data == null) return Array.Empty<RecentRound>();
+        try
+        {
+            return _data.LoadRounds().Select(r => RecentRound.Of(r, _settings.Home?.Name, DateTime.Now)).OfType<RecentRound>().Take(HomeScreen.RecentCount).ToList();
+        }
+        catch (Exception ex)
+        {
+            Log($"Recent rounds couldn't be read: {ex.Message}");
+            return Array.Empty<RecentRound>();
+        }
+    }
+
+    /// <summary>
+    /// "Deer Run  ·  Hole 5 of 18" (and "·  Ann, Bob" when more than one is playing) for the round Resume round would
+    /// carry on (null = none).
+    /// </summary>
     private string? ResumeText()
     {
+        static string Text(string course, int hole, int holes, IEnumerable<string> players)
+        {
+            var names = players.ToList();
+            return $"{course.Split(" (")[0]}  ·  Hole {hole} of {holes}{(names.Count > 1 ? $"  ·  {string.Join(", ", names)}" : "")}";
+        }
         if (_match is { RoundComplete: false } m && _courseDef != null)
-            return $"{_courseDef.Name}  ·  {GameSetup.Name(m.Type)}  ·  hole {m.Hole.Number} ({m.HoleIndex + 1} of {m.Holes.Count})  ·  {string.Join(", ", m.Players.Select(p => p.Name))}";
+            return Text(_courseDef.Name, m.Hole.Number, m.Holes.Count, m.Players.Select(p => p.Name));
         if (_data?.LoadCurrentRound() is { Complete: false } saved && CourseLibrary.All.Any(e => e.Name == saved.Course))
         {
             int index = saved.Players[0].Current.HoleIndex;
             int hole = saved.HoleNumbers is { } numbers && index < numbers.Length ? numbers[index] : index + 1;
-            var type = saved.Game.TypeFor(saved.Players.Length);
-            return $"{saved.Course}  ·  {GameSetup.Name(type)}  ·  hole {hole} ({index + 1} of {saved.Pars.Length})  ·  " +
-                   $"{string.Join(", ", saved.Players.Select(p => p.Name))}  ·  {saved.Updated:ddd HH:mm}";
+            return Text(saved.Course, hole, saved.Pars.Length, saved.Players.Select(p => p.Name));
         }
         return null;
     }
@@ -120,7 +150,7 @@ public partial class Main
                 c = entry.Load();
                 // (The holes from each set of tees, for the lengths Game Setup shows.)
                 teed = Enum.GetValues<TeeColor>().ToDictionary(t => t, t => TeeBoxes.Play(c, t).Holes);
-                stats = $"{c.Holes.Count} holes  ·  Par {c.Holes.Sum(h => h.Par)}  ·  {c.Holes.Sum(h => h.LengthYards):#,0} yd";
+                stats = CourseSummary.Of(c).ToString();
             }
             catch (Exception ex) { stats = $"Couldn't load: {ex.Message}"; }
             Post(() =>
@@ -129,6 +159,30 @@ public partial class Main
                 if (c != null) _hud.MainMenu.SetCourseHoles(index, c.Holes, CourseAltitudeUnits(c) / Units.FeetToWorld, teed);
             });
         });
+    }
+
+    private CancellationTokenSource? _summaries;
+
+    /// <summary>
+    /// Reads every course's holes, par and length for the New Round grid, one course at a time in the background (each
+    /// from its map alone: see <see cref="CourseLibrary.Entry.Summary"/>). Stops if the list changes or it's asked again.
+    /// </summary>
+    private void LoadCourseSummaries()
+    {
+        _summaries?.Cancel();
+        var cancel = (_summaries = new CancellationTokenSource()).Token;
+        var all = CourseLibrary.All;
+        Task.Run(() =>
+        {
+            for (int i = 0; i < all.Count && !cancel.IsCancellationRequested; i++)
+            {
+                string stats;
+                try { stats = all[i].Summary().ToString(); }
+                catch (Exception ex) { stats = $"Couldn't load: {ex.Message}"; }
+                int index = i;
+                Post(() => { if (!cancel.IsCancellationRequested && ReferenceEquals(CourseLibrary.All, all)) _hud.MainMenu.SetCourseSummary(index, stats); });
+            }
+        }, cancel);
     }
 
     // ---- in-game menu ------------------------------------------------------------------------

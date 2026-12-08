@@ -135,16 +135,24 @@ a connector to hand, `tools\send-openconnect-shot.ps1` sends a test shot the sam
 
 ## Main menu and in-game menu
 
-**Main menu** (where the app opens, under the Grimes Golf Simulator logo): a list of buttons down the left, each with an icon, for **Resume Round**
-(shown when a round is unfinished, with its course, game, hole and players), **New Round** (a list of courses with
-their holes, par, length and a short description, and the **Player List** on the right, where changes apply straight
-away: **Add** picks a saved guest or adds a new player, with **Game Setup**, below, under it; then **Start Round**),
-**Practice**, **Games** (below), **Online Round** (while online play is still in testing, only in debug builds), **History** (below) and
-**Settings**. **Practice** opens **Practice Options**: **Range** (the driving range), the **Putting Green** and the
-**Chipping Green** (see [Practice greens](#practice-greens); **Back**, bottom left, or Esc returns). **Quit** is at the
-bottom left of the main menu. At the bottom right, the launch monitor's status, with a button for the monitor drawer
-("Connection…", which reads "Connected" once a monitor is, with the card's border turned green); the version is under
-the logo. New Round and Resume Round show a
+**Main menu** (where the app opens). Every menu page (this one, New Round, Practice, Games, Settings and History) has
+the same bar along the top: the Grimes Golf Simulator logo at the left, and at the right the **launch monitor**'s
+status (amber, with **Connect**, until one is connected, then green with its name; it opens the monitor drawer), your
+player (opens the home player's name, hand and club distances) and **Settings** (the sliders button). The big picture on
+the left shows a hole from one of the courses, changing every few seconds, with **New Round** on it and, when a round is
+unfinished, **Resume round** (with its course and hole) beside it. Under the picture, **Practice**, **Games** (below)
+and **Online Round** (while online play is still in testing, only in debug builds). On the right, **Recent rounds**:
+your last seven finished rounds with their date, holes, score to par and strokes; **History** (below) opens them all.
+**Quit** is at the bottom left, the version at the bottom right.
+
+**New Round**: on the left, a grid of courses, each with its town and state, a short description, and its holes, par
+and length (the one picked is lit green); type in **Search** to find a course by its name, town or state, or pick one
+state from the list beside it; **Get More Courses** is above the grid. On the right, the **Player List**, where
+changes apply straight away (**Add** picks a saved guest or adds a new player), and **Game Setup** under it; **Start
+Round** is at the bottom right. Closest to the Pin's setup (under **Games**) is laid out the same way. **Practice**
+opens a page of three big cards: **Range** (the driving range), the **Putting Green** and the **Chipping Green** (see
+[Practice greens](#practice-greens)); the round **Back** button under the top bar, or Esc, returns. **Games**, **Settings** and **History** are
+full pages in the same look, each with Back at the top left. New Round and Resume Round show a
 **loading screen** (the logo, the course's logo and what's being loaded) while the course map, elevation and 3D
 world are built.
 

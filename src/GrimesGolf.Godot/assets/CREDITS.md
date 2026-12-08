@@ -13,6 +13,10 @@ All assets here are CC0 (public domain): no attribution is required, but it's re
 Each course's `horizon.dem` and `horizon.cover` (the land around it) come from the USGS 3D Elevation Program and the
 USGS Annual National Land Cover Database, both public domain, fetched by `tools/fetch-horizon.ps1`.
 
+`home/*.jpg` (the home screen's pictures) are screenshots of the app itself, one hole from each of five courses (taken
+with `--scenery-only`, see `Main.cs`): the courses are mapped from OpenStreetMap (© OpenStreetMap contributors, ODbL)
+with USGS 3DEP elevation and trees, as the courses themselves are.
+
 The sky on Medium and up is drawn by a shader (`SkyDome.cs`); the Kloofendal photograph above is the Low preset's and the iPad's sky. The built-in trees are generated in code (`TreeFactory.cs`); the modeled ones are described below. Sounds are too (`SoundSynth.cs`), not from recordings.
 
 ## Tree models (`scenery/trees`, not kept in git)

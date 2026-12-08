@@ -18,10 +18,8 @@ public partial class MainMenu
     /// <summary>Start Game was pressed on Closest to the Pin's setup, with everything chosen.</summary>
     public event Action<ClosestToPinSetup>? ClosestToPinStarted;
 
-    private VBoxContainer _gamesBody = null!;
-    private MenuCard _games = null!;
-
-    private VBoxContainer _pinLeft = null!, _pinRight = null!, _pinCourseList = null!, _pinHoleButtons = null!, _pinTeeButtons = null!;
+    private VBoxContainer _pinLeft = null!, _pinRight = null!, _pinHoleButtons = null!, _pinTeeButtons = null!;
+    private GridContainer _pinCourseGrid = null!;
     private ScrollContainer _pinCourseScroll = null!;
     private Label _pinHoleNote = null!, _pinPlayersNote = null!;
     private Button _pinStart = null!, _pinAltitude = null!;
@@ -37,32 +35,18 @@ public partial class MainMenu
 
     // ---- the Games page ----
 
-    /// <summary>The Games page's buttons (the page itself shares the home page's layout, see <c>BuildHomePage</c>).</summary>
-    private void BuildGamesBody(VBoxContainer page)
+    /// <summary>The Games page: a card for each game (the ones not made yet are dimmed, "Coming soon").</summary>
+    private void BuildGamesPage()
     {
-        _gamesBody = new VBoxContainer { Visible = false, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
-        _gamesBody.AddThemeConstantOverride("separation", ButtonGap);
-        page.AddChild(_gamesBody);
-        _gamesBody.AddChild(UiTheme.Text("Games", 26, UiTheme.Ink, bold: true));
-        var pin = Card("Closest to the Pin", Glyph.ClosestToPin, "Up to six players take turns hitting at a par 3: the closest shot wins", ShowPinSetup);
-        var drive = Card("Long Drive", Glyph.LongDrive, "A drive down a fairway grid: the longest one in the grid wins", null);
-        drive.Disabled = true;
-        drive.SetNote("Coming soon");
-        var putt = Card("Putt Putt", Glyph.PuttPutt, "A kid-friendly 18-hole putt-putt course", null);
-        putt.Disabled = true;
-        putt.SetNote("Coming soon");
-        foreach (var card in new[] { pin, drive, putt }) _gamesBody.AddChild(card);
-        _pinCard = pin;
+        _gamesPage = NewCardPage("Games", "Skills challenges and party games for the whole group");
+        _gamesPage.AddCard("Closest to the Pin", "Up to six players take turns hitting at a par 3: the closest shot wins", Glyph.ClosestToPin,
+            "Pick a par 3, the players and the conditions", ShowPinSetup);
+        _gamesPage.AddCard("Long Drive", "A drive down a fairway grid: the longest one in the grid wins", Glyph.LongDrive, "", null, "Coming soon");
+        _gamesPage.AddCard("Putt Putt", "A kid-friendly 18-hole putt-putt course", Glyph.PuttPutt, "", null, "Coming soon");
     }
-
-    private MenuCard _pinCard = null!;
 
     /// <summary>Games: the list of games.</summary>
-    public void ShowGames()
-    {
-        ShowCardPage(home: false, _gamesBody);
-        _pinCard.GrabFocus();
-    }
+    public void ShowGames() => ShowCardPage(_gamesPage);
 
     /// <summary>Straight to the Games page (to check how it looks).</summary>
     public void OpenGamesPage()
@@ -90,78 +74,54 @@ public partial class MainMenu
         _pinTee = _pin.Tee;
     }
 
-    private void BuildPinPage(VBoxContainer column)
+    /// <summary>The setup's left side: the course (the same cards as New Round's), then which par 3 and from which tee.</summary>
+    private void BuildPinPage(VBoxContainer left)
     {
-        _pinLeft = new VBoxContainer { Visible = false };
-        _pinLeft.AddThemeConstantOverride("separation", 10);
-        column.AddChild(_pinLeft);
-        _pinLeft.AddChild(UiTheme.Text("Closest to the Pin", 26, UiTheme.Ink, bold: true));
-        _pinLeft.AddChild(UiTheme.Caption("Course"));
-        _pinCourseScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
-        _pinCourseList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _pinCourseList.AddThemeConstantOverride("separation", 6);
-        _pinCourseScroll.AddChild(_pinCourseList);
-        _pinLeft.AddChild(_pinCourseScroll);
+        _pinLeft = new VBoxContainer { Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill };
+        _pinLeft.AddThemeConstantOverride("separation", 24);
+        left.AddChild(_pinLeft);
 
-        _pinLeft.AddChild(UiTheme.Caption("Par 3"));
+        var courseCard = SetupCard("Course", out var cv, out _, 22, 20);
+        courseCard.SizeFlagsVertical = SizeFlags.ExpandFill;
+        _pinLeft.AddChild(courseCard);
+        _pinCourseScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true,
+                                                 SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 120) };
+        _pinCourseGrid = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _pinCourseGrid.AddThemeConstantOverride("h_separation", 12);
+        _pinCourseGrid.AddThemeConstantOverride("v_separation", 12);
+        _pinCourseScroll.AddChild(_pinCourseGrid);
+        _pinCourseScroll.Resized += () => _pinCourseGrid.Columns = _pinCourseScroll.Size.X >= 3 * 250 ? 3 : 2;
+        cv.AddChild(_pinCourseScroll);
+
+        _pinLeft.AddChild(SetupCard("Hole", out var hv, out _));
+        hv.AddChild(UiTheme.Caption("Par 3"));
         _pinHoleButtons = new VBoxContainer();
-        _pinLeft.AddChild(_pinHoleButtons);
-        _pinLeft.AddChild(UiTheme.Caption("Tee box"));
+        hv.AddChild(_pinHoleButtons);
+        hv.AddChild(UiTheme.Caption("Tee box"));
         _pinTeeButtons = new VBoxContainer();
-        _pinLeft.AddChild(_pinTeeButtons);
-        _pinHoleNote = Note(_pinLeft);
-
-        var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 10);
-        _pinStart = new Button { Text = "Start Game", ThemeTypeVariation = "PrimaryButton", CustomMinimumSize = new Vector2(220, 54) };
-        _pinStart.AddThemeFontSizeOverride("font_size", 20);
-        _pinStart.Pressed += StartPin;
-        buttons.AddChild(_pinStart);
-        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        var back = new Button { Text = "Back", ThemeTypeVariation = "FlatButton", CustomMinimumSize = new Vector2(0, 54), TooltipText = "Back to the games  [Esc, gamepad B]" };
-        back.Pressed += ShowGames;
-        buttons.AddChild(back);
-        _pinLeft.AddChild(buttons);
+        hv.AddChild(_pinTeeButtons);
+        _pinHoleNote = Note(hv);
     }
 
-    private void BuildPinRight()
+    private void BuildPinRight(VBoxContainer right)
     {
-        _pinRight = new VBoxContainer { Visible = false };
-        _pinRight.AddThemeConstantOverride("separation", 10);
-        _pinRight.AnchorLeft = 0.5075f;
-        _pinRight.AnchorRight = 0.97f;
-        _pinRight.AnchorBottom = 1;
-        _pinRight.OffsetTop = 36;
-        _pinRight.OffsetBottom = -40;
-        AddChild(_pinRight);
+        _pinRight = new VBoxContainer { Visible = false, SizeFlagsVertical = SizeFlags.ExpandFill };
+        _pinRight.AddThemeConstantOverride("separation", 24);
+        right.AddChild(_pinRight);
 
-        var playerPanel = new PanelContainer();
-        playerPanel.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Card, 12, 1, 18, 14));
-        _pinRight.AddChild(playerPanel);
-        var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 10);
-        playerPanel.AddChild(v);
-        var head = new HBoxContainer();
-        var title = UiTheme.Text($"Players (up to {ClosestToPinGame.MaxPlayers})", 24, UiTheme.Ink, bold: true);
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        title.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        head.AddChild(title);
-        v.AddChild(head);
+        _pinRight.AddChild(SetupCard($"Players (up to {ClosestToPinGame.MaxPlayers})", out var v, out var head));
         _pinPlayerList = new PlayerListEditor { AddButtonHost = head, MaxPlayers = ClosestToPinGame.MaxPlayers };
         _pinPlayerList.SaveGuest += g => GuestSaved?.Invoke(g);
         _pinPlayerList.Changed += () => { _pinGolfers = _pinPlayerList.Golfers; RefreshPinNotes(); };
         v.AddChild(_pinPlayerList);
 
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, SizeFlagsVertical = SizeFlags.ExpandFill };
-        var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkBegin };
-        card.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Card, 12, 1, 18, 14));
-        var s = new VBoxContainer();
-        s.AddThemeConstantOverride("separation", 5);
-        card.AddChild(s);
+        var card = SetupCard("Game Setup", out var s, out _);
+        card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        s.AddThemeConstantOverride("separation", 6);
         scroll.AddChild(card);
         _pinRight.AddChild(scroll);
 
-        s.AddChild(UiTheme.Text("Game Setup", 24, UiTheme.Ink, bold: true));
         Row(s, "Shots each", ClosestToPinSetup.ShotChoices, n => n.ToString(), () => _pin.Shots, n => _pin = _pin with { ShotsEach = n },
             n => $"{n} shot{(n == 1 ? "" : "s")} for every player", RefreshPinNotes);
         Row(s, "Shot order", Enum.GetValues<ShotOrder>(), o => o == ShotOrder.TakeTurns ? "Take turns" : "All in a row", () => _pin.Order, o => _pin = _pin with { Order = o },
@@ -201,30 +161,25 @@ public partial class MainMenu
 
     private void ShowPinSetup()
     {
-        _homePage.Visible = false;
-        _courses.Visible = false;
-        _newGameRight.Visible = false;
-        _shade.Visible = true;
-        _columnMargin.Visible = true;
-        MoveChrome(toHomePage: false);
-        _pinLeft.Visible = true;
-        _pinRight.Visible = true;
+        ShowSetupPage(round: false);
         _pinCourse = Math.Clamp(_pinCourse, 0, Math.Max(0, _cards.Count - 1));
         foreach (var sync in _syncRows) sync();
 
-        foreach (var c in _pinCourseList.GetChildren()) c.Free();
+        foreach (var c in _pinCourseGrid.GetChildren()) c.Free();
         var group = new ButtonGroup();
         for (int i = 0; i < _cards.Count; i++)
         {
             int index = i;
-            var b = new Button { Text = _cards[i].Name, ToggleMode = true, ButtonGroup = group, ThemeTypeVariation = "TabButton",
-                                 Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 48) };
-            b.AddThemeFontSizeOverride("font_size", 19);
-            b.Toggled += on => { if (on) SelectPinCourse(index); };
-            _pinCourseList.AddChild(b);
+            var tile = new CourseTile(_cards[i], group);
+            tile.SetStats(TileStats(i));
+            tile.Button.Toggled += on => { if (on) SelectPinCourse(index); };
+            _pinCourseGrid.AddChild(tile);
         }
-        _pinCourseScroll.CustomMinimumSize = new Vector2(0, Math.Min(Math.Max(_cards.Count, 1), 3) * 54);
-        if (_cards.Count > 0) ((Button)_pinCourseList.GetChild(_pinCourse)).SetPressedNoSignal(true);
+        if (_cards.Count > 0)
+        {
+            ((CourseTile)_pinCourseGrid.GetChild(_pinCourse)).Button.ButtonPressed = true;   // (lights it; picking the course it's on changes nothing)
+            CourseSummariesWanted?.Invoke();
+        }
         _pinHolesFrom = null;
         SelectPinCourse(_pinCourse);
         _pinStart.GrabFocus();
@@ -235,7 +190,7 @@ public partial class MainMenu
         if (index >= _cards.Count) { RefreshPinHoles(); return; }
         if (index != _pinCourse) { _pinCourse = index; _pinHole = 0; _pinTee = -1; }
         if (!_stats.ContainsKey(index)) CourseStatsWanted?.Invoke(index);
-        if (_pinCourseList.GetChildCount() > index) _pinCourseScroll.EnsureControlVisible((Control)_pinCourseList.GetChild(index));
+        if (_pinCourseGrid.GetChildCount() > index) _pinCourseScroll.EnsureControlVisible((Control)_pinCourseGrid.GetChild(index));
         RefreshPinHoles();
     }
 

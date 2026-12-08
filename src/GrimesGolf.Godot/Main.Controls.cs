@@ -133,15 +133,17 @@ public partial class Main
             return;
         }
         // History: the same.
+        // (The monitor drawer can be opened over History or the settings from their top bar: Esc / B closes it first.)
         if (_hud.History.IsOpen)
         {
-            if (CommandFor(e) is Command.Back) { _hud.History.Close(); GetViewport().SetInputAsHandled(); }
+            if (CommandFor(e) is Command.Back) { if (_hud.DrawerOpen) _hud.ToggleDrawer(); else _hud.History.Close(); GetViewport().SetInputAsHandled(); }
             return;
         }
         // Settings open, or typing in a text box: let the UI have everything (gamepad and arrows move between fields).
         if (_hud.SettingsOpen)
         {
-            if (CommandFor(e) is Command.Back or Command.Settings) { _hud.CloseSettings(); GetViewport().SetInputAsHandled(); }
+            if (CommandFor(e) is Command.Back && _hud.DrawerOpen) { _hud.ToggleDrawer(); GetViewport().SetInputAsHandled(); }
+            else if (CommandFor(e) is Command.Back or Command.Settings) { _hud.CloseSettings(); GetViewport().SetInputAsHandled(); }
             return;
         }
         if (GetViewport().GuiGetFocusOwner() is LineEdit line)

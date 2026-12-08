@@ -24,21 +24,16 @@ public partial class MainMenu
     /// <summary>Puts every row's buttons back to match <see cref="_setup"/>.</summary>
     private readonly List<Action> _syncRows = new();
 
-    private const float MenuWidth = 560;
-
     /// <summary>Game Setup, filling what the player list leaves of the column. It scrolls if it doesn't fit (large text, four players).</summary>
     private void BuildSetupCard(VBoxContainer column)
     {
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, SizeFlagsVertical = SizeFlags.ExpandFill };
-        var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkBegin };
-        card.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Card, 12, 1, 18, 14));
-        var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 5);
-        card.AddChild(v);
+        var card = SetupCard("Game Setup", out var v, out _);
+        card.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        v.AddThemeConstantOverride("separation", 6);
         scroll.AddChild(card);
         column.AddChild(scroll);
 
-        v.AddChild(UiTheme.Text("Game Setup", 24, UiTheme.Ink, bold: true));
         var types = Row(v, "Game type", Enum.GetValues<GameType>(), GameSetup.Name, () => _setup.Type, t => _setup = _setup with { Type = t },
             t => t switch
             {
@@ -137,7 +132,7 @@ public partial class MainMenu
     /// <summary>Esc / B: from a game's setup back to the games, from any other page back to the menu.</summary>
     public void Back()
     {
-        if (_pinLeft.Visible) ShowGames();
+        if (_setupPage.Visible && _pinLeft.Visible) ShowGames();
         else ShowHome();
     }
 

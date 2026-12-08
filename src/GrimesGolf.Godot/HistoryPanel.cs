@@ -12,7 +12,7 @@ public partial class HistoryPanel : Control
 {
     public event Action? Closed;
 
-    private Button _roundsTab = null!, _practiceTab = null!, _close = null!;
+    private Button _roundsTab = null!, _practiceTab = null!;
     private VBoxContainer _list = null!, _detail = null!;
     private ScrollContainer _detailScroll = null!;
     private ButtonGroup _itemGroup = new();
@@ -24,64 +24,70 @@ public partial class HistoryPanel : Control
     public override void _Ready()
     {
         Visible = false;
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        MouseFilter = MouseFilterEnum.Stop;
-        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.55f), MouseFilter = MouseFilterEnum.Ignore };
-        dim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(dim);
+        HomeLook.AddBackdrop(this);
+        var page = HomeLook.AddPage(this, 26);
+        page.AddChild(new TopBar());
 
-        // Most of the screen, so an 18-hole card and a full bag of clubs fit at large text sizes.
-        var panel = new PanelContainer { AnchorLeft = 0.06f, AnchorRight = 0.94f, AnchorTop = 0.07f, AnchorBottom = 0.93f };
-        panel.AddThemeStyleboxOverride("panel", UiTheme.Box(new Color(UiTheme.Bar, 1), 16, 1, 24));
-        AddChild(panel);
-
-        var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 12);
-        panel.AddChild(v);
-
-        var head = new HBoxContainer();
-        head.AddThemeConstantOverride("separation", 8);
-        var title = UiTheme.Text("History", 26, UiTheme.Ink, bold: true);
-        title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        head.AddChild(title);
+        var head = HomeLook.Header("History", "Finished rounds with their scorecards, and practice by day with your averages per club",
+            "Back to the menu  [Esc, gamepad B]", Close, out _);
+        // Rounds and Practice, as one pill with the picked half filled green.
+        var tabsPill = new PanelContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var pillBox = HomeLook.Pill();
+        pillBox.SetContentMarginAll(5);
+        tabsPill.AddThemeStyleboxOverride("panel", pillBox);
+        var tabRow = new HBoxContainer();
+        tabRow.AddThemeConstantOverride("separation", 4);
+        tabsPill.AddChild(tabRow);
         var tabs = new ButtonGroup();
         _roundsTab = Tab("Rounds", "Finished rounds and their scorecards", tabs);
         _roundsTab.Toggled += on => { if (on) ShowRounds(); };
-        head.AddChild(_roundsTab);
+        tabRow.AddChild(_roundsTab);
         _practiceTab = Tab("Practice", "Shots by day, with each player's averages per club", tabs);
         _practiceTab.Toggled += on => { if (on) ShowDays(); };
-        head.AddChild(_practiceTab);
-        v.AddChild(head);
+        tabRow.AddChild(_practiceTab);
+        head.AddChild(tabsPill);
+        page.AddChild(head);
 
+        // The list on the left, what's picked in it on the right (most of the screen, so an 18-hole card and a full bag of
+        // clubs fit at large text sizes).
         var body = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 16);
-        var listScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, CustomMinimumSize = new Vector2(370, 0) };
+        body.AddThemeConstantOverride("separation", 28);
+        var listCard = new PanelContainer { CustomMinimumSize = new Vector2(440, 0) };
+        listCard.AddThemeStyleboxOverride("panel", HomeLook.Card(12, 12));
+        var listScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true };
         _list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _list.AddThemeConstantOverride("separation", 6);
+        _list.AddThemeConstantOverride("separation", 4);
         listScroll.AddChild(_list);
-        body.AddChild(listScroll);
-        _detailScroll = new ScrollContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Auto };
-        var detailBox = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
-        detailBox.AddThemeStyleboxOverride("panel", UiTheme.Box(UiTheme.Card, 12, 1, 18));
-        _detail = new VBoxContainer();
-        _detail.AddThemeConstantOverride("separation", 10);
-        detailBox.AddChild(_detail);
-        _detailScroll.AddChild(detailBox);
-        body.AddChild(_detailScroll);
-        v.AddChild(body);
-
-        var buttons = new HBoxContainer();
-        buttons.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        _close = new Button { Text = "Done", ThemeTypeVariation = "FlatButton", CustomMinimumSize = new Vector2(120, 48), TooltipText = "Back to the menu  [Esc, gamepad B]" };
-        _close.Pressed += Close;
-        buttons.AddChild(_close);
-        v.AddChild(buttons);
+        listCard.AddChild(listScroll);
+        body.AddChild(listCard);
+        var detailCard = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        detailCard.AddThemeStyleboxOverride("panel", HomeLook.Card(34, 28));
+        _detailScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Auto };
+        _detail = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _detail.AddThemeConstantOverride("separation", 12);
+        _detailScroll.AddChild(_detail);
+        detailCard.AddChild(_detailScroll);
+        body.AddChild(detailCard);
+        page.AddChild(body);
     }
 
     private static Button Tab(string text, string tooltip, ButtonGroup group)
     {
-        var b = new Button { Text = text, TooltipText = tooltip, ToggleMode = true, ButtonGroup = group, ThemeTypeVariation = "TabButton", CustomMinimumSize = new Vector2(130, 44) };
+        var b = new Button { Text = text, TooltipText = tooltip, ToggleMode = true, ButtonGroup = group, CustomMinimumSize = new Vector2(140, 46) };
         b.AddThemeFontSizeOverride("font_size", 18);
+        b.AddThemeFontOverride("font", UiTheme.Bold);
+        StyleBoxFlat Look(Color bg) => UiTheme.Box(bg, 23, 0, 0, 22);
+        b.AddThemeStyleboxOverride("normal", Look(new Color(1, 1, 1, 0)));
+        b.AddThemeStyleboxOverride("hover", Look(new Color(1, 1, 1, 0.07f)));
+        b.AddThemeStyleboxOverride("pressed", Look(UiTheme.Accent));
+        b.AddThemeStyleboxOverride("hover_pressed", Look(UiTheme.AccentHover));
+        var focus = Look(new Color(0, 0, 0, 0));
+        focus.SetBorderWidthAll(2);
+        focus.BorderColor = new Color(1, 1, 1, 0.85f);
+        b.AddThemeStyleboxOverride("focus", focus);
+        foreach (var name in new[] { "font_color", "font_focus_color" }) b.AddThemeColorOverride(name, UiTheme.Muted);
+        b.AddThemeColorOverride("font_hover_color", UiTheme.Ink);
+        foreach (var name in new[] { "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(name, HomeLook.DarkInk);
         return b;
     }
 
@@ -114,15 +120,18 @@ public partial class HistoryPanel : Control
         ClearList();
         if (_rounds.Count == 0)
         {
-            Empty("No finished rounds yet", "A round is kept here when its last hole is played. Unfinished rounds are under Resume Game.");
+            Empty("No finished rounds yet", "A round is kept here when its last hole is played. An unfinished round is under Resume round on the home screen.");
             _roundsTab.GrabFocus();
             return;
         }
         foreach (var r in _rounds)
         {
-            // One player: their score; more: how many (the scores are on the right, they'd be cut off here).
-            string who = r.Players.Length == 1 && History.Totals(r)[0] is var t ? $"{t.Strokes} ({Hud.ToPar(t.ToPar)})" : $"{r.Players.Length} players";
-            AddItem($"{Short(r.Course)}\n{r.Started:ddd d MMM yyyy}  ·  {who}", () => ShowRound(r));
+            // One player: their score at the right; more: how many (their scores are in the scorecard).
+            string holes = $"{r.Pars.Length} hole{(r.Pars.Length == 1 ? "" : "s")}";
+            if (r.Players.Length == 1 && History.Totals(r)[0] is var t)
+                AddItem(Short(r.Course), $"{r.Started:ddd d MMM yyyy}  ·  {holes}", t.Strokes.ToString(), Hud.ToPar(t.ToPar), () => ShowRound(r));
+            else
+                AddItem(Short(r.Course), $"{r.Started:ddd d MMM yyyy}  ·  {holes}  ·  {r.Players.Length} players", null, null, () => ShowRound(r));
         }
     }
 
@@ -167,11 +176,13 @@ public partial class HistoryPanel : Control
             return;
         }
         foreach (var d in _days)
-            AddItem($"{d.Day:ddd d MMM yyyy}\n{ShotCount(d)}  ·  {string.Join(", ", d.Places.Select(Short))}", () => ShowDay(d));
+        {
+            bool monitor = d.MonitorShots > 0;
+            int shots = monitor ? d.MonitorShots : d.ScreenShots;
+            AddItem($"{d.Day:ddd d MMM yyyy}", string.Join(", ", d.Places.Select(Short)), shots.ToString(),
+                    monitor ? (shots == 1 ? "shot" : "shots") : "on-screen", () => ShowDay(d));
+        }
     }
-
-    private static string ShotCount(ShotDay d) =>
-        d.MonitorShots > 0 ? $"{d.MonitorShots} shot{(d.MonitorShots == 1 ? "" : "s")}" : $"{d.ScreenShots} on-screen";
 
     private void ShowDay(ShotDay d)
     {
@@ -220,16 +231,45 @@ public partial class HistoryPanel : Control
 
     // ---- shared ------------------------------------------------------------------------------
 
-    private void AddItem(string text, Action show)
+    /// <summary>A row of the list, as the home screen's Recent rounds: the name and a line under it, and a number at the right (with a word under it).</summary>
+    private void AddItem(string title, string detail, string? number, string? numberNote, Action show)
     {
-        var b = new Button { Text = text, ToggleMode = true, ThemeTypeVariation = "TabButton", Alignment = HorizontalAlignment.Left,
-                             CustomMinimumSize = new Vector2(0, 62), ClipText = true };
-        b.AddThemeFontSizeOverride("font_size", 16);
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 12);
+        var text = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
+        text.AddThemeConstantOverride("separation", 2);
+        var name = UiTheme.Text(title, 17, UiTheme.Ink, bold: true);
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        text.AddChild(name);
+        var line = UiTheme.Text(detail, 14, UiTheme.Muted);
+        line.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        text.AddChild(line);
+        row.AddChild(text);
+        if (number != null)
+        {
+            var score = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
+            score.AddThemeConstantOverride("separation", -4);
+            var big = UiTheme.Text(number, 26, UiTheme.Ink, bold: true);
+            big.HorizontalAlignment = HorizontalAlignment.Right;
+            score.AddChild(big);
+            if (numberNote != null)
+            {
+                var small = UiTheme.Text(numberNote, 13, UiTheme.Muted);
+                small.HorizontalAlignment = HorizontalAlignment.Right;
+                score.AddChild(small);
+            }
+            row.AddChild(score);
+        }
+        var look = UiTheme.Box(new Color(1, 1, 1, 0), 12, 1, 0);
+        look.BorderColor = new Color(1, 1, 1, 0);
+        var item = new ClickCard(row, look, 16, 10);
+        var b = item.Button;
+        b.ToggleMode = true;
         b.ButtonGroup = _itemGroup;
         // Moving through the list shows each item, so a gamepad needs no extra press.
         b.FocusEntered += () => b.ButtonPressed = true;
         b.Toggled += on => { if (on) show(); };
-        _list.AddChild(b);
+        _list.AddChild(item);
         if (_list.GetChildCount() == 1)
         {
             b.ButtonPressed = true;
@@ -245,15 +285,18 @@ public partial class HistoryPanel : Control
 
     private void Heading(string title, string subtitle)
     {
-        _detail.AddChild(UiTheme.Text(title, 24, UiTheme.Ink, bold: true));
+        var name = UiTheme.Text(title, 30, UiTheme.Ink, bold: true);
+        name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _detail.AddChild(name);
         _detail.AddChild(Note(subtitle));
         _detail.AddChild(new ColorRect { Color = UiTheme.Accent, CustomMinimumSize = new Vector2(90, 3), SizeFlagsHorizontal = SizeFlags.ShrinkBegin });
+        _detail.AddChild(new Control { CustomMinimumSize = new Vector2(0, 4) });
         _detailScroll.ScrollVertical = 0;
     }
 
     private static Label Note(string text)
     {
-        var l = UiTheme.Text(text, 15, UiTheme.Muted);
+        var l = UiTheme.Text(text, 16, UiTheme.Muted);
         l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         return l;
     }
