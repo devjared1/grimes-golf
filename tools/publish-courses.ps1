@@ -72,8 +72,11 @@ finally {
 
 # The zips first: a new catalog must never list one that isn't up yet.
 $zips = @(Get-ChildItem "$Out/*.zip")
-if ($zips) {
-    gh release upload courses $zips.FullName --clobber
+# (A few at a time: hundreds of paths at once are too long for a Windows command line.)
+for ($i = 0; $i -lt $zips.Count; $i += 50) {
+    $batch = @($zips | Select-Object -Skip $i -First 50)
+    Write-Host "Uploading $($i + 1)-$($i + $batch.Count) of $($zips.Count)"
+    gh release upload courses $batch.FullName --clobber
     if ($LASTEXITCODE -ne 0) { throw "Couldn't upload the courses; the catalog wasn't changed." }
 }
 gh release upload courses "$Out/catalog.json" --clobber
