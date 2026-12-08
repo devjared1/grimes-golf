@@ -5,8 +5,8 @@
 .DESCRIPTION
   Reads a CSV with the columns Id, Name, Place and Bbox (as make-course.ps1 takes them; any other columns are ignored)
   and runs make-course.ps1 for each row whose courses/<Id>/course.json doesn't exist yet. A failed course doesn't stop
-  the rest. Each course's output goes to courses/_logs/<Id>.log, and one line per course (when, id, result, seconds,
-  why it failed) is added to courses/_logs/runs.csv, so a run that's stopped can be started again and carries on.
+  the rest. Each course's output goes to courses/.logs/<Id>.log, and one line per course (when, id, result, seconds,
+  why it failed) is added to courses/.logs/runs.csv, so a run that's stopped can be started again and carries on.
 
   -Only makes just the courses with those ids, again if they're already made (their version goes up). -Limit makes at
   most that many courses this time. -NoTreesOnFail makes a course whose run failed again without
@@ -30,7 +30,8 @@ $ErrorActionPreference = "Stop"
 # there, which put the courses in C:\courses.)
 if (-not $Out) { $Out = Join-Path $PSScriptRoot "../courses" }
 $Out = [System.IO.Path]::GetFullPath($Out)
-$logs = Join-Path $Out "_logs"
+# (A dot in front, so publishing and the app don't take it for a course.)
+$logs = Join-Path $Out ".logs"
 New-Item -ItemType Directory -Force $logs | Out-Null
 $runs = Join-Path $logs "runs.csv"
 
@@ -61,6 +62,9 @@ function Make($c, [bool]$noTrees) {
     }
     $made = -not $why -and (Test-Path (Join-Path $Out "$($c.Id)/course.json"))
     if (-not $made -and -not $why) { $why = "no course.json was written" }
+    # (A failed course can leave its folder behind empty, which publishing would stop at.)
+    $folder = Join-Path $Out $c.Id
+    if (-not $made -and (Test-Path $folder) -and -not (Get-ChildItem -Force $folder)) { Remove-Item $folder }
     [pscustomobject]@{ Made = $made; Seconds = [int]$clock.Elapsed.TotalSeconds; Why = $why }
 }
 
