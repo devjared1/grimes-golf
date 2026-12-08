@@ -28,8 +28,8 @@ public sealed record RecentRound(string Course, string Detail, string Score)
 /// <summary>
 /// The screen the app opens on. Along the top, the <see cref="TopBar"/> (the logo, the launch monitor, the home player
 /// and Settings). On the left, pictures of the courses that change every few seconds, with New Round and (when a round is
-/// unfinished) Resume round over them, and cards for Practice, Games and Online Round under them. On the right, the last
-/// few finished rounds (History opens them all). Quit at the bottom left, the version at the bottom right.
+/// unfinished) Resume round over them, and cards for Practice, Games and Online Round under them. On the right, the
+/// home player's stats (<see cref="PlayerStats"/>) and the last few finished rounds (History opens them all). Quit at the bottom left, the version at the bottom right.
 /// Works with a mouse, keyboard or gamepad: every part is a button.
 /// </summary>
 public partial class HomeScreen : Control
@@ -44,8 +44,8 @@ public partial class HomeScreen : Control
     };
     private const double SlideSeconds = 7, FadeSeconds = 1.5;
     private const int HeroButtonHeight = 68;
-    /// <summary>How many finished rounds Recent rounds lists (it has the whole right column).</summary>
-    public const int RecentCount = 7;
+    /// <summary>How many finished rounds Recent rounds lists (under Stats in the right column).</summary>
+    public const int RecentCount = 4;
 
     private static readonly Color Background = HomeLook.Background;
     private static readonly Color CardColor = HomeLook.CardColor;
@@ -60,6 +60,7 @@ public partial class HomeScreen : Control
     private readonly ClickCard _resume, _online;
     private readonly Label _resumeNote, _version;
     private readonly VBoxContainer _rounds;
+    private readonly List<StatCircle> _stats = new();
     private readonly Button _update;
     private string? _updatePage;
 
@@ -155,6 +156,44 @@ public partial class HomeScreen : Control
         _online.Visible = false;
         cards.AddChild(_online);
 
+        // The home player's averages, each in a circle coloured by how it compares.
+        var stats = new PanelContainer();
+        stats.AddThemeStyleboxOverride("panel", Card(26, 22));
+        right.AddChild(stats);
+        var sv = new VBoxContainer();
+        sv.AddThemeConstantOverride("separation", 16);
+        stats.AddChild(sv);
+        var shead = new HBoxContainer();
+        var stitle = UiTheme.Text("Stats", 22, UiTheme.Ink, bold: true);
+        stitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        shead.AddChild(stitle);
+        foreach (var (word, rating) in new[] { ("Good", StatRating.Good), ("Average", StatRating.Average), ("Poor", StatRating.Poor) })
+        {
+            var key = new HBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            key.AddThemeConstantOverride("separation", 5);
+            var dot = new Panel { CustomMinimumSize = new Vector2(10, 10), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            dot.AddThemeStyleboxOverride("panel", UiTheme.Box(RatingColor(rating), 5, 0, 0));
+            key.AddChild(dot);
+            key.AddChild(UiTheme.Text(word, 13, UiTheme.Muted));
+            shead.AddChild(UiTheme.Pad(key, 6, 0, mouse: false));
+        }
+        sv.AddChild(shead);
+        var statRows = new VBoxContainer();
+        statRows.AddThemeConstantOverride("separation", 14);
+        sv.AddChild(statRows);
+        for (int row = 0; row < 2; row++)
+        {
+            var line = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            line.AddThemeConstantOverride("separation", 8);
+            statRows.AddChild(line);
+            for (int i = row * 4; i < Math.Min(StatNames.Length, row * 4 + 4); i++)
+            {
+                var stat = new StatCircle(StatNames[i]);
+                _stats.Add(stat);
+                line.AddChild(stat);
+            }
+        }
+
         // The last few finished rounds.
         var recent = new PanelContainer { SizeFlagsVertical = SizeFlags.ExpandFill, ClipContents = true };
         recent.AddThemeStyleboxOverride("panel", Card(26, 22));
@@ -199,6 +238,69 @@ public partial class HomeScreen : Control
         AddChild(_timer);
         LoadSlides();
         SetRecentRounds(Array.Empty<RecentRound>());
+        SetStats(PlayerStats.Empty, null);
+    }
+
+    private static readonly string[] StatNames = { "Rounds", "Score", "Putts", "Fairways", "Greens", "Drive carry", "Ball speed" };
+
+    /// <summary>Good is green, average amber, poor red; a number with no rating (rounds, or none yet) is grey.</summary>
+    private static Color RatingColor(StatRating rating) => rating switch
+    {
+        StatRating.Good => UiTheme.Accent,
+        StatRating.Average => UiTheme.Warn,
+        StatRating.Poor => UiTheme.Danger,
+        _ => new Color(0.24f, 0.29f, 0.27f),
+    };
+
+    /// <summary>The home player's averages (<paramref name="player"/> null: there's no home player).</summary>
+    public void SetStats(PlayerStats s, string? player)
+    {
+        static string Num(double? v, string format = "0") => v is { } x ? x.ToString(format, CultureInfo.InvariantCulture) : "–";
+        string who = player ?? "the home player";
+        (string Value, StatRating Rating, string Tip)[] values =
+        {
+            (Num(s.Rounds > 0 ? s.Rounds : null), StatRating.None, $"Rounds {who} has finished"),
+            (Num(s.Score), s.ScoreRating, $"Average score per 18 holes{(s.ScoreToPar is { } p ? $" ({Hud.ToPar((int)Math.Round(p))})" : "")}. Good: within {PlayerStats.GoodToPar:0} over par; average: within {PlayerStats.AverageToPar:0}"),
+            (Num(s.Putts), s.PuttsRating, $"Putts per 18 holes. Good: {PlayerStats.GoodPutts:0} or fewer; average: {PlayerStats.AveragePutts:0} or fewer"),
+            (s.FairwaysPct is { } f ? $"{f:0}%" : "–", s.FairwaysRating, $"Fairways hit off the tee on par 4s and 5s. Good: {PlayerStats.GoodFairways:0}%; average: {PlayerStats.AverageFairways:0}%"),
+            (s.GreensPct is { } g ? $"{g:0}%" : "–", s.GreensRating, $"Greens in regulation (on the green with two strokes to spare for par). Good: {PlayerStats.GoodGreens:0}%; average: {PlayerStats.AverageGreens:0}%"),
+            (Num(s.DriverCarry), s.CarryRating, $"Average driver carry, in yards. Good: {PlayerStats.GoodCarry:0}; average: {PlayerStats.AverageCarry:0}"),
+            (Num(s.DriverMph), s.MphRating, $"Average ball speed with the driver, in mph. Good: {PlayerStats.GoodMph:0}; average: {PlayerStats.AverageMph:0}"),
+        };
+        for (int i = 0; i < _stats.Count; i++) _stats[i].Set(values[i].Value, RatingColor(values[i].Rating), values[i].Rating == StatRating.None ? UiTheme.Ink : HomeLook.DarkInk, values[i].Tip);
+    }
+
+    /// <summary>A number centred in a coloured circle, with what it is under it.</summary>
+    private sealed partial class StatCircle : VBoxContainer
+    {
+        private const int Diameter = 74;
+        private readonly PanelContainer _circle;
+        private readonly Label _value;
+
+        public StatCircle(string name)
+        {
+            AddThemeConstantOverride("separation", 6);
+            CustomMinimumSize = new Vector2(92, 0);
+            MouseFilter = MouseFilterEnum.Stop;
+            _circle = new PanelContainer { CustomMinimumSize = new Vector2(Diameter, Diameter), SizeFlagsHorizontal = SizeFlags.ShrinkCenter, MouseFilter = MouseFilterEnum.Ignore };
+            AddChild(_circle);
+            _value = UiTheme.Text("", 22, UiTheme.Ink, bold: true);
+            _value.HorizontalAlignment = HorizontalAlignment.Center;
+            _value.VerticalAlignment = VerticalAlignment.Center;
+            _circle.AddChild(_value);
+            var label = UiTheme.Text(name, 14, UiTheme.Muted);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            AddChild(label);
+        }
+
+        public void Set(string value, Color fill, Color ink, string tip)
+        {
+            _circle.AddThemeStyleboxOverride("panel", UiTheme.Box(fill, Diameter / 2, 0, 0));
+            _value.Text = value;
+            _value.AddThemeColorOverride("font_color", ink);
+            _value.AddThemeFontSizeOverride("font_size", value.Length > 3 ? 19 : 22);
+            TooltipText = tip;
+        }
     }
 
     /// <summary>The pictures change only while the home screen is showing.</summary>

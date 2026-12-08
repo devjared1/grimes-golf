@@ -35,7 +35,7 @@ public partial class Main
         SaveSettingsAlways(_settings.WithHome(home with { LaunchMonitor = _detectedMonitor ?? home.LaunchMonitor }));
         _rangePlayer %= _settings.Golfers.Count;
         if (_hud.SettingsOpen) _hud.RefreshSettingsHome(_settings);
-        if (_hud.MainMenu.IsOpen) _hud.MainMenu.SetPlayers(_settings.Golfers, _settings.SavedPlayers, _settings.Home?.Name);
+        if (_hud.MainMenu.IsOpen) { _hud.MainMenu.SetPlayers(_settings.Golfers, _settings.SavedPlayers, _settings.Home?.Name); ShowHomeHistory(); }
         if (!_courseMode) ShowRangePlayer();
         OnClubChanged();   // their hand on the monitor, and their distances on the aim line and power
         _hud.Toast(first ? $"Welcome, {home.Name}" : "Home player saved", UiTheme.Accent);

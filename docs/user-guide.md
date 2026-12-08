@@ -141,8 +141,23 @@ status (amber, with **Connect**, until one is connected, then green with its nam
 player (opens the home player's name, hand and club distances) and **Settings** (the sliders button). The big picture on
 the left shows a hole from one of the courses, changing every few seconds, with **New Round** on it and, when a round is
 unfinished, **Resume round** (with its course and hole) beside it. Under the picture, **Practice**, **Games** (below)
-and **Online Round** (while online play is still in testing, only in debug builds). On the right, **Recent rounds**:
-your last seven finished rounds with their date, holes, score to par and strokes; **History** (below) opens them all.
+and **Online Round** (while online play is still in testing, only in debug builds). On the right, **Stats** and
+**Recent rounds**. Stats are the home player's averages, each in a circle coloured green (good), amber (average) or red
+(poor) next to a typical amateur; point at one to see what it counts and where the lines are:
+
+| Stat | What it is | Good | Average |
+| --- | --- | --- | --- |
+| Rounds | Finished rounds you played (grey: no rating) | | |
+| Score | Strokes per 18 holes (a 9-hole round counts as half) | within 10 over par | within 20 over |
+| Putts | Putts per 18 holes, gimmes and automatic putts included | 32 or fewer | 36 or fewer |
+| Fairways | Tee shots on par 4s and 5s that finished on the fairway | 55% | 40% |
+| Greens | Greens in regulation: on the green with two strokes to spare for par | 40% | 22% |
+| Drive carry | Average driver carry, in yards, on the course and at the range | 240 | 205 |
+| Ball speed | Average ball speed with the driver, in mph | 150 | 132 |
+
+Putts, fairways and greens come from the shots saved during your rounds; on-screen swings don't count toward the
+driver's numbers. A dash means there's nothing to average yet. Recent rounds lists your last four finished rounds with
+their date, holes, score to par and strokes; **History** (below) opens them all.
 **Quit** is at the bottom left, the version at the bottom right.
 
 **New Round**: on the left, a grid of courses, each with its town and state, a short description, and its holes, par

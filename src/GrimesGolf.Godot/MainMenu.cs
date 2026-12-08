@@ -66,6 +66,7 @@ public partial class MainMenu : Control
 
     /// <summary>The last few finished rounds, for the home screen.</summary>
     public void SetRecentRounds(IReadOnlyList<RecentRound> rounds) => _home.SetRecentRounds(rounds);
+    public void SetStats(GrimesGolf.Core.Storage.PlayerStats stats, string? player) => _home.SetStats(stats, player);
 
     public override void _Ready()
     {

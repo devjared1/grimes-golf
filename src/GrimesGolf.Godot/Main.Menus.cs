@@ -50,21 +50,23 @@ public partial class Main
         var courses = CourseLibrary.All.Select(e => new CourseCard(e.Name, e.Description, e.Pack.Name, e.Pack.Place)).ToList();
         _hud.MainMenu.Open(ResumeText(), courses, _courseIndex, _settings.Golfers, _settings.SavedPlayers, _settings.Home?.Name, _settings.Setup);
         _hud.MainMenu.SetClosestToPin(_settings.ClosestToPin);
-        _hud.MainMenu.SetRecentRounds(RecentRounds());
+        ShowHomeHistory();
     }
 
-    /// <summary>The last few finished rounds, as the home player played them, for the home screen.</summary>
-    private IReadOnlyList<RecentRound> RecentRounds()
+    /// <summary>The home screen's Stats (the home player's) and Recent rounds (the last few finished, as the home player played them).</summary>
+    private void ShowHomeHistory()
     {
-        if (_data == null) return Array.Empty<RecentRound>();
+        if (_data == null) return;
+        string? home = _settings.Home?.Name;
         try
         {
-            return _data.LoadRounds().Select(r => RecentRound.Of(r, _settings.Home?.Name, DateTime.Now)).OfType<RecentRound>().Take(HomeScreen.RecentCount).ToList();
+            var rounds = _data.LoadRounds();
+            _hud.MainMenu.SetRecentRounds(rounds.Select(r => RecentRound.Of(r, home, DateTime.Now)).OfType<RecentRound>().Take(HomeScreen.RecentCount).ToList());
+            _hud.MainMenu.SetStats(home == null ? PlayerStats.Empty : PlayerStats.Of(rounds, _data.LoadShots(), home), home);
         }
         catch (Exception ex)
         {
-            Log($"Recent rounds couldn't be read: {ex.Message}");
-            return Array.Empty<RecentRound>();
+            Log($"Recent rounds and stats couldn't be read: {ex.Message}");
         }
     }
 
