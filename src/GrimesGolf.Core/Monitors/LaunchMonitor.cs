@@ -130,9 +130,12 @@ public static class MonitorIdentity
         (choice == LaunchMonitorType.Auto || choice == found) &&
         (string.IsNullOrWhiteSpace(exactName) || string.Equals(name?.Trim(), exactName.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The Garmin product number in manufacturer data (its first two bytes, little-endian), or null.</summary>
+    /// <summary>
+    /// The Garmin product number in manufacturer data, or null. It is the first two bytes, big-endian: a real R10
+    /// advertises <c>0E 26</c> (3622), with no name.
+    /// </summary>
     public static ushort? GarminProduct(ReadOnlySpan<byte> manufacturerData) =>
-        manufacturerData.Length >= 2 ? (ushort)(manufacturerData[0] | manufacturerData[1] << 8) : null;
+        manufacturerData.Length >= 2 ? (ushort)(manufacturerData[0] << 8 | manufacturerData[1]) : null;
 
     /// <summary>How a type is named in Settings and the HUD.</summary>
     public static string Label(LaunchMonitorType type) => type switch

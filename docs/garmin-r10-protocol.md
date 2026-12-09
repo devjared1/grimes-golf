@@ -4,8 +4,11 @@ How Grimes Golf talks to a Garmin Approach R10 over Bluetooth LE, and what is an
 SDK; everything here comes from community reverse-engineering, listed below. The code is in
 `src/GrimesGolf.Core/Garmin` (platform-free, unit-tested) and `src/GrimesGolf.Bluetooth/R10BleLink.cs` (Windows).
 
-**Status:** implemented from the sources and tested against a simulated R10 (`FakeR10Device`), not yet against
-real hardware. Points that only a real device can settle are under [Open questions](#open-questions).
+**Status:** implemented from the sources and tested against a simulated R10 (`FakeR10Device`). A real R10's GATT
+R10 (firmware 4.50) has been through the whole connection: scan, registration, handshake, wake-up, tilt, alert
+subscription, state Waiting and the keep-alive (see [Seen on a real R10](#seen-on-a-real-r10)). **No real shot has
+been received yet**, so the shot fields and their signs still rest on the sources. What remains for a real device to
+settle is under [Open questions](#open-questions).
 
 ## Sources
 
@@ -42,11 +45,55 @@ All integers are little-endian.
 | Battery | `0x180F` / `0x2A19` | Level 0-100, read and notify |
 | Device Information | `0x180A`: `0x2A24` model, `0x2A25` serial, `0x2A28` firmware | Read once |
 
-The R10 advertises as **"Approach R10"**, with Garmin manufacturer data (company `0x0087`) whose first two bytes are
-the product number, **3622** (tenover). It only advertises while nothing is connected to it, and it must be
+The R10's name is **"Approach R10"**, but a real one advertises **without a name**: only Garmin manufacturer data
+(company `0x0087`) whose two bytes are the product number, **3622**, big-endian (`0E 26`). The app recognises it by
+that. It only advertises while nothing is connected to it, and it must be
 **bonded** (paired) with the host: both C# references require it to be paired in Windows first; tenover bonds through
 the OS. The app pairs it itself if Windows hasn't (`DeviceInformationCustomPairing`, accepting the "just works"
 confirmation), falling back to asking the user to pair in Windows Settings.
+
+#### Seen on a real R10
+
+An R10 on firmware 4.50, paired in Windows Settings, December 2026. The session:
+
+- Registration on `2812`/`2822` is answered within 0.1 s with a handle (1, then 2 on the next connection).
+- It sends 5024 (GFDI protocol 150, product 3622, software 450) and, a second later, 5050. Acknowledging both with
+  `[00]` is enough: gsp-r10-adapter's minimal handshake still works, and although it says protocol 150 it keeps to
+  standard headers.
+- Wake-up answers 0 (woken); the status straight after is InterferenceTest, and it is in Waiting about half a second
+  later. That is before the alerts are subscribed to, so **the change to Waiting is never sent**: the app asks for the
+  status again once it has subscribed.
+- Tilt and the alert subscription (status 0 for alert type 8) answer as the sources say. Every request is
+  acknowledged (5000) and answered (5044) within about 0.25 s; keep-alive status requests take 0.4 to 0.8 s.
+- The status characteristic (`3403`) sends three bytes: the second is 0 when awake (1 asleep), the third 0 when ready
+  (1 not), as gsp-r10-adapter reads them. Seen: `00 01 00` on connecting, `00 00 01` on waking, `00 00 00` when ready.
+- Battery reads 100 and is notified on connecting.
+
+Its GATT table, the same from Windows' cache of an earlier pairing and read live:
+
+| Service | Characteristic | Properties |
+|---|---|---|
+| `6a4e2800` MultiLink | `2803` | read, write, write without response |
+| | `2810`, `2811`, `2812` | read, write, write without response, notify |
+| | `2820`, `2821`, `2822` | write, write without response |
+| `6a4e3400` measurement | `3401` | notify |
+| | `3402` | write, **indicate** (not notify) |
+| | `3403` | read, notify |
+| `0x180F` battery | `0x2A19` | read, notify |
+| `0x180A` device information | `0x2A24`, `0x2A25`, `0x2A28`, `0x2A29` | read |
+
+- Both channel pairs are there (and a third, `2811`/`2821`), so the app uses its first choice, `2812`/`2822`.
+- Its advertisement is connectable, flags `04` (not discoverable) outside pairing mode, manufacturer data
+  `87 00 0E 26`, and an empty scan response: no name and no service UUIDs.
+- Windows bonds it with encryption; its address is a random static one. **The address can change**: this R10 was
+  bonded as `ED:…` and later advertised as `CE:…` (probably after being put in pairing mode for another host). The
+  old bond is then dead: Windows still lists it as paired, and connecting to it returns `Unreachable`
+  (about 8 s an attempt), as it does while the R10 is off or a phone has its connection. The app reports that as
+  the R10 not answering, not as unpaired.
+- Unpaired, Windows can connect and list the services, but reading the MultiLink characteristics fails with a
+  protocol error (they need the bond), and pairing fails at once (`Failed`) unless the R10 is in pairing mode.
+- `3402` (control point) only indicates, so the app subscribes to it with indications, and to the rest with
+  notifications. A refused subscription to any characteristic that is only logged doesn't end the connection.
 
 ### MultiLink registration
 
@@ -169,11 +216,10 @@ Battery comes from the standard Battery Service; the R10 doesn't report a chargi
 Only a real R10 can settle these. The [checklist for the first test](#first-hardware-test) covers them.
 
 1. **Pairing from the app.** Does `DeviceInformationCustomPairing` with "confirm only" bond the R10 while it's in
-   pairing mode (solid blue)? Does Windows then hold the link open itself, or reconnect it on its own and stop the
-   R10 advertising?
-2. **Channel pair.** gsp-r10-adapter uses `2812`/`2822`, tenover `2810`/`2820`. The app tries `2812`/`2822` first.
-3. **Handshake.** Is gsp-r10-adapter's minimal handshake (ACK only, no host 5050) still enough on current firmware,
-   or does it need tenover's host information and SwingSensor capability?
+   pairing mode (solid blue)? Outside pairing mode it fails at once. Pairing in Windows Settings works, and Windows
+   then leaves the R10 disconnected and advertising until the app connects.
+2. ~~**Channel pair.**~~ Settled: `2812`/`2822` works (firmware 4.50).
+3. ~~**Handshake.**~~ Settled: gsp-r10-adapter's minimal handshake (ACK only, no host 5050) is enough on firmware 4.50.
 4. **Face and path for left-handed golfers.** Assumed to stay + = right (the radar's frame, not the golfer's).
 5. **Tee distance.** Garmin says accuracy improves with the exact monitor-to-tee distance set. That's
    `ShotConfigRequest.tee_range`, but gsp-r10-adapter sends a metric length (converted from feet) and tenover documents yards, and the

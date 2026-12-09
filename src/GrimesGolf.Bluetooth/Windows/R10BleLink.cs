@@ -139,8 +139,16 @@ public sealed class R10BleLink : IR10Link
             _log($"GATT discovery attempt {attempt} found nothing ({r.Status}); retrying");
             await Task.Delay(250, ct);
         }
-        throw new IOException("The R10's Garmin service wasn't found. Is it paired with this PC?");
+        throw new IOException(ServiceNotFoundMessage(_device!.DeviceInformation.Pairing.IsPaired));
     }
+
+    /// <summary>
+    /// Why the Garmin service didn't turn up. A paired R10 that can't be reached is off, or a phone has its one
+    /// connection: that's what a real one reports (Unreachable) in both cases.
+    /// </summary>
+    public static string ServiceNotFoundMessage(bool paired) => paired
+        ? "The R10 isn't answering. Turn it on, and close the Garmin Golf app on your phone (or turn the phone's Bluetooth off): it only accepts one connection. If it has been paired with something else since, scan again and pair it afresh."
+        : "The R10's Garmin service wasn't found. Is it paired with this PC?";
 
     private static async Task<GattCharacteristic?> CharacteristicAsync(GattDeviceService service, Guid uuid)
     {
@@ -157,11 +165,24 @@ public sealed class R10BleLink : IR10Link
         }
         c.ValueChanged += OnValueChanged;
         _subscribed.Add((c, from));
-        var status = await c.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+        GattCommunicationStatus status;
+        try { status = await c.WriteClientCharacteristicConfigurationDescriptorAsync(SubscriptionFor(c.CharacteristicProperties)); }
+        catch (Exception ex) when (!required)
+        {
+            // Windows throws for some refusals; one of the characteristics that are only logged mustn't end the connection.
+            _log($"Could not subscribe to {from}: {ex.Message}");
+            return;
+        }
         if (status == GattCommunicationStatus.Success) return;
         if (required) throw new IOException($"Could not subscribe to the R10's notifications ({status}).");
         _log($"Could not subscribe to {from} ({status})");
     }
+
+    /// <summary>Notifications where the characteristic offers them, indications where it only offers those (the R10's control point).</summary>
+    public static GattClientCharacteristicConfigurationDescriptorValue SubscriptionFor(GattCharacteristicProperties properties) =>
+        !properties.HasFlag(GattCharacteristicProperties.Notify) && properties.HasFlag(GattCharacteristicProperties.Indicate)
+            ? GattClientCharacteristicConfigurationDescriptorValue.Indicate
+            : GattClientCharacteristicConfigurationDescriptorValue.Notify;
 
     private async Task<byte[]?> ReadAsync(GattDeviceService service, Guid uuid)
     {

@@ -144,6 +144,9 @@ public sealed class R10Session : ILaunchMonitorSession
             if (wake == null && status == null && sub == null)
                 throw new IOException("The R10 isn't answering. Turn it off and on, and try again.");
             if (sub?.OfType<R10SubscribeResult>().FirstOrDefault() is { Success: false }) _log("The R10 refused the shot alerts");
+            // A real R10 finishes its interference test within a second of waking, before the alerts are subscribed
+            // to, so that change of state is never sent: ask again now that they are.
+            await RequestAsync(R10Proto.StatusRequest(), "status", ct);
             _armed = true;
             _log($"Armed ({club}{(leftHanded ? ", LH" : "")}) - hit away");
             if (_state == R10State.Standby) WakeAgain();   // it dozed off (or wouldn't wake) while being set up

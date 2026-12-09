@@ -79,7 +79,8 @@ public class MonitorAbstractionTests
     [Fact]
     public void ReadsTheGarminProductNumber()
     {
-        Assert.Equal((ushort)3622, MonitorIdentity.GarminProduct(new byte[] { 0x26, 0x0E, 0x01 }));
+        Assert.Equal((ushort)3622, MonitorIdentity.GarminProduct(new byte[] { 0x0E, 0x26 }));   // as a real R10 advertises it
+        Assert.Equal((ushort)3622, MonitorIdentity.GarminProduct(new byte[] { 0x0E, 0x26, 0x01 }));
         Assert.Null(MonitorIdentity.GarminProduct(new byte[] { 0x26 }));
     }
 
