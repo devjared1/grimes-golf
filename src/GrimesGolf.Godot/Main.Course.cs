@@ -165,7 +165,7 @@ public partial class Main
         _roundStarted = DateTime.Now;
         _lastRecord = null;
         Log($"New round ({_game.Summary(_match.Players.Count)}): {string.Join(", ", _match.Players.Select(p => p.Name + (p.LeftHanded ? " (LH)" : "")))}. " +
-            $"House rules: {_settings.Rules.Summary()}.");
+            $"House rules: {_settings.Rules.Summary(MonitorCantPutt)}.");
     }
 
     /// <summary>

@@ -21,7 +21,7 @@ public partial class Main
         _hud.Home.Saved += SaveHomePlayer;
     }
 
-    private void OpenSettings() => _hud.OpenSettings(_settings, roundInProgress: _practice == null && _pin == null && _match is { RoundComplete: false });
+    private void OpenSettings() => _hud.OpenSettings(_settings, roundInProgress: _practice == null && _pin == null && _match is { RoundComplete: false }, MonitorCantPutt);
 
     private void OpenHomePlayer(bool showClubs = false)
     {

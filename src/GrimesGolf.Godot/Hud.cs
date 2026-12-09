@@ -411,7 +411,7 @@ public partial class Hud : Control
     }
 
     public bool SettingsOpen => _settings.Visible;
-    public void OpenSettings(AppSettings current, bool roundInProgress) => _settings.Open(current, roundInProgress);
+    public void OpenSettings(AppSettings current, bool roundInProgress, bool monitorCantPutt = false) => _settings.Open(current, roundInProgress, monitorCantPutt);
     public void CloseSettings() => _settings.Close();
     /// <summary>The home player changed while the settings are open.</summary>
     public void RefreshSettingsHome(AppSettings current) => _settings.RefreshHome(current);

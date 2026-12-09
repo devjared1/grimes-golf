@@ -35,6 +35,8 @@ public partial class Main
         menu.CourseStatsWanted += LoadCourseStats;
         menu.CourseSummariesWanted += LoadCourseSummaries;
         menu.PlayersEdited += EditMenuPlayers;
+        // Game Setup's Putting row is the auto-putting house rule.
+        menu.PuttingPicked += auto => SaveSettingsAlways(_settings with { HouseRules = _settings.Rules with { AutoPutt = auto } });
         menu.GuestSaved += SaveMenuGuest;
     }
 

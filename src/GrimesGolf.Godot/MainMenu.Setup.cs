@@ -12,6 +12,12 @@ namespace GrimesGolf.Game;
 public partial class MainMenu
 {
     private Label _typeNote = null!, _holesNote = null!;
+    private Label? _puttNote;
+    private List<(bool Value, Button Button)> _puttButtons = new();
+    /// <summary>The house rule (everyone auto-putts), and whether the connected launch monitor can't read putts (then it's auto-putting whatever the rule).</summary>
+    private bool _autoPuttRule, _cantPutt;
+    /// <summary>Putting was picked in Game Setup: true = auto-putting.</summary>
+    public event Action<bool>? PuttingPicked;
     private GameSetup _setup = GameSetup.Default;
     private IReadOnlyList<Golfer> _golfers = Array.Empty<Golfer>();
     private readonly Dictionary<int, IReadOnlyList<Hole>> _holes = new();
@@ -53,6 +59,14 @@ public partial class MainMenu
                 _ => "The back tees: the course at its full length",
             });
         _holesNote = Note(v);
+
+        v.AddChild(new HSeparator());
+        v.AddChild(UiTheme.Caption("Putting"));
+        _puttButtons = Row(v, "Putting", new[] { false, true }, auto => auto ? "Auto-putt" : "Putt out", () => _autoPuttRule || _cantPutt,
+            auto => { _autoPuttRule = auto; PuttingPicked?.Invoke(auto); },
+            auto => auto ? "Nobody putts: once a ball is on the green the game putts it out, as a good club golfer would"
+                         : "Everyone putts, with the gimme circle from Settings");
+        _puttNote = Note(v);
 
         v.AddChild(new HSeparator());
         v.AddChild(UiTheme.Caption("Environment"));
@@ -136,9 +150,35 @@ public partial class MainMenu
         else ShowHome();
     }
 
+    /// <summary>
+    /// The putting house rule, and whether the connected launch monitor can't read putts (a Garmin R10): then Game
+    /// Setup's Putting row is locked to auto-putt. Fine to call every frame.
+    /// </summary>
+    public void SetPutting(bool autoPuttRule, bool monitorCantPutt)
+    {
+        if (autoPuttRule == _autoPuttRule && monitorCantPutt == _cantPutt) return;
+        (_autoPuttRule, _cantPutt) = (autoPuttRule, monitorCantPutt);
+        RefreshPutting();
+    }
+
+    private void RefreshPutting()
+    {
+        if (_puttNote == null) return;
+        bool auto = _autoPuttRule || _cantPutt;
+        foreach (var (value, b) in _puttButtons)
+        {
+            b.SetPressedNoSignal(value == auto);
+            b.Disabled = _cantPutt && value != auto;   // locked: the choice stays lit, the other can't be picked
+        }
+        _puttNote.Text = _cantPutt ? "Locked to auto-putt: the connected launch monitor (Garmin R10) can't read putts. The game putts out once your ball is on the green."
+                       : auto ? "Nobody putts: the game putts out once a ball is on the green. No gimme circle."
+                       : "Putts are played, with the gimme circle from Settings.";
+    }
+
     /// <summary>What the chosen game and holes mean here: the teams, or why the game can't be played; how long the round is.</summary>
     private void RefreshSetupNotes()
     {
+        RefreshPutting();
         int n = Math.Max(1, _golfers.Count);
         foreach (var (type, b) in _typeButtons)
         {

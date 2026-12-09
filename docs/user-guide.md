@@ -363,6 +363,9 @@ and the last setup is remembered):
   markers are in their color. White and red use the course's own forward tee boxes where it has them at about those
   lengths; where it doesn't, a tee box is made that far down the hole. A round left unfinished carries on from the
   tees it started on.
+- **Putting**: **Putt out** (everyone putts, with the gimme circle from Settings) or **Auto-putt** (the game putts
+  out once a ball is on the green; it's the same house rule as the Auto-putting box in Settings). With a launch
+  monitor that can't read putts connected (a Garmin R10) it's locked to Auto-putt, and says why.
 - **Environment**: wind (below); altitude (the course's own height from its elevation data, sea level, or 2,500 /
   5,000 / 7,500 ft: thinner air carries further); weather (Mild as tuned; Hot 95 °F; Cold 45 °F; Wet: rain falling
   around the camera under an overcast sky, and soft, wet ground).
@@ -442,7 +445,9 @@ the same putts, so a replay and every PC in an online round agree. No gimme circ
 auto-putts, and double par still caps the hole.
 
 **A launch monitor that can't read putts** (the Garmin R10) turns auto-putting on by itself for the players at that
-PC, whatever the house rule says. In an online round that's per PC: a friend on an R10 is putted out by the game
+PC, whatever the house rule says: Game Setup's Putting row and the Auto-putting box in Settings show it on and
+locked while it's connected (the saved rule is kept for other monitors), and the round's rules in the log read
+"auto-putting (the launch monitor can't read putts)". In an online round that's per PC: a friend on an R10 is putted out by the game
 when their ball reaches the green, while players on a Square putt out as usual, gimme circle and all (the lobby shows
 "auto-putts" beside that PC).
 

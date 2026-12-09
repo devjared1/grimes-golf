@@ -49,6 +49,8 @@ public partial class Main
     /// </summary>
     private void ProcessAutoPutt(double delta)
     {
+        // New Round's Putting row follows the rule and the monitor (locked to auto-putt with one that can't putt).
+        _hud.MainMenu.SetPutting(_settings.Rules.AutoPutt, MonitorCantPutt);
         var match = _match;
         if (match == null || !_courseMode || _practice != null || _pin != null || _loading) { _autoPuttIn = -1; return; }
 

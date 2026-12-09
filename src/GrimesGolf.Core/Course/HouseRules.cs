@@ -36,9 +36,14 @@ public sealed record HouseRules(int Mulligans = 0, [property: JsonPropertyName("
     /// <summary>Most strokes a hole can count under these rules (null = no limit).</summary>
     public int? MaxScore(int par) => PickUpAtDoublePar ? 2 * par : null;
 
-    /// <summary>"2 mulligans each, 6 ft gimmes, pick up at double par"; with auto-putting, that in place of the gimmes.</summary>
-    public string Summary()
+    /// <summary>
+    /// "2 mulligans each, 6 ft gimmes, pick up at double par"; with auto-putting, that in place of the gimmes.
+    /// <paramref name="monitorCantPutt"/>: the launch monitor can't read putts, so auto-putting is on whatever the rule says.
+    /// </summary>
+    public string Summary(bool monitorCantPutt = false)
     {
+        if (monitorCantPutt)
+            return (this with { AutoPutt = true }).Summary().Replace("auto-putting", "auto-putting (the launch monitor can't read putts)");
         var parts = new List<string>
         {
             Mulligans > 0 ? $"{Mulligans} mulligan{(Mulligans == 1 ? "" : "s")} each" : "no mulligans",

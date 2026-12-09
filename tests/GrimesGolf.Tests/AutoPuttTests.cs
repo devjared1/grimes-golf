@@ -56,6 +56,15 @@ public class AutoPuttTests
     }
 
     [Fact]
+    public void TheRulesSummarySaysWhenTheMonitorSwitchedItOn()
+    {
+        var rules = new HouseRules(Mulligans: 2, GimmeUnits: 6 * Units.FeetToWorld, PickUpAtDoublePar: true);
+        Assert.Equal("2 mulligans each, 6 ft gimmes, pick up at double par", rules.Summary());
+        Assert.Equal("2 mulligans each, auto-putting (the launch monitor can't read putts), pick up at double par", rules.Summary(monitorCantPutt: true));
+        Assert.Equal("2 mulligans each, auto-putting, pick up at double par", (rules with { AutoPutt = true }).Summary());
+    }
+
+    [Fact]
     public void ThePuttsAreDescribed()
     {
         double ft = Units.FeetToWorld;

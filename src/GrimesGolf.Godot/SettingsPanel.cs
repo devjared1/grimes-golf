@@ -99,7 +99,7 @@ public partial class SettingsPanel : Control
         v.AddChild(_doublePar);
         _autoAlign = Check("Auto-align putts (aim along the read, allowing for the break; off: aim at the hole)");
         v.AddChild(_autoAlign);
-        _autoPutt = Check("Auto-putting (nobody putts: the game putts out once the ball is on the green)",
+        _autoPutt = Check(AutoPuttText,
                           "Each putt is read and struck as a good club golfer would, over the real slopes: close ones go in, long ones usually take two, " +
                           "and now and then one drops or takes three. No gimme circle is used. Always on for a launch monitor that can't read putts (a Garmin R10).");
         // The gimme circle and the putting aim are for players who putt.
@@ -216,9 +216,17 @@ public partial class SettingsPanel : Control
         return c;
     }
 
-    /// <summary>Shows the settings as they are now.</summary>
-    public void Open(AppSettings current, bool roundInProgress)
+    private const string AutoPuttText = "Auto-putting (nobody putts: the game putts out once the ball is on the green)";
+    /// <summary>The connected launch monitor can't read putts: auto-putting shows ticked and can't be changed (the saved rule is kept as it was).</summary>
+    private bool _puttLocked;
+
+    /// <summary>
+    /// Shows the settings as they are now. <paramref name="monitorCantPutt"/>: the connected launch monitor can't
+    /// read putts (a Garmin R10), so auto-putting is on and locked.
+    /// </summary>
+    public void Open(AppSettings current, bool roundInProgress, bool monitorCantPutt = false)
     {
+        _puttLocked = monitorCantPutt;
         _guests.Load(current.Guests);
         RefreshHome(current);
         var r = current.Rules;
@@ -228,8 +236,10 @@ public partial class SettingsPanel : Control
         _gimme.Selected = Array.IndexOf(circles, circles.MinBy(f => Math.Abs(f - r.GimmeFeet)));
         _doublePar.ButtonPressed = r.PickUpAtDoublePar;
         _autoAlign.ButtonPressed = r.AutoAlignPutts;
-        _autoPutt.ButtonPressed = r.AutoPutt;
-        _gimme.Disabled = _autoAlign.Disabled = r.AutoPutt;
+        _autoPutt.ButtonPressed = r.AutoPutt || _puttLocked;
+        _autoPutt.Disabled = _puttLocked;
+        _autoPutt.Text = _puttLocked ? "Auto-putting: on, because the connected launch monitor can't read putts" : AutoPuttText;
+        _gimme.Disabled = _autoAlign.Disabled = _autoPutt.ButtonPressed;
         _autoConnect.ButtonPressed = current.AutoConnect;
         _monitorType.Selected = (int)current.MonitorType;
         _monitorName.Text = current.MonitorName ?? "";
@@ -274,7 +284,7 @@ public partial class SettingsPanel : Control
         {
             Players = _players.Golfers,
             HouseRules = new HouseRules((int)_mulligans.Value, HouseRules.GimmeFeetChoices[Math.Max(0, _gimme.Selected)] * Units.FeetToWorld,
-                                        _doublePar.ButtonPressed, _autoAlign.ButtonPressed, _autoPutt.ButtonPressed),
+                                        _doublePar.ButtonPressed, _autoAlign.ButtonPressed, _puttLocked ? _current.Rules.AutoPutt : _autoPutt.ButtonPressed),
             AutoConnect = _autoConnect.ButtonPressed,
             MonitorType = (LaunchMonitorType)Math.Max(0, _monitorType.Selected),
             MonitorName = string.IsNullOrWhiteSpace(_monitorName.Text) ? null : _monitorName.Text.Trim(),
