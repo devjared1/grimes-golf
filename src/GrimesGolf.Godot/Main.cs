@@ -341,6 +341,7 @@ public partial class Main : Node3D
         if (_outcome != null && !_player.IsPlaying && _player.IdleSeconds > 1.0) FinishShot();
         if (_rangeResult != null && !_player.IsPlaying) FlushRangeResult();
         CountDownToNextHole(delta);
+        ProcessAutoPutt(delta);
         ProcessPractice(delta);
         _player.ShowGhost = _tuner.Visible && _tuner.ShowGhost;
         if (_replanIn >= 0 && (_replanIn -= delta) < 0 && _courseMode && _outcome == null) UpdateAim();

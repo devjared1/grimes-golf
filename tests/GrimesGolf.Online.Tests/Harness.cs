@@ -112,6 +112,7 @@ public sealed class FakeGame : IOnlineGame
     {
         var holes = config.HoleNumbers.Length > 0 ? config.HoleNumbers.Select(n => Holes.First(h => h.Number == n)).ToList() : config.Setup.Pick(Holes);
         Match = new Match(holes, null, config.Golfers, config.Rules, config.Setup.Type);
+        config.SetPutting(Match);
         if (snapshot != null) Match.Restore(snapshot); else Match.StartHole(0);
         Building = config;
         if (!BuildLater) Built();

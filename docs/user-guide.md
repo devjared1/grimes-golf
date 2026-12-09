@@ -89,7 +89,9 @@ if it has gone to sleep.
   asleep and **flashes red** on an error. The app's Ready light follows it ("Ready — hit!", "Measuring…").
 
 **What's different from a Square**: no ball sensor (Ready means the R10 is armed, not that it sees a ball), no
-alignment stick (the Align button is hidden: line it up as above), and no club setting. Its spin is usually
+alignment stick (the Align button is hidden: line it up as above), no club setting, and **no putting**: the R10
+can't read a putt, so the game putts for you once your ball is on the green (see
+[house rules](#multiplayer-and-house-rules) for how it putts). Its spin is usually
 estimated from the launch rather than read off the ball (unless you use a marked ball); the log says so for each
 shot. Club path, face angle and attack angle come through when it tracked the club; on a slow swing it can't, and
 the shot is played from the ball numbers alone.
@@ -425,10 +427,24 @@ scorecard has a row per player (and per team in the team games).
 gamepad X takes back the last shot of the round, penalty included, once the ball has stopped and before anyone
 else hits; not a holed one), the gimme circle (4, 6, 8, 10 or 12 ft around the hole, drawn on the green), picking up
 at double par, **Auto-align putts** (the aim on the green follows the read; off, it's at the hole), and
-**Auto-putting** (nobody putts: once the ball stops on the green the hole is finished with 1 putt inside the gimme
-circle, 2 inside a second circle twice as wide, drawn too, and 2 or 3 beyond it; double par still caps it). The
+**Auto-putting** (nobody putts: once the ball stops on the green the game putts out, and the ball is shown rolling
+in). The
 default is 2 mulligans, a 6 ft gimme circle and double-par pick-up, with both putting aids off. Player and rule
 changes apply from the next round ("Save and start a new round" starts one now).
+
+**How auto-putting putts.** It doesn't count putts off distance circles. Each putt is read on the real green and
+struck the way a good club golfer would strike it: the line a little off, some of the break misjudged, the pace a
+little long or short, then rolled over the slopes like any other putt. Inside 2 ft is a tap-in, and nobody takes more
+than three. So a short one nearly always drops, a 10-footer goes in about four times in ten, and from 30 ft it's
+usually two putts, now and then one or three; a downhill or sidehill putt is harder than a flat one of the same
+length. The result card says what happened ("2 putts from 34 ft (the first to 3 ft)"). The same shot always gets
+the same putts, so a replay and every PC in an online round agree. No gimme circle is used or drawn for a player who
+auto-putts, and double par still caps the hole.
+
+**A launch monitor that can't read putts** (the Garmin R10) turns auto-putting on by itself for the players at that
+PC, whatever the house rule says. In an online round that's per PC: a friend on an R10 is putted out by the game
+when their ball reaches the green, while players on a Square putt out as usual, gimme circle and all (the lobby shows
+"auto-putts" beside that PC).
 
 **The round is saved after every shot.** If the app is closed or crashes, **Resume Round** on the main menu
 carries on with it, with the same players. **Restart Game** in the menu (or **New round** on the scorecard)

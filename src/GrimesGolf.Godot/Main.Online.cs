@@ -150,12 +150,12 @@ public partial class Main
         void PostOnline(Action a) => _onlineInbox.Enqueue(a);
         if (host)
         {
-            var h = new HostSession(link, _bridge, PostOnline, OnlineClock, token, AppVersion, _settings.Golfers, MonitorLiveOnline);
+            var h = new HostSession(link, _bridge, PostOnline, OnlineClock, token, AppVersion, _settings.Golfers, MonitorLiveOnline, MonitorCantPutt);
             h.Checkpoint += s => _data?.SaveOnlineRound(s, OnlineSave.Json);
             h.Configure(CourseName, _settings.Setup, _settings.Rules);
             _online = h;
         }
-        else _online = new ClientSession(link, _bridge, PostOnline, OnlineClock, token, AppVersion, _settings.Golfers, MonitorLiveOnline);
+        else _online = new ClientSession(link, _bridge, PostOnline, OnlineClock, token, AppVersion, _settings.Golfers, MonitorLiveOnline, MonitorCantPutt);
         _hud.Online.OpenLobby(host, "Connecting to the relay…");
         link.Start();
         if (resume != null) OnlineHost!.Resume(resume);
@@ -224,7 +224,7 @@ public partial class Main
         if (s == null) return;
         if (!_loading) while (_online == s && _onlineInbox.TryDequeue(out var a)) a();
         if (_online != s) return;
-        s.SetMonitor(MonitorLiveOnline);
+        s.SetMonitor(MonitorLiveOnline, MonitorCantPutt);
         s.Tick();
 
         string? banner = s.Banner;
@@ -303,6 +303,7 @@ public partial class Main
             try
             {
                 _match = new Match(holes, _courseDef.Terrain, config.Golfers, config.Rules, config.Setup.Type) { Trees = _courseDef.Obstacles };
+                config.SetPutting(_match);   // who the game putts for (a monitor that can't read putts), as the host's PC has it
                 if (snapshot != null) _match.Restore(snapshot); else _match.StartHole(0);
             }
             catch (ArgumentException ex) { problem = $"Couldn't set up the round: {ex.Message}"; return; }

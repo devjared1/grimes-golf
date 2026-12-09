@@ -21,6 +21,8 @@ public enum MonitorCapabilities
     ClubSelection = 8,
     /// <summary>Reports how long it has been on (<see cref="IMonitorClock"/>).</summary>
     Uptime = 16,
+    /// <summary>Reads putts. A monitor without it (a Garmin R10) leaves the putting to the game: its players auto-putt.</summary>
+    Putting = 32,
 }
 
 /// <summary>A line in the monitor drawer's device details ("Serial", "Firmware", ...).</summary>

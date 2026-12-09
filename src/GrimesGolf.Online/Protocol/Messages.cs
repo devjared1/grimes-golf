@@ -56,17 +56,22 @@ public abstract record OnlineMessage
 public static class OnlineProtocol
 {
     /// <summary>Bumped whenever a message changes. Every PC in a lobby must match, and run the same app version.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
     public const int MaxNameLength = 16;
 }
 
 // ---- lobby -------------------------------------------------------------------------------------
 
 /// <summary>A player sitting at one of the PCs. Seat order is teeing order on the first hole, and sets the teams.</summary>
-public sealed record Seat(string Pc, string Name, bool LeftHanded);
+/// <param name="AutoPutt">
+/// The game putts for this player (their PC's launch monitor can't read putts, or the house rules auto-putt for
+/// everyone). Set by the host from what each PC says about its monitor, and fixed when the round starts.
+/// </param>
+public sealed record Seat(string Pc, string Name, bool LeftHanded, bool AutoPutt = false);
 
 /// <summary>A PC in the lobby. <paramref name="Pc"/> is a public id derived from its secret relay token.</summary>
-public sealed record PcInfo(string Pc, string Label, bool Host, bool Connected, bool MonitorLive);
+/// <param name="NoPutting">Its launch monitor can't read putts (a Garmin R10): its players auto-putt.</param>
+public sealed record PcInfo(string Pc, string Label, bool Host, bool Connected, bool MonitorLive, bool NoPutting = false);
 
 public sealed record LobbyState(
     string Code, PcInfo[] Pcs, Seat[] Seats, string? Course, GameSetup Setup, HouseRules Rules, bool CanStart, string? WhyNot, bool InRound);
@@ -79,15 +84,21 @@ public sealed record RoundConfig(
     string Course, string Fingerprint, GameSetup Setup, HouseRules Rules, string TuningJson, Seat[] Seats, DateTime Started, int[] HoleNumbers)
 {
     public IReadOnlyList<Golfer> Golfers => Seats.Select(s => new Golfer(s.Name, s.LeftHanded)).ToList();
+
+    /// <summary>Tells <paramref name="match"/> (built for this round) which of its players the game putts for.</summary>
+    public void SetPutting(Match match)
+    {
+        for (int i = 0; i < Seats.Length && i < match.Players.Count; i++) match.SetAutoPutt(i, Seats[i].AutoPutt);
+    }
 }
 
 // ---- friend -> host ----------------------------------------------------------------------------
 
 /// <summary>A friend's PC introducing itself (and again after every reconnection).</summary>
-public sealed record Hello(int Protocol, string AppVersion, string Pc, Seat[] Players, bool MonitorLive) : OnlineMessage;
+public sealed record Hello(int Protocol, string AppVersion, string Pc, Seat[] Players, bool MonitorLive, bool NoPutting = false) : OnlineMessage;
 
-/// <summary>A friend's PC: its monitor is (or isn't) live, and the course it built for the round.</summary>
-public sealed record Status(bool MonitorLive, string? Fingerprint) : OnlineMessage;
+/// <summary>A friend's PC: its monitor is (or isn't) live and can (or can't) read putts, and the course it built for the round.</summary>
+public sealed record Status(bool MonitorLive, string? Fingerprint, bool NoPutting = false) : OnlineMessage;
 
 /// <summary>
 /// A shot from the monitor of the PC whose turn it is. <paramref name="Id"/> is the same if it's sent again after

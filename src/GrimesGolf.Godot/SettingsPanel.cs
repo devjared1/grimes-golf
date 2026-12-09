@@ -99,8 +99,11 @@ public partial class SettingsPanel : Control
         v.AddChild(_doublePar);
         _autoAlign = Check("Auto-align putts (aim along the read, allowing for the break; off: aim at the hole)");
         v.AddChild(_autoAlign);
-        _autoPutt = Check("Auto-putting (no putting: 1 putt inside the gimme circle, 2 inside twice that, 2 or 3 beyond)",
-                          "Once the ball stops on the green, the hole is finished with the putts its distance from the hole calls for");
+        _autoPutt = Check("Auto-putting (nobody putts: the game putts out once the ball is on the green)",
+                          "Each putt is read and struck as a good club golfer would, over the real slopes: close ones go in, long ones usually take two, " +
+                          "and now and then one drops or takes three. No gimme circle is used. Always on for a launch monitor that can't read putts (a Garmin R10).");
+        // The gimme circle and the putting aim are for players who putt.
+        _autoPutt.Toggled += on => { _gimme.Disabled = on; _autoAlign.Disabled = on; };
         v.AddChild(_autoPutt);
 
         // Launch monitor
@@ -226,6 +229,7 @@ public partial class SettingsPanel : Control
         _doublePar.ButtonPressed = r.PickUpAtDoublePar;
         _autoAlign.ButtonPressed = r.AutoAlignPutts;
         _autoPutt.ButtonPressed = r.AutoPutt;
+        _gimme.Disabled = _autoAlign.Disabled = r.AutoPutt;
         _autoConnect.ButtonPressed = current.AutoConnect;
         _monitorType.Selected = (int)current.MonitorType;
         _monitorName.Text = current.MonitorName ?? "";

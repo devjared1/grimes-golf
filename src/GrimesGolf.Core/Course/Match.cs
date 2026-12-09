@@ -62,6 +62,16 @@ public sealed class Match
     }
 
     public HouseRules Rules { get; }
+
+    /// <summary>Whether <paramref name="player"/> auto-putts: the game putts out for them once they're on the green.</summary>
+    public bool AutoPutts(int player) => _rounds[player].AutoPutt;
+
+    /// <summary>
+    /// <paramref name="player"/> can't putt (their launch monitor doesn't read putts), or can again. With the
+    /// auto-putting house rule everyone auto-putts whatever is set here.
+    /// </summary>
+    public void SetAutoPutt(int player, bool on) => _rounds[player].AutoPutt = on || Rules.AutoPutt;
+
     /// <summary>The game being played (stroke play when the chosen one doesn't suit the number of players).</summary>
     public GameType Type { get; }
     /// <summary>Who plays together, by player index (see the class notes).</summary>
@@ -359,6 +369,7 @@ public sealed class Match
             {
                 var r = _rounds[old];
                 m._rounds[i].Resume(r.Scores, r.Save(), r.MulligansLeft, r.FirstHole);
+                m._rounds[i].AutoPutt = r.AutoPutt;
             }
             else m._rounds[i].JoinAt(HoleIndex);
         }

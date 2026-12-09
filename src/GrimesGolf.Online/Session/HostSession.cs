@@ -26,6 +26,8 @@ public sealed class HostSession : OnlineSession
         public int? Peer { get; set; }
         public bool Connected { get; set; }
         public bool MonitorLive { get; set; }
+        /// <summary>Its monitor can't read putts: its players auto-putt.</summary>
+        public bool NoPutting { get; set; }
         public string? Fingerprint { get; set; }
         public bool Shown { get; set; }
         public bool Refused { get; set; }
@@ -45,10 +47,10 @@ public sealed class HostSession : OnlineSession
     private string? _linkProblem;
 
     public HostSession(ILobbyLink link, IOnlineGame game, Action<Action> post, Func<double> clock, string token, string appVersion,
-                       IReadOnlyList<Golfer> players, bool monitorLive)
+                       IReadOnlyList<Golfer> players, bool monitorLive, bool noPutting = false)
         : base(link, game, post, clock, token, appVersion)
     {
-        var me = new PcState(Pc, host: true) { Peer = 0, Connected = true, MonitorLive = monitorLive };
+        var me = new PcState(Pc, host: true) { Peer = 0, Connected = true, MonitorLive = monitorLive, NoPutting = noPutting };
         _pcs.Add(me);
         SetHostPlayers(players);
     }
@@ -115,10 +117,11 @@ public sealed class HostSession : OnlineSession
         BroadcastLobby();
     }
 
-    public override void SetMonitor(bool live)
+    public override void SetMonitor(bool live, bool noPutting = false)
     {
-        if (Me.MonitorLive == live) return;
+        if (Me.MonitorLive == live && Me.NoPutting == noPutting) return;
         Me.MonitorLive = live;
+        Me.NoPutting = noPutting;
         BroadcastLobby();
         if (Phase == OnlinePhase.Open) WatchTurn();
     }
@@ -142,9 +145,16 @@ public sealed class HostSession : OnlineSession
     private LobbyState State()
     {
         var why = WhyNotStart();
-        return new LobbyState(Code ?? "", _pcs.Where(p => !p.Refused).Select(p => new PcInfo(p.Pc, Label(p), p.Host, p.Connected, p.MonitorLive)).ToArray(),
-            _seats.ToArray(), _course, _setup, _rules, why == null, why, Phase != OnlinePhase.Lobby);
+        return new LobbyState(Code ?? "", _pcs.Where(p => !p.Refused).Select(p => new PcInfo(p.Pc, Label(p), p.Host, p.Connected, p.MonitorLive, p.NoPutting)).ToArray(),
+            SeatsNow(), _course, _setup, _rules, why == null, why, Phase != OnlinePhase.Lobby);
     }
+
+    /// <summary>
+    /// The seats, each marked with whether the game putts for that player: everyone with the auto-putting house rule,
+    /// otherwise the players at a PC whose monitor can't read putts. Once the round has started it's as it started.
+    /// </summary>
+    private Seat[] SeatsNow() => Phase != OnlinePhase.Lobby && Config != null ? Config.Seats
+        : _seats.Select(s => s with { AutoPutt = _rules.AutoPutt || _pcs.Any(p => p.Pc == s.Pc && p.NoPutting) }).ToArray();
 
     private void BroadcastLobby()
     {
@@ -180,7 +190,7 @@ public sealed class HostSession : OnlineSession
     public bool Start(string tuningJson)
     {
         if (WhyNotStart() != null) return false;
-        Config = new RoundConfig(_course!, "", _setup, _rules, tuningJson, _seats.ToArray(), DateTime.Now, Array.Empty<int>());
+        Config = new RoundConfig(_course!, "", _setup, _rules, tuningJson, SeatsNow(), DateTime.Now, Array.Empty<int>());
         Phase = OnlinePhase.Loading;
         BroadcastLobby();
         Game.BuildRound(Config, null);
@@ -445,6 +455,7 @@ public sealed class HostSession : OnlineSession
         {
             case Status s:
                 pc.MonitorLive = s.MonitorLive;
+                pc.NoPutting = s.NoPutting;
                 if (s.Fingerprint != null && Config != null)
                 {
                     pc.Fingerprint = s.Fingerprint;
@@ -504,6 +515,7 @@ public sealed class HostSession : OnlineSession
         known.Peer = peer;
         known.Connected = true;
         known.MonitorLive = h.MonitorLive;
+        known.NoPutting = h.NoPutting;
         if (Phase == OnlinePhase.Lobby)
         {
             int at = _seats.FindIndex(s => s.Pc == h.Pc);

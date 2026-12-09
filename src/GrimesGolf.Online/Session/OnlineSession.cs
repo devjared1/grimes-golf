@@ -120,7 +120,8 @@ public abstract class OnlineSession : IDisposable
     public abstract void RequestMulligan();
 
     /// <summary>This PC's launch monitor is live, or isn't any more.</summary>
-    public abstract void SetMonitor(bool live);
+    /// <summary>This PC's launch monitor: connected or not, and whether it can't read putts (its players then auto-putt).</summary>
+    public abstract void SetMonitor(bool live, bool noPutting = false);
 
     /// <summary>The aim, club and power on screen, while it's this PC's turn (sent at most 10 times a second).</summary>
     public void LocalAim(double heading, string club, double power)

@@ -77,6 +77,7 @@ public sealed class HoleRound
         Holes = holes;
         Terrain = terrain;
         Rules = rules ?? HouseRules.Strict;
+        AutoPutt = Rules.AutoPutt;
         MulligansLeft = Rules.Mulligans;
         _scores = new int?[holes.Count];
         StartHole(0);
@@ -86,6 +87,12 @@ public sealed class HoleRound
     /// <summary>Ground heights (null = flat).</summary>
     public Terrain? Terrain { get; }
     public HouseRules Rules { get; }
+    /// <summary>
+    /// This player doesn't putt: once their ball is on the green the game putts it out (<see cref="AutoPutter"/>), and
+    /// the gimme circle isn't used. On for everyone with the house rule; on for one player when their launch monitor
+    /// can't read putts (a Garmin R10), which is how players who putt and players who can't share a round.
+    /// </summary>
+    public bool AutoPutt { get; set; }
     public IReadOnlyList<int?> Scores => _scores;
     public int HoleIndex { get; private set; }
     public Hole Hole => Holes[HoleIndex];
@@ -273,6 +280,8 @@ public sealed class HoleRound
     public ShotOutcome Play(RangeShot shot, bool putt, double headingRad, string? club = null, bool leftHanded = false)
     {
         if (Holed) throw new InvalidOperationException("The hole is finished.");
+        // Already on the green and not putting (a scramble's pick, a round carried on): whatever was hit, the game putts out.
+        if (AutoPutt && Lie == Lie.Green) return PuttOut(shot, headingRad);
 
         var start = Ball;
         var path = new List<FlightPoint>();
@@ -344,16 +353,17 @@ public sealed class HoleRound
             message = restLie == Lie.Water ? "In the water. 1 stroke penalty, replay from the previous spot."
                                            : "Out of bounds. 1 stroke penalty, replay from the previous spot.";
         }
-        else if (restLie == Lie.Green && Rules.AutoPutt)
+        else if (restLie == Lie.Green && AutoPutt)
         {
-            // House rules: nobody putts. The putts come from how far it finished from the hole (beyond double par it's picked up below).
-            int putts = Rules.AutoPutts(rest.DistanceTo(Hole.Pin), ShotRandom(shot, start, headingRad));
-            if (max is { } most && Strokes + putts > most) { Strokes = most; message = ""; }
+            // This player doesn't putt: the game putts out from where it finished (beyond double par it's picked up below).
+            var auto = AutoPuttFrom(rest, path.Count > 0 ? path[^1].T : 0, ShotRandom(shot, start, headingRad));
+            if (max is { } most && Strokes + auto.Putts > most) { Strokes = most; message = ""; }
             else
             {
-                Strokes += putts;
+                Strokes += auto.Putts;
                 holed = true;
-                message = putts == 1 ? $"Tapped in. {ScoreName(Strokes, Hole.Par)}" : $"On the green: {putts} putts. {ScoreName(Strokes, Hole.Par)}";
+                path.AddRange(auto.Path);
+                message = $"{auto.Text}. {ScoreName(Strokes, Hole.Par)}";
             }
         }
         else if (restLie == Lie.Green && rest.DistanceTo(Hole.Pin) <= Rules.GimmeUnits && Strokes + 1 <= (max ?? int.MaxValue))
@@ -374,7 +384,7 @@ public sealed class HoleRound
             // House rules: that's the most a hole can cost. Pick up and score double par.
             pickedUp = true;
             Strokes = max.Value;
-            message = (penalty > 0 ? message.Split('.')[0] + ". " : "") + (restLie == Lie.Green && Rules.AutoPutt ? "On the green. " : "")
+            message = (penalty > 0 ? message.Split('.')[0] + ". " : "") + (restLie == Lie.Green && AutoPutt ? "On the green. " : "")
                     + $"Picked up: double par, {Strokes}.";
         }
 
@@ -392,6 +402,105 @@ public sealed class HoleRound
     }
 
     private FlightPoint OnGround(P2 p, double t) => new(t, p.X, GroundAt(p), p.Z);
+
+    // ---- auto-putting ------------------------------------------------------------------------
+
+    /// <summary>The ball waits this long before each auto-putt, so each can be seen for what it is (seconds).</summary>
+    private const double AutoPuttPause = 1.2;
+
+    /// <summary>
+    /// Putts out from <paramref name="from"/> for a player who doesn't putt (see <see cref="AutoPutter"/>): each putt
+    /// is read, struck with a golfer's error and rolled over the green, until one drops, one is close enough to be
+    /// given, or the last one allowed is given. The path (times from <paramref name="t"/>) shows every putt.
+    /// </summary>
+    private (int Putts, List<FlightPoint> Path, string Text) AutoPuttFrom(P2 from, double t, Random random)
+    {
+        var pin = Hole.Pin;
+        var path = new List<FlightPoint>();
+        var left = new List<double>();
+        var ball = from;
+        int putts = 0;
+        while (true)
+        {
+            putts++;
+            path.Add(OnGround(ball, t += AutoPuttPause));
+            if (ball.DistanceTo(pin) <= AutoPutter.TapInUnits || putts >= AutoPutter.MaxPutts)
+            {
+                AddTapIn(path, ball, t);
+                break;
+            }
+            var read = ReadPuttFrom(ball, Hole.LieAt(ball));
+            var (heading, speed) = AutoPutter.Strike(read.Heading, Heading(ball, pin), read.Speed, random);
+            int before = path.Count;
+            var end = RollFrom(path, ball, new P2(Math.Cos(heading), Math.Sin(heading)) * speed, t, cup: true);
+            if (end.Holed) break;
+            if (end.Lie is Lie.Water or Lie.OutOfBounds or Lie.Bunker)
+            {
+                // Nobody auto-putts into trouble: that one is taken as a putt left where a poor one would leave it.
+                path.RemoveRange(before, path.Count - before);
+                end = (ball + (pin - ball) * 0.8, Lie.Green, false);
+                path.Add(OnGround(end.Stop, t + 2));
+            }
+            t = path[^1].T;
+            ball = end.Stop;
+            left.Add(ball.DistanceTo(pin));
+        }
+        return (putts, path, AutoPutter.Describe(from.DistanceTo(pin), left, putts));
+    }
+
+    /// <summary>A putt that's given: the ball rolls gently to the hole and drops.</summary>
+    private void AddTapIn(List<FlightPoint> path, P2 from, double t)
+    {
+        var pin = Hole.Pin;
+        double d = from.DistanceTo(pin);
+        if (d > CupRadius)
+        {
+            var edge = pin + (from - pin) * (CupRadius / d);   // the lip nearest the ball
+            double seconds = 0.5 + 0.9 * (d - CupRadius);
+            int steps = Math.Max(4, (int)(seconds / RecordEvery / 2));
+            for (int k = 1; k <= steps; k++)
+            {
+                double f = (double)k / steps, eased = 1 - (1 - f) * (1 - f);   // slowing as it arrives
+                path.Add(OnGround(from + (edge - from) * eased, t + seconds * f));
+            }
+            from = edge;
+            t += seconds;
+        }
+        AddDrop(path, from, t);
+    }
+
+    /// <summary>
+    /// The whole stroke is the game's: the ball is already on the green and this player doesn't putt. No shot is
+    /// played; the putts are counted from where the ball lies.
+    /// </summary>
+    private ShotOutcome PuttOut(RangeShot shot, double headingRad)
+    {
+        var start = Ball;
+        _beforeLast = Save();
+        var path = new List<FlightPoint> { OnGround(start, 0) };
+        var auto = AutoPuttFrom(start, 0, ShotRandom(shot, start, headingRad));
+        bool pickedUp = Rules.MaxScore(Hole.Par) is { } most && Strokes + auto.Putts > most;
+        string message;
+        if (pickedUp)
+        {
+            Strokes = Rules.MaxScore(Hole.Par)!.Value;
+            PickedUp = true;
+            path.Add(OnGround(start, 1));
+            message = $"On the green. Picked up: double par, {Strokes}.";
+        }
+        else
+        {
+            Strokes += auto.Putts;
+            path.AddRange(auto.Path);
+            Ball = Hole.Pin;
+            message = $"{auto.Text}. {ScoreName(Strokes, Hole.Par)}";
+        }
+        Holed = true;
+        _scores[HoleIndex] = Strokes;
+        var rest = pickedUp ? start : Hole.Pin;
+        var flight = new FlightResult(path, 0, 0, start.DistanceTo(rest) * Units.WorldToYards, 0, 0, 0, 0);
+        return new ShotOutcome(flight, start, rest, Lie.Green, Ball, !pickedUp, 0, Strokes, message) { PickedUp = pickedUp };
+    }
 
     /// <summary>Random numbers fixed by the shot, so a saved or replayed shot meets the same branches.</summary>
     private static Random ShotRandom(RangeShot s, P2 start, double heading)
@@ -671,17 +780,25 @@ public sealed class HoleRound
     public (double Heading, double Speed) ReadPutt()
     {
         if (_read is { } r && r.Ball == Ball && r.Hole == HoleIndex && r.Physics == ActivePhysics.Version) return (r.Heading, r.Speed);
+        var (heading, speed) = ReadPuttFrom(Ball, Lie);
+        _read = (Ball, HoleIndex, heading, speed, ActivePhysics.Version);
+        return (heading, speed);
+    }
+
+    /// <summary>The read (see <see cref="ReadPutt"/>) for a ball at <paramref name="ball"/> lying on <paramref name="lie"/>.</summary>
+    private (double Heading, double Speed) ReadPuttFrom(P2 ball, Lie lie)
+    {
         var pin = Hole.Pin;
-        double straight = Heading(Ball, pin), d = Ball.DistanceTo(pin);
-        double friction = RollDecel(Lie);
-        double rise = GroundAt(pin) - GroundAt(Ball);
+        double straight = Heading(ball, pin), d = ball.DistanceTo(pin);
+        double friction = RollDecel(lie);
+        double rise = GroundAt(pin) - GroundAt(ball);
         double speed = Math.Sqrt(Math.Max(0.05, 2 * friction * (d + 0.4) + 2 * SlopeGravity * rise));
         double heading = straight;
 
         if (d > 0.3)
         {
             var across = new P2(-Math.Sin(straight), Math.Cos(straight));   // right of the line
-            var ground = new CourseGround(Hole, Terrain, CourseGround.SurfaceFor(Lie));
+            var ground = new CourseGround(Hole, Terrain, CourseGround.SurfaceFor(lie));
             // Where a putt passes the hole: sideways miss at its closest approach, the distance it rolls to get
             // there, and the total distance it rolls (engine putting simulation, no cup).
             (double Miss, double ToHole, double Total) Trial(double h, double v)
@@ -689,7 +806,7 @@ public sealed class HoleRound
                 var trace = new PuttTrace(pin, across);
                 Engine.SimulatePutt(new PuttingRequest
                 {
-                    Terrain = ground, StartX = Ball.Z, StartY = Ball.X, BallSpeed = Math.Min(v, MaxRollSpeed),
+                    Terrain = ground, StartX = ball.Z, StartY = ball.X, BallSpeed = Math.Min(v, MaxRollSpeed),
                     DirectionDegrees = h * 180 / Math.PI, Ground = ReadGroundOptions, TrajectorySampleIntervalSeconds = 1, Observer = trace,
                     Ball = ActivePhysics.Ball, Environment = ActivePhysics.Environment,
                 });
@@ -732,7 +849,6 @@ public sealed class HoleRound
                 if (round >= 1 && Math.Abs(scale - 1) < 0.003) break;   // settled
             }
         }
-        _read = (Ball, HoleIndex, heading, speed, ActivePhysics.Version);
         return (heading, speed);
     }
 

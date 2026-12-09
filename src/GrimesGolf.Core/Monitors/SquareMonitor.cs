@@ -7,7 +7,7 @@ namespace GrimesGolf.Core.Monitors;
 public static class SquareMonitor
 {
     public const MonitorCapabilities Capabilities = MonitorCapabilities.Battery | MonitorCapabilities.BallSensing |
-        MonitorCapabilities.AlignmentStick | MonitorCapabilities.ClubSelection | MonitorCapabilities.Uptime;
+        MonitorCapabilities.AlignmentStick | MonitorCapabilities.ClubSelection | MonitorCapabilities.Uptime | MonitorCapabilities.Putting;
 
     public static MonitorDeviceInfo Info(SquareDeviceInfo info) => new(info.Description, info.HardwareVersion != null, new MonitorStat[]
     {

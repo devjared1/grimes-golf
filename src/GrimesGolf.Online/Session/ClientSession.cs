@@ -13,7 +13,7 @@ namespace GrimesGolf.Online.Session;
 public sealed class ClientSession : OnlineSession
 {
     private readonly Seat[] _players;
-    private bool _monitorLive;
+    private bool _monitorLive, _noPutting;
     private string? _fingerprint;
     private ShotRequest? _pending;
     private Sync? _syncWaiting;
@@ -23,11 +23,12 @@ public sealed class ClientSession : OnlineSession
     private string? _ended;
 
     public ClientSession(ILobbyLink link, IOnlineGame game, Action<Action> post, Func<double> clock, string token, string appVersion,
-                         IReadOnlyList<Golfer> players, bool monitorLive)
+                         IReadOnlyList<Golfer> players, bool monitorLive, bool noPutting = false)
         : base(link, game, post, clock, token, appVersion)
     {
         _players = players.Take(Match.MaxPlayers).Select((g, i) => new Seat(Pc, CleanName(g.Name, i), g.LeftHanded)).ToArray();
         _monitorLive = monitorLive;
+        _noPutting = noPutting;
     }
 
     public override bool IsHost => false;
@@ -79,7 +80,7 @@ public sealed class ClientSession : OnlineSession
     public override void RoundBuilt(string fingerprint)
     {
         _fingerprint = fingerprint;
-        Send(new Status(_monitorLive, fingerprint));
+        Send(new Status(_monitorLive, fingerprint, _noPutting));
         if (_syncWaiting is { } s) { _syncWaiting = null; ApplySync(s); }
         else if (Phase == OnlinePhase.Loading) Phase = OnlinePhase.Lobby;   // built; the host opens the first turn
     }
@@ -91,11 +92,12 @@ public sealed class ClientSession : OnlineSession
 
     public override void RequestMulligan() => Send(new MulliganRequest(Seq));
 
-    public override void SetMonitor(bool live)
+    public override void SetMonitor(bool live, bool noPutting = false)
     {
-        if (_monitorLive == live) return;
+        if (_monitorLive == live && _noPutting == noPutting) return;
         _monitorLive = live;
-        Send(new Status(live, _fingerprint));
+        _noPutting = noPutting;
+        Send(new Status(live, _fingerprint, noPutting));
     }
 
     protected override void SendAim(Aim aim) => Send(aim);
@@ -148,7 +150,7 @@ public sealed class ClientSession : OnlineSession
         }
     }
 
-    private void SayHello() => Send(new Hello(OnlineProtocol.Version, AppVersion, Pc, _players, _monitorLive));
+    private void SayHello() => Send(new Hello(OnlineProtocol.Version, AppVersion, Pc, _players, _monitorLive, _noPutting));
 
     private void Received(OnlineMessage msg)
     {

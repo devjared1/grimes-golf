@@ -27,11 +27,11 @@ public sealed class Table
         Relay.Pump();
     }
 
-    public (ClientSession Session, FakeGame Game, MemoryLink Link) AddFriend(string[] players, string version = Version)
+    public (ClientSession Session, FakeGame Game, MemoryLink Link) AddFriend(string[] players, string version = Version, bool noPutting = false)
     {
         var link = Relay.Join();
         var game = new FakeGame();
-        var s = new ClientSession(link, game, a => a(), () => Now, Guid.NewGuid().ToString("N"), version, players.Select(n => new Golfer(n)).ToList(), monitorLive: true);
+        var s = new ClientSession(link, game, a => a(), () => Now, Guid.NewGuid().ToString("N"), version, players.Select(n => new Golfer(n)).ToList(), monitorLive: true, noPutting: noPutting);
         game.Session = s;
         Friends.Add((s, game, link));
         return (s, game, link);
@@ -440,5 +440,46 @@ public class SessionTests
         Assert.True(data.Path.Length < 32 * 1024);
         Assert.Null(OnlineMessage.Decode("{\"type\":\"nonsense\"}"));
         Assert.Null(OnlineMessage.Decode("not json"));
+    }
+
+    [Fact]
+    public void AMonitorThatCantPuttAutoPuttsWhileTheOthersPuttOut()
+    {
+        var t = new Table(["Host"]);
+        t.AddFriend(["Garmin"], noPutting: true);
+        t.Relay.Pump();
+        t.Start(rules: new HouseRules(GimmeUnits: 0, PickUpAtDoublePar: true));
+
+        Assert.False(t.Host.Config!.Seats[0].AutoPutt);
+        Assert.True(t.Host.Config.Seats[1].AutoPutt);
+        foreach (var g in t.Games)
+        {
+            Assert.False(g.Match!.AutoPutts(0));
+            Assert.True(g.Match.AutoPutts(1));
+        }
+
+        // On to the par three, where a good iron finds the green.
+        var match = t.HostGame.Match!;
+        for (int i = 0; i < 500 && !(match.HoleIndex == 1 && t.Host.Phase == OnlinePhase.Open); i++) t.Step();
+        Assert.Equal(1, match.HoleIndex);
+        var iron = new RangeShot(112, 18, 0, 7600, 0, null, null);
+        for (int n = 0; n < 2; n++)
+        {
+            int player = match.Turn;
+            t.Up.Session.MonitorShot(iron, "I7", match.Current.DefaultAimHeading(), false);
+            t.Relay.Pump();
+            var round = match.Rounds[player];
+            // The host's player has putts to play; the friend's ball was putted out by the game.
+            if (player == 0) Assert.True(round.Lie == Lie.Green && !round.Holed && round.Strokes == 1);
+            else
+            {
+                Assert.True(round.Holed);
+                Assert.InRange(round.Strokes, 2, 1 + AutoPutter.MaxPutts);
+            }
+            t.FinishAll();
+        }
+        // Every PC has the same card.
+        foreach (var g in t.Friends.Select(f => f.Game))
+            Assert.Equal(match.Rounds[1].Scores[1], g.Match!.Rounds[1].Scores[1]);
     }
 }

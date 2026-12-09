@@ -293,9 +293,7 @@ public partial class Main
             AddChild(_course);
         }
         SetGreenOverlay(_heatMap, _grid);
-        // The gimme circle around the hole, and auto-putting's second circle (twice as wide).
-        var rules = match.Rules;
-        _course?.SetGimmeCircles(rules.GimmeUnits, rules.AutoPutt ? rules.SecondCircleUnits : 0);
+        ShowGimmeCircle(force: true);
         _course?.SetFlagWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
         ModelTrees.SetWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
         _weather?.SetWind(match.Wind.IsCalm ? null : match.Wind.FromHeading + Math.PI, match.Wind.SpeedMph);
@@ -401,6 +399,10 @@ public partial class Main
         double heading = online?.Heading ?? _aimHeading;
         string club = online?.Club ?? _hud.ClubCode;
         bool putt = online?.Putt ?? Putter;
+        // Already on the green, and the game putts for this player: no ball was hit, so there's no shot to count,
+        // show the numbers of, save or replay; only the putts.
+        bool puttOut = round.AutoPutt && round.Lie == Lie.Green;
+        if (puttOut) { club = "PT"; putt = true; }
         var stance = round.StanceAt(round.Ball, heading, golfer.LeftHanded);
         double toPin = round.DistanceToPin, playsLike = round.PlaysLike(round.DefaultTarget);
         ShotOutcome o;
@@ -422,14 +424,20 @@ public partial class Main
         Sound(SoundSynth.ImpactFor(club));
         _player.Play(o.Flight);
         _course?.SetAim(round.Ball, heading, 0, visible: false);
-        CountShot(s, o.Flight, replay);
+        if (!puttOut) CountShot(s, o.Flight, replay);
         // The launch numbers straight away; nothing about where it went (or the next shot) until the ball has
         // stopped: FinishShot shows the rest.
         _hud.HideMapMarkers();
         _hud.HideResult();
-        _shotLaunch = LaunchStats(s, putt);
+        _shotLaunch = puttOut ? new List<Stat>() : LaunchStats(s, putt);
         _hud.ShowShotNumbers(_shotLaunch, Array.Empty<Stat>());
         _hud.LockHit();
+        if (puttOut)
+        {
+            SaveRound();
+            ForgetLastShot();
+            return o;
+        }
         RaiseShotFinished(new ShotFinished(DateTime.Now, golfer, club, s, o.Flight, replay)
         {
             Course = CourseName, Hole = round.Hole, Stroke = strokesBefore + 1, Lie = before.Lie, Stance = stance,
@@ -626,6 +634,7 @@ public partial class Main
         SuggestPower();
         UpdateAim(snapCamera);
         ShowOtherBalls();
+        ShowGimmeCircle();
         if (_practice != null) { UpdatePracticeHud(); return; }
         if (_pin != null) { UpdatePinHud(); return; }
 

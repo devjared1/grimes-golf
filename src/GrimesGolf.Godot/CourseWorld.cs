@@ -167,8 +167,8 @@ public partial class CourseWorld : Node3D
     private double _gimmeRadius, _secondRadius;
 
     /// <summary>
-    /// Circles on the green around the hole being played: the gimme circle (<paramref name="radius"/>, in world units) and, with
-    /// auto-putting, its second circle (<paramref name="second"/>; 0 = none). 0 for both hides them.
+    /// Circles on the green around the hole being played: the gimme circle (<paramref name="radius"/>, in world units) and a
+    /// second, fainter one (<paramref name="second"/>; 0 = none). 0 for both hides them (a player who auto-putts has no gimme circle).
     /// </summary>
     public void SetGimmeCircles(double radius, double second)
     {

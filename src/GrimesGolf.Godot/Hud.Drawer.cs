@@ -111,7 +111,8 @@ public partial class Hud
 
     private const string SquareHint = "Close the Square phone app first, and don't pair the monitor in Windows settings.";
     private const string R10Hint = "Disconnect the Garmin Golf app first (or turn off the phone's Bluetooth): the R10 only shows up when " +
-                                   "nothing else is connected. It needs pairing once; Windows asks the first time it connects.";
+                                   "nothing else is connected. It needs pairing once; Windows asks the first time it connects. " +
+                                   "It can't read putts, so the game putts for you once your ball is on the green.";
     private const string AnyHint = "Close the Square or Garmin Golf phone app first. Don't pair a Square in Windows settings; " +
                                    "a Garmin R10 is paired once, the first time it connects.";
 

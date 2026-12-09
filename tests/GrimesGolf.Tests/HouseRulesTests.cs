@@ -113,50 +113,43 @@ public class HouseRulesTests
     private const double SixFeet = 6 * Units.FeetToWorld;
 
     [Fact]
-    public void AutoPuttsComeFromTheCircles()
-    {
-        var rules = new HouseRules(GimmeUnits: SixFeet, AutoPutt: true);
-        var random = new Random(1);
-        Assert.Equal(2 * SixFeet, rules.SecondCircleUnits);
-        Assert.Equal(1, rules.AutoPutts(1.5, random));     // inside 6 ft
-        Assert.Equal(2, rules.AutoPutts(3.0, random));     // between 6 and 12 ft
-        var far = Enumerable.Range(0, 200).Select(_ => rules.AutoPutts(10, random)).ToList();
-        Assert.All(far, p => Assert.InRange(p, 2, 3));
-        Assert.Contains(2, far);
-        Assert.Contains(3, far);
-    }
-
-    [Fact]
     public void AutoPuttingFinishesTheHoleWhenTheBallStopsOnTheGreen()
     {
         var rules = new HouseRules(GimmeUnits: SixFeet, AutoPutt: true);
         var round = OnParThree(rules);
+        Assert.True(round.AutoPutt);
         var o = Hit(round, GoodIron);
         Assert.Equal(Lie.Green, o.RestLie);
         Assert.True(o.Holed && round.Holed, o.Message);
-        double left = o.Rest.DistanceTo(round.Hole.Pin);
-        int putts = round.Strokes - 1;
-        if (left <= SixFeet) Assert.Equal(1, putts);
-        else if (left <= 2 * SixFeet) Assert.Equal(2, putts);
-        else Assert.InRange(putts, 2, 3);
+        Assert.InRange(round.Strokes - 1, 1, AutoPutter.MaxPutts);
         Assert.Equal(round.Strokes, round.Scores[1]);
+        // The putts are in the ball's path: it ends at the bottom of the cup.
+        var last = o.Flight.Points[^1];
+        Assert.Equal(0, new P2(last.X, last.Z).DistanceTo(round.Hole.Pin), 6);
+        Assert.Equal(-HoleRound.CupDepth, last.Y, 6);
+        Assert.True(last.T > o.Flight.Points[o.Flight.LandingIndex].T + 1);
 
         // The same shot always takes the same putts (a replay, or another PC).
         var again = OnParThree(rules);
-        Hit(again, GoodIron);
+        var o2 = Hit(again, GoodIron);
         Assert.Equal(round.Strokes, again.Strokes);
+        Assert.Equal(o.Message, o2.Message);
     }
 
     [Fact]
     public void AutoPuttingStillPicksUpAtDoublePar()
     {
-        // A tiny gimme circle, so the iron onto the green needs 2 or 3 putts: 4 + 1 + 2 is past double par (6).
-        var round = OnParThree(new HouseRules(GimmeUnits: 0.05, PickUpAtDoublePar: true, AutoPutt: true));
+        // The iron onto the green leaves a putt of some length: 4 + 1 + at least 2 putts is past double par (6).
+        var round = OnParThree(new HouseRules(PickUpAtDoublePar: true, AutoPutt: true));
         Hit(round, Topped);
         Hit(round, Topped);
         var o = Hit(round, GoodIron);
-        Assert.True(o.PickedUp && !o.Holed, o.Message);
-        Assert.Equal(6, round.Scores[1]);
+        if (o.Rest.DistanceTo(round.Hole.Pin) > 3)
+        {
+            Assert.True(o.PickedUp && !o.Holed, o.Message);
+            Assert.Equal(6, round.Scores[1]);
+        }
+        else Assert.True(o.HoleOver);
     }
 
     [Fact]

@@ -193,7 +193,7 @@ public partial class OnlinePanel : Control
             row.AddChild(UiTheme.Text($"{i + 1}. {seat.Name}{(seat.LeftHanded ? " (LH)" : "")}", 20, UiTheme.Ink, bold: true));
             row.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
             string where = pc == null ? "" : pc.Host ? "host" : pc.Connected ? "connected" : "not connected";
-            string monitor = pc == null ? "" : pc.MonitorLive ? "monitor ready" : "no monitor";
+            string monitor = pc == null ? "" : !pc.MonitorLive ? "no monitor" : seat.AutoPutt ? "monitor ready  ·  auto-putts" : "monitor ready";
             row.AddChild(UiTheme.Text($"{where}  ·  {monitor}", 15, pc is { Connected: true, MonitorLive: true } ? UiTheme.Accent : UiTheme.Warn));
             if (_host && i > 0)
             {
