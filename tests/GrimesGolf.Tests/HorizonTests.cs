@@ -8,7 +8,7 @@ namespace GrimesGolf.Tests;
 public sealed class HorizonTests : IDisposable
 {
     /// <summary>Deer Run as it plays (see <see cref="CourseFingerprint"/>). Scenery must never change this: PCs compare it before an online round.</summary>
-    internal const string DeerRunFingerprint = "9fe407b4475f6190";
+    internal const string DeerRunFingerprint = "fd5b40dbeac9e662";
 
     private static CoursePack DeerRun => CourseLibrary.All.Single(e => e.Pack.Id == "deer-run").Pack;
 

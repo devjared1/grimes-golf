@@ -389,8 +389,7 @@ public partial class MainMenu : Control
         string? picked = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
         _stateFilter.Clear();
         _stateFilter.AddItem("All states");
-        var states = _cards.Select(c => CoursePlace.State(c.Place)).OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var states = CoursePlace.States(_cards.Select(c => c.Place));
         foreach (var state in states) _stateFilter.AddItem(state);
         int keep = picked == null ? -1 : states.FindIndex(s => string.Equals(s, picked, StringComparison.OrdinalIgnoreCase));
         _stateFilter.Select(keep + 1);
@@ -404,16 +403,10 @@ public partial class MainMenu : Control
     private void FilterCourses()
     {
         string? state = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
-        var words = _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         int shown = 0;
         for (int i = 0; i < _courseTiles.Count; i++)
         {
-            var card = _cards[i];
-            string? inState = CoursePlace.State(card.Place);
-            // (The state's full name too, so "Alabama" finds "Moulton, AL".)
-            string text = $"{card.Name} {inState}";
-            bool show = (state == null || string.Equals(inState, state, StringComparison.OrdinalIgnoreCase))
-                && words.All(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+            bool show = CoursePlace.Matches(_cards[i].Name, _cards[i].Place, state, _search.Text);
             _courseTiles[i].Visible = show;
             if (show) shown++;
         }

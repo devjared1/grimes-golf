@@ -25,7 +25,12 @@ public static class CourseFingerprint
             foreach (var shape in shapes)
                 switch (shape)
                 {
-                    case Polygon s: foreach (var p in s.Points) sb.Append(P(p)).Append(' '); sb.Append(';'); break;
+                    case Polygon s:
+                        foreach (var p in s.Points) sb.Append(P(p)).Append(' ');
+                        // (Only where there are any, so a course without islands keeps the fingerprint it had.)
+                        foreach (var hole in s.Holes) { sb.Append('-'); foreach (var p in hole.Points) sb.Append(P(p)).Append(' '); }
+                        sb.Append(';');
+                        break;
                     case Strip s: foreach (var p in s.Points) sb.Append(P(p)).Append(' '); sb.Append(F(s.Width)).Append(';'); break;
                     case Ellipse s: sb.Append($"{P(s.Center)} {F(s.RadiusX)} {F(s.RadiusZ)} {F(s.RotationDeg)};"); break;
                 }

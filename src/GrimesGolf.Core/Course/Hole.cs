@@ -90,6 +90,9 @@ public sealed record Polygon(IReadOnlyList<P2> Points) : Shape
 {
     public override Bounds Box { get; } = Bounds.Of(Points);
 
+    /// <summary>Parts cut out of it (the islands in a pond): a point inside one isn't in the polygon.</summary>
+    public IReadOnlyList<Polygon> Holes { get; init; } = Array.Empty<Polygon>();
+
     public override bool Contains(P2 p)
     {
         if (!Box.Contains(p)) return false;
@@ -99,14 +102,29 @@ public sealed record Polygon(IReadOnlyList<P2> Points) : Shape
             P2 a = Points[i], b = Points[j];
             if ((a.Z > p.Z) != (b.Z > p.Z) && p.X < (b.X - a.X) * (p.Z - a.Z) / (b.Z - a.Z) + a.X) inside = !inside;
         }
-        return inside;
+        if (!inside) return false;
+        foreach (var hole in Holes) if (hole.Contains(p)) return false;
+        return true;
     }
 
     public override double DistanceTo(P2 p)
     {
+        double best = EdgeDistance(p);
+        foreach (var hole in Holes)
+        {
+            // (Only an island whose box is nearer than the shore found so far can be nearer still: a pond can have hundreds.)
+            var b = hole.Box;
+            double dx = Math.Max(Math.Max(b.Min.X - p.X, p.X - b.Max.X), 0), dz = Math.Max(Math.Max(b.Min.Z - p.Z, p.Z - b.Max.Z), 0);
+            if (dx * dx + dz * dz < best * best) best = Math.Min(best, hole.EdgeDistance(p));
+        }
+        return Contains(p) ? -best : best;
+    }
+
+    private double EdgeDistance(P2 p)
+    {
         double best = double.MaxValue;
         for (int i = 0, j = Points.Count - 1; i < Points.Count; j = i++) best = Math.Min(best, Strip.SegmentDistance(p, Points[j], Points[i]));
-        return Contains(p) ? -best : best;
+        return best;
     }
 
     public P2 Centroid => new(Points.Average(p => p.X), Points.Average(p => p.Z));

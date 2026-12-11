@@ -305,7 +305,7 @@ public partial class Main
         var f = Putter ? BallFlight.Putt(s.BallMph, s.DirectionDeg) : s.Fly();
         // Along the aim (the numbers, offline included, stay relative to the aim line).
         f = f with { Points = HoleRound.Place(f.Points, new P2(0, 0), _rangeAim) };
-        Sound(SoundSynth.ImpactFor(_hud.ClubCode));
+        Sound(SoundSynth.ImpactFor(_hud.ClubCode, s.BallMph));
         _player.Play(f);
         CountShot(s, f, replay);
         RaiseShotFinished(new ShotFinished(DateTime.Now, RangeGolfer, _hud.ClubCode, s, f, replay));

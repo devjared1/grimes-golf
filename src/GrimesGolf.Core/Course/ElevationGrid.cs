@@ -136,12 +136,45 @@ public sealed class Terrain
         var b = shape.Box.Expand(margin);
         int i0 = Math.Max(0, (int)((b.Min.X - Origin.X) / Cell)), i1 = Math.Min(CountX - 1, (int)Math.Ceiling((b.Max.X - Origin.X) / Cell));
         int j0 = Math.Max(0, (int)((b.Min.Z - Origin.Z) / Cell)), j1 = Math.Min(CountZ - 1, (int)Math.Ceiling((b.Max.Z - Origin.Z) / Cell));
+        // Only the inside of an outline: a row of the grid at a time, from where it crosses the outline (and a point
+        // either side, to be sure). A pond round a piece of land is a thin ring in a big box, and measuring every
+        // point of the box against all of its shore takes a minute.
+        var rings = margin <= 0 && shape is Polygon poly ? poly.Holes.Select(h => h.Points).Prepend(poly.Points).ToList() : null;
+        var crossings = new List<double>();
         for (int i = i0; i <= i1; i++)
-            for (int j = j0; j <= j1; j++)
+        {
+            if (rings == null)
+            {
+                Row(i, j0, j1);
+                continue;
+            }
+            double x = Origin.X + i * Cell;
+            crossings.Clear();
+            foreach (var pts in rings)
+                for (int k = 0, m = pts.Count - 1; k < pts.Count; m = k++)
+                {
+                    P2 a = pts[k], c = pts[m];
+                    if ((a.X > x) != (c.X > x)) crossings.Add(a.Z + (x - a.X) / (c.X - a.X) * (c.Z - a.Z));
+                }
+            crossings.Sort();
+            int done = j0 - 1;
+            for (int k = 0; k + 1 < crossings.Count; k += 2)
+            {
+                int from = Math.Max(done + 1, (int)Math.Floor((crossings[k] - Origin.Z) / Cell) - 1);
+                int to = Math.Min(j1, (int)Math.Ceiling((crossings[k + 1] - Origin.Z) / Cell) + 1);
+                Row(i, from, to);
+                done = Math.Max(done, to);
+            }
+        }
+
+        void Row(int i, int from, int to)
+        {
+            for (int j = from; j <= to; j++)
             {
                 double d = shape.DistanceTo(Point(i, j));
                 if (d < margin) visit(i * CountZ + j, d);
             }
+        }
     }
 
     private static double Smooth(double t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }

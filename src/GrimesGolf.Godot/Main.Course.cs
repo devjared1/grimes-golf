@@ -421,7 +421,7 @@ public partial class Main
             return null;
         }
         _outcome = o;
-        Sound(SoundSynth.ImpactFor(club));
+        Sound(SoundSynth.ImpactFor(club, puttOut ? null : s.BallMph));
         _player.Play(o.Flight);
         _course?.SetAim(round.Ball, heading, 0, visible: false);
         if (!puttOut) CountShot(s, o.Flight, replay);
@@ -891,9 +891,10 @@ public partial class Main
         string who = match.Players.Count == 1 ? "" : match.Type == GameType.Scramble ? match.SideName(match.SideOf(match.Turn)) + "  ·  " : match.Golfer.Name + "  ·  ";
         string sub =$"{who}{strokes} stroke{(strokes == 1 ? "" : "s")} on hole {round.Hole.Number}";
         _hud.CelebrateScore(text, sub, color, sparks: diff < 0 || strokes == 1);
-        // The crowd goes wild for under par and claps a par; anything worse gets silence.
-        if (diff < 0 || strokes == 1) Sound(SoundEffect.Cheer);
-        else if (diff == 0) Sound(SoundEffect.Applause, -4);
+        // The crowd cheers an eagle or an ace, applauds a birdie and claps a par; anything worse gets silence.
+        if (diff < -1 || strokes == 1) Sound(SoundEffect.Cheer);
+        else if (diff == -1) Sound(SoundEffect.Applause);
+        else if (diff == 0) Sound(SoundEffect.Clap);
     }
 
     /// <summary>Flag in or out while putting (it's pulled by default once the ball is on the green).</summary>

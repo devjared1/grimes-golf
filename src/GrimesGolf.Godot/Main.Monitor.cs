@@ -477,7 +477,7 @@ public partial class Main
     {
         _sounds = new Sounds();
         AddChild(_sounds);
-        _player.Landed += lie => { if (lie != Lie.Water) Sound(SoundEffect.Landing, -8); };
+        _player.Landed += lie => Sound(SoundClips.LandingOn(lie), -6);
         _player.TreeHit += () => Sound(SoundEffect.Tree);
         _player.Stopped += () => { if (_outcome is { Holed: true }) Sound(SoundEffect.Cup); };
     }

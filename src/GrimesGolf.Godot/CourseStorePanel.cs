@@ -21,7 +21,12 @@ public partial class CourseStorePanel : Control
     private ProgressBar _progress = null!;
     private Button _close = null!, _retry = null!, _cancel = null!;
     private readonly List<Button> _rowButtons = new();
+    private readonly List<(StoreRow Row, Control Box, Button Main)> _shown = new();
+    private LineEdit _search = null!;
+    private OptionButton _stateFilter = null!;
+    private Label _noMatch = null!;
     private bool _busy;
+    private Control _find = null!;
 
     public bool IsOpen => Visible;
     public bool Busy => _busy;
@@ -42,7 +47,7 @@ public partial class CourseStorePanel : Control
         panel.GrowVertical = GrowDirection.Both;
         AddChild(panel);
 
-        var v = new VBoxContainer { CustomMinimumSize = new Vector2(760, 0) };
+        var v = new VBoxContainer { CustomMinimumSize = new Vector2(1000, 0) };
         v.AddThemeConstantOverride("separation", 12);
         panel.AddChild(v);
         v.AddChild(UiTheme.Text("Get More Courses", 24, UiTheme.Ink, bold: true));
@@ -52,9 +57,35 @@ public partial class CourseStorePanel : Control
         _progress = new ProgressBar { MinValue = 0, MaxValue = 1, Step = 0.001, ShowPercentage = true, Visible = false };
         v.AddChild(_progress);
 
+        // Search and a state filter, as on the New Game list.
+        var find = new HBoxContainer();
+        find.AddThemeConstantOverride("separation", 10);
+        _search = new LineEdit { PlaceholderText = "Search courses or towns", ClearButtonEnabled = true, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                                 CustomMinimumSize = new Vector2(0, 46) };
+        _search.AddThemeFontSizeOverride("font_size", 16);
+        var field = UiTheme.Box(new Color(0, 0, 0, 0.25f), 23, 1, 6, 18);
+        field.BorderColor = new Color(1, 1, 1, 0.1f);
+        var fieldFocus = (StyleBoxFlat)field.Duplicate();
+        fieldFocus.BorderColor = new Color(UiTheme.Accent, 0.7f);
+        _search.AddThemeStyleboxOverride("normal", field);
+        _search.AddThemeStyleboxOverride("focus", fieldFocus);
+        _search.TextChanged += _ => FilterRows();
+        find.AddChild(_search);
+        _stateFilter = new OptionButton { CustomMinimumSize = new Vector2(190, 46), TooltipText = "Only the courses in one state", FitToLongestItem = true };
+        _stateFilter.AddThemeFontSizeOverride("font_size", 16);
+        foreach (var (state, bg) in new[] { ("normal", new Color(1, 1, 1, 0.07f)), ("hover", new Color(1, 1, 1, 0.12f)), ("pressed", new Color(1, 1, 1, 0.05f)) })
+            _stateFilter.AddThemeStyleboxOverride(state, UiTheme.Box(bg, 23, 0, 6, 18));
+        _stateFilter.ItemSelected += _ => FilterRows();
+        find.AddChild(_stateFilter);
+        _find = find;
+        v.AddChild(find);
+
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, CustomMinimumSize = new Vector2(0, 380) };
         _rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _rows.AddThemeConstantOverride("separation", 8);
+        _noMatch = UiTheme.Text("No courses match. Clear the search or pick All states.", 15, UiTheme.Muted);
+        _noMatch.Visible = false;
+        _rows.AddChild(_noMatch);
         scroll.AddChild(_rows);
         v.AddChild(scroll);
 
@@ -83,6 +114,9 @@ public partial class CourseStorePanel : Control
         _retry.Visible = false;
         _close.Disabled = false;
         ClearRows();
+        _search.Text = "";
+        _stateFilter.Clear();
+        _find.Visible = false;
         _status.Text = "Getting the list of courses…";
         _close.GrabFocus();
     }
@@ -111,13 +145,49 @@ public partial class CourseStorePanel : Control
         _close.Disabled = false;
         _status.Text = message ?? (rows.Count == 0 ? "There are no courses to download yet." : "Downloaded courses appear on the New Game list.");
         ClearRows();
-        Button? first = null;
         foreach (var row in rows)
         {
-            var button = AddRow(row);
-            first ??= button;
+            var (box, main) = AddRow(row);
+            _shown.Add((row, box, main));
         }
-        (first ?? _close).GrabFocus();
+        RefreshStateFilter();
+        FilterRows();
+        // Typing in the search box keeps the keyboard; otherwise it goes to the first course that can be downloaded.
+        if (!_search.HasFocus()) (_shown.Where(r => r.Box.Visible && !r.Main.Disabled).Select(r => r.Main).FirstOrDefault() ?? _close).GrabFocus();
+    }
+
+    /// <summary>Types this in the search box (it stays as the list arrives).</summary>
+    public void Search(string text)
+    {
+        _search.Text = text;
+        FilterRows();
+    }
+
+    /// <summary>The states the courses are in, for the filter (it keeps the one picked, if it's still there).</summary>
+    private void RefreshStateFilter()
+    {
+        string? picked = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
+        _stateFilter.Clear();
+        _stateFilter.AddItem("All states");
+        var states = CoursePlace.States(_shown.Select(r => r.Row.Course.Place));
+        foreach (var state in states) _stateFilter.AddItem(state);
+        int keep = picked == null ? -1 : states.FindIndex(s => string.Equals(s, picked, StringComparison.OrdinalIgnoreCase));
+        _stateFilter.Select(keep + 1);
+        _stateFilter.Visible = states.Count > 0;
+        _find.Visible = _shown.Count > 0;
+    }
+
+    /// <summary>Shows the courses in the state picked whose name, town or state has every word typed in the search box.</summary>
+    private void FilterRows()
+    {
+        string? state = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
+        int shown = 0;
+        foreach (var (row, box, _) in _shown)
+        {
+            box.Visible = CoursePlace.Matches(row.Course.Title, row.Course.Place, state, _search.Text);
+            if (box.Visible) shown++;
+        }
+        _noMatch.Visible = _shown.Count > 0 && shown == 0;
     }
 
     /// <summary>A download is running: everything but canceling it waits.</summary>
@@ -141,7 +211,7 @@ public partial class CourseStorePanel : Control
         if (fraction >= 1) _status.Text = "Checking the course…";
     }
 
-    private Button AddRow(StoreRow row)
+    private (Control Box, Button Main) AddRow(StoreRow row)
     {
         var c = row.Course;
         var box = new PanelContainer();
@@ -150,7 +220,11 @@ public partial class CourseStorePanel : Control
         h.AddThemeConstantOverride("separation", 10);
         var text = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         text.AddThemeConstantOverride("separation", 2);
-        text.AddChild(UiTheme.Text(c.Title, 19, UiTheme.Ink, bold: true));
+        // (Cut short if it's too long, so the panel stays one width as the list is filtered.)
+        var title = UiTheme.Text(c.Title, 19, UiTheme.Ink, bold: true);
+        title.ClipText = true;
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        text.AddChild(title);
         text.AddChild(UiTheme.Text($"{c.Holes} holes  ·  Par {c.Par}  ·  {c.Yards:#,0} yd  ·  {c.Bytes / 1e6:0.#} MB", 14, UiTheme.Accent));
         if (c.Description.Length > 0)
         {
@@ -181,12 +255,14 @@ public partial class CourseStorePanel : Control
         }
         box.AddChild(h);
         _rows.AddChild(box);
-        return main;
+        return (box, main);
     }
 
     private void ClearRows()
     {
-        foreach (var c in _rows.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
+        foreach (var c in _rows.GetChildren()) { if (c == _noMatch) continue; _rows.RemoveChild(c); c.QueueFree(); }
+        _noMatch.Visible = false;
         _rowButtons.Clear();
+        _shown.Clear();
     }
 }

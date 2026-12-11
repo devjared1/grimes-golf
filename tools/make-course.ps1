@@ -110,7 +110,12 @@ try {
     $manifest = Join-Path $folder "course.json"
     $version = if (Test-Path $manifest) { (Get-Content -Raw $manifest | ConvertFrom-Json).version + 1 } else { 1 }
     $shownName = if ($PublicName) { $PublicName } else { $Name }
-    $text = [ordered]@{ id = $Id; name = $shownName; place = $Place; description = $Description; version = $version } | ConvertTo-Json
+    $entries = [ordered]@{ id = $Id; name = $shownName; place = $Place; description = $Description; version = $version }
+    # The course's own scenery (stone bridges, azalea beds: see CourseLandmarks.cs) is hand-made, so it's kept in
+    # tools/landmarks and put into the manifest each time the course is made.
+    $landmarks = "$PSScriptRoot/landmarks/$Id.json"
+    if (Test-Path $landmarks) { $entries.landmarks = Get-Content -Raw $landmarks | ConvertFrom-Json }
+    $text = $entries | ConvertTo-Json -Depth 8
     [System.IO.File]::WriteAllText("$work/course.json", $text)
 
     Write-Host ""

@@ -14,7 +14,7 @@ namespace GrimesGolf.Core.Course;
 /// <param name="Place">Where it is ("Moulton, AL"), if that's known.</param>
 /// <param name="Version">Goes up each time the course is published again: the highest version on this PC is the one played.</param>
 /// <param name="SceneryList">The manifest's <c>scenery</c> list, as one text (see <see cref="Scenery"/>).</param>
-public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version, string SceneryList = "")
+public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version, string SceneryList = "", string Landmarks = "")
 {
     /// <summary>
     /// The scenery packs the course is drawn with, each at a version or newer: <c>"scenery": ["trees-southeast@1"]</c> in
@@ -53,7 +53,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
             var scenery = root.TryGetProperty("scenery", out var list) && list.ValueKind == JsonValueKind.Array
                 ? list.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? SceneryNeed.Parse(e.GetString()) : null).OfType<SceneryNeed>()
                 : [];
-            return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version, string.Join(",", scenery));
+            // (The course's own scenery, as written: see CourseLandmarks.)
+            string landmarks = root.TryGetProperty("landmarks", out var marks) && marks.ValueKind == JsonValueKind.Object ? marks.GetRawText() : "";
+            return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version, string.Join(",", scenery), landmarks);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -69,7 +71,11 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     {
         using var map = File.OpenRead(Path.Combine(Folder, MapFile));
         var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null);
-        return course with { Horizon = new Lazy<Horizon?>(LoadHorizon) };
+        return course with
+        {
+            Horizon = new Lazy<Horizon?>(LoadHorizon),
+            Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(Landmarks, frame) : CourseLandmarks.None,
+        };
     }
 
     /// <summary>
@@ -131,6 +137,23 @@ public static class CoursePlace
         if (UsStates.TryGetValue(state, out var name)) return name;
         return UsStates.Values.FirstOrDefault(n => n.Equals(state, StringComparison.OrdinalIgnoreCase)) ?? state;
     }
+
+    /// <summary>
+    /// Whether a course belongs on a list filtered to a state (null = any) and to what's typed in a search box: it's in
+    /// that state, and every word typed is in its title or its state's full name (so "Alabama" finds "Moulton, AL").
+    /// </summary>
+    public static bool Matches(string title, string? place, string? state, string search)
+    {
+        string? inState = State(place);
+        if (state != null && !string.Equals(inState, state, StringComparison.OrdinalIgnoreCase)) return false;
+        string text = $"{title} {inState}";
+        return search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .All(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The states these places are in, in order, each once.</summary>
+    public static List<string> States(IEnumerable<string?> places) =>
+        places.Select(State).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
     private static readonly Dictionary<string, string> UsStates = new(StringComparer.OrdinalIgnoreCase)
     {

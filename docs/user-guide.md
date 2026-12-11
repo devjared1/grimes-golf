@@ -314,7 +314,8 @@ Pick a course with **New Round**:
   they stand and as tall and wide as they are, measured from lidar.
 
 **Get More Courses** on that screen lists the courses you can download, with their holes, par, length and download
-size. Press **Download** and the course joins the New Round list; **Update** appears when a newer version of one is
+size. Type in its search box to find a course by its name, town or state, or pick a state from the list beside it.
+Press **Download** and the course joins the New Round list; **Update** appears when a newer version of one is
 published, and **Remove** deletes a downloaded course. It needs the internet only while you're using it. A course
 you've downloaded plays offline like any other. To play a course online, everyone needs the same version of it.
 
@@ -476,7 +477,7 @@ or only a Garmin Approach R10) and an optional exact **device name** (as listed 
 are several), accepting shots from GSPro connector apps (see above), text size (Small / Normal / Large / Extra large: smaller for a laptop, bigger for
 reading from the mat or a projector), full screen (the app always opens full screen; untick this for a window until you close it), graphics quality (Low / Medium / High / Ultra: anti-aliasing,
 shadow detail and reach, bounced light and reflections in the water, how far 3D grass reaches around the camera, and soft focus on grass right in front of a low camera;
-High is the default), the camera's hole flyover, sound effects (club, ball, cup and crowd; turn them off if you'd rather just hear your own strike), and a "Ready" chime when the launch monitor sees a ball and is ready for the shot (on by default, separate from the other sounds). The course last played and the camera mode are remembered too, so no command-line switches are
+High is the default), the camera's hole flyover, sound effects (each kind of club, the ball landing on grass, sand, a path or water, trees, the cup and the crowd; turn them off if you'd rather just hear your own strike), and a "Ready" chime when the launch monitor sees a ball and is ready for the shot (on by default, separate from the other sounds). The course last played and the camera mode are remembered too, so no command-line switches are
 needed. The whole UI also scales up with the window (a full-screen projector shows it bigger), and switches to a
 compact layout when large text leaves less room.
 

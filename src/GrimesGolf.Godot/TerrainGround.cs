@@ -203,8 +203,52 @@ public static class TerrainGround
         var water = Scenery.Water(seeThrough: true);
         foreach (var w in course.Holes[0].Water)
             if (terrain.WaterLevel(w) is { } level && Outline(w) is { } outline)
-                parent.AddChild(Scenery.Flat(outline, (float)level, water));
+                foreach (var piece in AroundIslands(outline, w))
+                    parent.AddChild(Scenery.Flat(piece, (float)level, water));
         return material;
+    }
+
+    /// <summary>
+    /// A pond's outline as pieces that leave its islands out (the outline itself if it has none). A filled outline
+    /// can't have a gap in it, so the pond is cut in two through each island, which leaves the island as a notch in the
+    /// edge of both halves.
+    /// </summary>
+    private static IEnumerable<IReadOnlyList<P2>> AroundIslands(IReadOnlyList<P2> outline, Shape pond)
+    {
+        if (pond is not Polygon { Holes.Count: > 0 } p) return new[] { outline };
+        static Vector2[] Ring(IEnumerable<P2> pts)
+        {
+            var ring = pts.Select(q => new Vector2((float)q.X, (float)q.Z)).ToArray();
+            if (Geometry2D.IsPolygonClockwise(ring)) Array.Reverse(ring);
+            return ring;
+        }
+        static Rect2 BoxOf(Vector2[] ring) =>
+            new Rect2(ring[0], Vector2.Zero).Expand(new Vector2(ring.Min(v => v.X), ring.Min(v => v.Y))).Expand(new Vector2(ring.Max(v => v.X), ring.Max(v => v.Y)));
+
+        var all = p.Box.Expand(10);
+        var pieces = new List<Vector2[]> { Ring(outline) };
+        foreach (var island in p.Holes)
+        {
+            var cut = Ring(island.Points);
+            var reach = BoxOf(cut);
+            float mid = reach.GetCenter().X;
+            var halves = new[]
+            {
+                Ring(new[] { all.Min, new P2(mid, all.Min.Z), new P2(mid, all.Max.Z), new P2(all.Min.X, all.Max.Z) }),
+                Ring(new[] { new P2(mid, all.Min.Z), new P2(all.Max.X, all.Min.Z), all.Max, new P2(mid, all.Max.Z) }),
+            };
+            var next = new List<Vector2[]>();
+            foreach (var piece in pieces)
+            {
+                if (!BoxOf(piece).Intersects(reach)) { next.Add(piece); continue; }
+                foreach (var half in halves)
+                    foreach (var part in Geometry2D.IntersectPolygons(piece, half))
+                        foreach (var rest in Geometry2D.ClipPolygons(part, cut))
+                            if (!Geometry2D.IsPolygonClockwise(rest) && rest.Length >= 3) next.Add(rest);
+            }
+            pieces = next;
+        }
+        return pieces.Select(ring => (IReadOnlyList<P2>)ring.Select(v => new P2(v.X, v.Y)).ToList());
     }
 
     private static IReadOnlyList<P2>? Outline(Shape s) => s switch { Polygon p => p.Points, Ellipse e => e.Outline(48), _ => null };
@@ -333,7 +377,8 @@ public static class TerrainGround
         Paint(cut, Scenery.FirstCut(hole).Concat(course.Holes.Select(Scenery.TeeCut)), 0);
         Paint(cut, hole.Water.Where(w => terrain.WaterLevel(w) != null), 1);
         Paint(cut, hole.CartPaths, 2);
-        Paint(cut, hole.Bridges, 3);
+        // (A stone bridge is a model standing over the water, not a path laid on it: see Landmarks.)
+        Paint(cut, hole.Bridges.Where(b => !course.Landmarks.IsStoneBridge(b)), 3);
 
         ImageTexture Texture(byte[] bytes)
         {
@@ -358,18 +403,20 @@ public static class TerrainGround
         {
             // Scanlines: 4 per texel row; spans add their exact overlap with each texel column.
             const int sub = 4;
-            var pts = poly.Points;
+            // (An island's outline is crossed like the pond's own, which leaves it out.)
+            var rings = poly.Holes.Select(i => i.Points).Prepend(poly.Points).ToList();
             var xs = new List<double>();
             for (int r = r0; r <= r1; r++)
                 for (int s = 0; s < sub; s++)
                 {
                     double x = area.Min.X + (r + (s + 0.5) / sub) * Texel;
                     xs.Clear();
-                    for (int i = 0, j = pts.Count - 1; i < pts.Count; j = i++)
-                    {
-                        P2 a = pts[i], b = pts[j];
-                        if ((a.X > x) != (b.X > x)) xs.Add(a.Z + (x - a.X) / (b.X - a.X) * (b.Z - a.Z));
-                    }
+                    foreach (var pts in rings)
+                        for (int i = 0, j = pts.Count - 1; i < pts.Count; j = i++)
+                        {
+                            P2 a = pts[i], b = pts[j];
+                            if ((a.X > x) != (b.X > x)) xs.Add(a.Z + (x - a.X) / (b.X - a.X) * (b.Z - a.Z));
+                        }
                     xs.Sort();
                     for (int k = 0; k + 1 < xs.Count; k += 2)
                     {

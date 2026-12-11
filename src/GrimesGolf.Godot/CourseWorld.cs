@@ -77,6 +77,7 @@ public partial class CourseWorld : Node3D
         if (!IsPractice) foreach (var hole in Shared ? _courseDef.Holes : new[] { h }) AddYardageMarkers(hole);
         AddRakes(h);
         AddBuildings();
+        if (Shared) Landmarks.Add(this, _courseDef, GroundAt);
         AddChild(new CourseLife());
         _grass = new GrassPatch();
         AddChild(_grass);
@@ -373,7 +374,11 @@ public partial class CourseWorld : Node3D
     private void AddBuildings()
     {
         if (!Shared) return;
-        foreach (var footprint in _courseDef.Buildings) AddChild(Props.Building(footprint, GroundAt));
+        // (One mapped out over the water, a boathouse or a dock, is left out: it would stand on the pond's bed.)
+        var water = _hole.Water;
+        foreach (var footprint in _courseDef.Buildings)
+            if (!water.Any(w => w.Contains(footprint.Centroid)))
+                AddChild(Props.Building(footprint, GroundAt));
     }
 
     /// <summary>Two markers either side of the tee, square to the hole, in the color of the tees being played.</summary>
@@ -468,6 +473,8 @@ public partial class CourseWorld : Node3D
                 for (double s = carry; s < len; s += 15)
                 {
                     var p = a + (c - a) * (s / len);
+                    // (Where the line crosses a pond or a creek, or runs along its bank, there's no stake standing in it.)
+                    if (_hole.Water.Any(w => w.IsNear(p, 2.5))) continue;
                     stakes.Add(Scenery.ToGodot(p, GroundAt(p) + 0.6f));
                 }
                 carry = len <= carry ? carry - len : 15 - (len - carry) % 15;
@@ -549,6 +556,7 @@ public partial class CourseWorld : Node3D
             var along = new P2(-outward.Z, outward.X);
             // Handle end on the grass, head end angled in toward the sand.
             P2 butt = edge + outward * 0.9 - along * 0.8, tip = edge + outward * 0.35 + along * 0.8;
+            if (h.Water.Any(w => w.Contains(butt) || w.Contains(tip))) continue;   // a bunker at the water's edge
             Vector3 On(P2 q) => Scenery.ToGodot(q, SurfaceAt(q, h.LieAt(q)) + 0.015f);
             Vector3 a = On(butt), b = On(tip);
             float len = a.DistanceTo(b);
@@ -594,7 +602,7 @@ public partial class CourseWorld : Node3D
             {
                 var p = new P2(x + (rng.NextDouble() - 0.5) * step, z + (rng.NextDouble() - 0.5) * step);
                 double roll = rng.NextDouble();
-                if (holes.Any(t => BehindTee(t, p)) || corridors.Any(c => c.IsNear(p, 0))) continue;
+                if (holes.Any(t => BehindTee(t, p)) || corridors.Any(c => c.IsNear(p, 0)) || h.Water.Any(w => w.IsNear(p, 2))) continue;
                 double chance = !h.InBounds(p) ? 0.8
                     : h.IsNearPlayArea(p, 26) ? 0
                     : _courseDef.Woods.Any(w => w.Contains(p)) ? 0.8 : 0.45;

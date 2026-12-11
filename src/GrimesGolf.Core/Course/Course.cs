@@ -30,6 +30,9 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// </summary>
     public IReadOnlyList<Polygon> Buildings { get; init; } = Array.Empty<Polygon>();
 
+    /// <summary>The course's own scenery: its stone bridges and beds of azaleas. Scenery only, like <see cref="Buildings"/>.</summary>
+    public CourseLandmarks Landmarks { get; init; } = CourseLandmarks.None;
+
     /// <summary>Areas mapped as woods (shared layouts); trees are planted there.</summary>
     public IReadOnlyList<Shape> Woods { get; init; } = Array.Empty<Shape>();
 

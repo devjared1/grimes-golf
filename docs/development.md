@@ -111,6 +111,7 @@ shots by themselves (`--demo-shots`, `--hole`, `--hit-at`, `--tune`) don't save 
 | Switch | What it does |
 |---|---|
 | `--catalog=http://127.0.0.1:8765/` | Get More Courses reads from here instead of GitHub (the trailing `/` is needed) |
+| `--get-courses`, `--get-courses=alabama` | Opens Get More Courses over the main menu, with this typed in its search box (to check how it looks) |
 | `--check-update` | Runs the update check, which otherwise only exported builds do |
 
 ## Comparing physics with GSPro
@@ -419,7 +420,8 @@ of `trees.csv.gz`; their values are in wu.
 
 ## Course data
 
-A course is a folder (`CoursePack.cs`): `course.json` (`id`, `name`, `place`, `description`, `version`), `map.osm`, and
+A course is a folder (`CoursePack.cs`): `course.json` (`id`, `name`, `place`, `description`, `version`, and for a course
+with any, its `landmarks`: see [Props and life](#props-and-life)), `map.osm`, and
 optionally `ground.dem`, `trees.csv.gz` and the scenery's `horizon.dem` and `horizon.cover`
 (see [The land around a course](#the-land-around-a-course)). The app looks in two places: `courses\` beside the exe (in the project,
 `src/GrimesGolf.Godot/courses`), which ship with it, and `courses\` in the data folder, which are downloaded. If a
@@ -587,6 +589,17 @@ Ponds are level sheets over the carved bed (`Scenery.Water`); creeks are part of
   `Props.Building` raises each into a plain house with a hipped roof. They're no part of the course's fingerprint
   and don't stop a ball. `OsmAnonymizer` now keeps the `building` tag; Deer Run's map was anonymized before it did,
   so it has none until its map is fetched again.
+- **Landmarks.** A course's own scenery that the map doesn't tell (`CourseLandmarks` in Core): which of its mapped
+  bridges are stone arch bridges, and the outlines of its azalea beds. It's hand-made, in latitude and longitude, in
+  `tools/landmarks/<course id>.json`; `make-course.ps1` puts it into the course's `course.json` as `landmarks`
+  (an app from before landmarks passes over it). `Landmarks.cs` models both in code: a fieldstone bridge on the mapped
+  bridge's line, with arches over the water it crosses, a humped turf deck and a low curb each side (the ground
+  shader leaves the flat painted bridge out there); and a few hundred bushes in bloom over the rough inside each
+  bed, in drifts of pink, clear of tree trunks. Georgia Pines has them at the 12th (three bridges on the creek, a bank
+  of azaleas behind the green). Scenery only, and no part of the fingerprint: a ball flies through the bushes, and one
+  that stops on a bridge lies on the path at the level of the ground, under the model's deck. To add a bed or move
+  one, edit the file and make the course again (or, to try it, paste the file into the `landmarks` of a copy of the
+  course in a `--data=` folder).
 - **The flag** ripples with the wind's speed and hangs limp in a calm (`Flagstick.SetWind`); a flag nobody gave a
   wind (the range's targets) is the stiff board it was.
 - **Leaves and birds** (`CourseLife`, not on Low): in a wind of 8 mph or more a gust of leaves blows past now and

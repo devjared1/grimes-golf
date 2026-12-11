@@ -17,7 +17,12 @@ USGS Annual National Land Cover Database, both public domain, fetched by `tools/
 with `--scenery-only`, see `Main.cs`): the courses are mapped from OpenStreetMap (© OpenStreetMap contributors, ODbL)
 with USGS 3DEP elevation and trees, as the courses themselves are.
 
-The sky on Medium and up is drawn by a shader (`SkyDome.cs`); the Kloofendal photograph above is the Low preset's and the iPad's sky. The built-in trees are generated in code (`TreeFactory.cs`); the modeled ones are described below. Sounds are too (`SoundSynth.cs`), not from recordings.
+The sky on Medium and up is drawn by a shader (`SkyDome.cs`); the Kloofendal photograph above is the Low preset's and the iPad's sky. The built-in trees are generated in code (`TreeFactory.cs`); the modeled ones are described below.
+
+`sounds/*` (club strikes, the ball landing on each kind of ground, a tree, the cup and the crowd) are from the "Golf
+Simulator Audio Starter Pack": original procedural synthesis, not field recordings and with no third-party samples
+(48 kHz, 16-bit, mono), free to use and modify with no attribution requested. `SoundClips` (in `SoundSynth.cs`) says
+which clip is which sound. The Ready chime is made in code (`SoundSynth.cs`).
 
 ## Tree models (`scenery/trees`, not kept in git)
 

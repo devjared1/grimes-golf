@@ -56,6 +56,9 @@ public partial class Main
         // --history (or --history=practice): open History over the main menu (to check how it looks).
         if (args.Contains("--history") || Arg("--history") is not null)
             GetTree().CreateTimer(0.5).Timeout += () => { OpenHistory(); if (Arg("--history") == "practice") _hud.History.ShowPractice(); };
+        // --get-courses (or --get-courses=alabama): open Get More Courses over the main menu, with this typed in its search box.
+        if (args.Contains("--get-courses") || Arg("--get-courses") is not null)
+            GetTree().CreateTimer(0.5).Timeout += () => { OpenCourseStore(); _hud.Store.Search(Arg("--get-courses") ?? ""); };
         _showScorecardForScreenshot = args.Contains("--scorecard");
         // --ball-closeup: hold the camera right beside the ball (to check how it looks).
         _ballCloseUp = args.Contains("--ball-closeup");

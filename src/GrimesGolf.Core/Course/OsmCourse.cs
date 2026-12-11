@@ -24,6 +24,12 @@ public static class OsmCourse
     /// <summary>Width of a cart path mapped as a line without a width tag (wu).</summary>
     public const double CartPathWidth = 2.5;
 
+    /// <summary>
+    /// The widest a waterway mapped as a line is drawn (wu). Anything wider is mapped as an area; a wider tag is a slip
+    /// (feet for meters, say) that would flood the holes either side.
+    /// </summary>
+    public const double MaxWaterwayWidth = 30;
+
     private const double EarthRadius = 6371008.8;
     /// <summary>How far the modeled ground extends past the course (beyond it the ground continues flat).</summary>
     private const double TerrainMargin = 200;
@@ -67,13 +73,21 @@ public static class OsmCourse
                 Tags(r)))
             .ToList();
 
-        // Areas: closed ways, plus the outer rings of multipolygon relations.
+        // Areas: closed ways, plus the outer rings of multipolygon relations (their inner rings are kept beside them:
+        // for water, they're its islands).
         var areas = new List<(Dictionary<string, string> Tags, List<long> Ring)>();
+        var innerRings = new Dictionary<List<long>, List<List<long>>>(ReferenceEqualityComparer.Instance);
         foreach (var w in ways.Values.Where(w => w.Closed)) areas.Add((w.Tags, w.Nodes));
         foreach (var r in relations.Where(r => r.Tags.GetValueOrDefault("type") == "multipolygon"))
         {
-            var outer = r.Members.Where(m => m.Role is "outer" or "").Select(m => ways.GetValueOrDefault(m.Ref)).OfType<Way>().Select(w => w.Nodes);
-            foreach (var ring in AssembleRings(outer)) areas.Add((r.Tags, ring));
+            IEnumerable<List<long>> Members(Func<string, bool> role) =>
+                r.Members.Where(m => role(m.Role)).Select(m => ways.GetValueOrDefault(m.Ref)).OfType<Way>().Select(w => w.Nodes);
+            var inner = AssembleRings(Members(role => role == "inner"));
+            foreach (var ring in AssembleRings(Members(role => role is "outer" or "")))
+            {
+                areas.Add((r.Tags, ring));
+                if (inner.Count > 0) innerRings[ring] = inner;
+            }
         }
 
         var holeWays = ways.Values.Where(w => w.Tag("golf") == "hole" && w.Nodes.Count >= 2).ToList();
@@ -119,8 +133,24 @@ public static class OsmCourse
         var tees = Mown("tee");
         var bunkers = Mown("bunker");
         var mappedFairways = Mown("fairway");
-        var water = AreasWhere(t => t.GetValueOrDefault("golf") is "water_hazard" or "lateral_water_hazard"
-                                    || t.GetValueOrDefault("natural") == "water");
+        // Water keeps its islands: each of a relation's inner rings is cut out of the outer ring it lies in.
+        var water = areas
+            .Where(a => a.Tags.GetValueOrDefault("golf") is "water_hazard" or "lateral_water_hazard" || a.Tags.GetValueOrDefault("natural") == "water")
+            .Select(a =>
+            {
+                var outer = Poly(a.Ring);
+                if (outer.Points.Count < 3 || !innerRings.TryGetValue(a.Ring, out var inner)) return outer;
+                var islands = inner.Select(Poly).Where(i => i.Points.Count >= 3 && outer.Contains(i.Points[0])).ToList();
+                return islands.Count == 0 ? outer : outer with { Holes = islands };
+            })
+            .Where(p => p.Points.Count >= 3 && Near(p))
+            // A green, tee or bunker drawn on the water with no island mapped under it is one all the same.
+            .Select(p =>
+            {
+                var built = greens.Concat(tees).Concat(bunkers).Where(b => p.Contains(b.Centroid)).ToList();
+                return built.Count == 0 ? p : p with { Holes = p.Holes.Concat(built).ToList() };
+            })
+            .ToList();
         var woods = AreasWhere(t => t.GetValueOrDefault("natural") == "wood" || t.GetValueOrDefault("landuse") == "forest");
         // Buildings (scenery only): the clubhouse and its like, not sheds too small to make out.
         var buildings = AreasWhere(t => t.GetValueOrDefault("building") is { } kind && kind != "no")
@@ -236,8 +266,9 @@ public static class OsmCourse
         if (survey != null)
         {
             var keep = extent.Expand(TreeMargin);
-            trees = survey.Select(t => new CourseTree(new P2((t.Lat - lat0) * k, (t.Lon - lon0) * kLon), t.Height, t.Crown, t.Kind))
-                .Where(t => keep.Contains(t.At))
+            // (Nor does one stand in water: the survey sees branches hanging over a pond, and puts a trunk under them.)
+            trees = survey.AsParallel().AsOrdered().Select(t => new CourseTree(new P2((t.Lat - lat0) * k, (t.Lon - lon0) * kLon), t.Height, t.Crown, t.Kind))
+                .Where(t => keep.Contains(t.At) && !allWater.Any(w => w.Box.Contains(t.At) && w.Contains(t.At)))
                 .ToList();
             if (trees.Count == 0) { notes.Add("The tree survey doesn't cover the course; planting trees instead."); trees = null; }
         }
@@ -385,7 +416,7 @@ public static class OsmCourse
 
     /// <summary>The tagged width (world units), or a typical one for the kind of waterway.</summary>
     private static double WaterwayWidth(Way w) =>
-        TaggedWidth(w) ?? w.Tag("waterway") switch { "stream" => 3, "river" or "canal" => 10, _ => 1.5 };
+        Math.Min(TaggedWidth(w) ?? w.Tag("waterway") switch { "stream" => 3, "river" or "canal" => 10, _ => 1.5 }, MaxWaterwayWidth);
 
     /// <summary>OpenStreetMap's <c>width</c> tag: a number of its own metric units, read as world units (they are the same size).</summary>
     private static double? TaggedWidth(Way w) =>
