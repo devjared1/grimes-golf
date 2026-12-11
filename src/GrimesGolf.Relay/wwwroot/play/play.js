@@ -351,9 +351,13 @@ async function startVideo() {
   if (!window.RTCPeerConnection) { log('Video: this browser has no WebRTC'); return; }
   const mine = pc = new RTCPeerConnection({ iceServers: videoIce });
   mine.addTransceiver('video', { direction: 'recvonly' });
+  mine.addTransceiver('audio', { direction: 'recvonly' });
+  // One stream for the picture and the sound, whichever comes first.
+  const stream = new MediaStream();
   mine.ontrack = e => {
     const v = $('video');
-    v.srcObject = e.streams[0] || new MediaStream([e.track]);
+    stream.addTrack(e.track);
+    if (v.srcObject !== stream) v.srcObject = stream;
     v.hidden = false;
     v.play().catch(() => {});
   };
@@ -400,6 +404,7 @@ const theater = () => document.body.classList.contains('theater');
 function enterTheater() {
   if (theater() || $('video').hidden) return;
   document.body.classList.add('theater');
+  setSound(true);
   $('grip').hidden = false;
   placePanel();
   const el = document.documentElement;
@@ -454,6 +459,16 @@ function placePanel(x, y) {
   grip.onpointerup = grip.onpointercancel = drop;
 }
 
+// Sound: a browser only plays it once the page has been tapped, so it starts off and this button (or going full screen) turns it on.
+function setSound(on) {
+  const v = $('video');
+  v.muted = !on;
+  if (on) v.play().catch(() => {});
+  for (const b of [$('sound'), $('gripsound')]) { b.textContent = on ? 'Sound: on' : 'Sound: off'; b.setAttribute('aria-pressed', on); }
+  $('gripsound').textContent = on ? '\u{1F50A}' : '\u{1F507}';
+}
+$('sound').onclick = $('gripsound').onclick = () => setSound($('video').muted);
+
 $('fold').onclick = () => { $('panel').classList.toggle('folded'); placePanel(); };
 $('unfull').onclick = leaveTheater;
 $('full').onclick = enterTheater;
@@ -500,4 +515,4 @@ $('left').checked = !!localStorage.getItem('grimesgolf.left');
 showAdvice();
 if (!navigator.bluetooth) { $('unsupported').hidden = false; $('connect').disabled = true; }
 else if ($('code').value) openRelay();   // in the lobby straight away, so the game sees the player before the monitor is chosen
-log(`Page version 8. ${navigator.userAgent}`);   // the number in index.html's script address: bump both together
+log(`Page version 9. ${navigator.userAgent}`);   // the number in index.html's script address: bump both together

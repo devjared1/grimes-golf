@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Threading.Channels;
 
 namespace GrimesGolf.Game.Streaming;
 
@@ -40,6 +41,10 @@ public sealed class GameStream : IDisposable
     private Process? _server, _encoder;
     private StreamRegion _region = new(0, 0, 1280, 720);
     private long _window;
+    /// <summary>The game's sound, as it's handed over: samples a second (0 = the video has no sound).</summary>
+    private int _audioRate;
+    /// <summary>Sound waiting to go to ffmpeg. Short: if ffmpeg isn't taking it, the oldest goes, never the game's frame rate.</summary>
+    private readonly Channel<byte[]> _audio = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(64) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
     /// <summary>The window itself is captured, not its part of the desktop (null until ffmpeg has been asked whether it can).</summary>
     private static bool? _windowCapture;
     private int _height = 720, _fps = 30;
@@ -68,11 +73,34 @@ public sealed class GameStream : IDisposable
 
     /// <summary>Starts the video: <paramref name="height"/> lines (720 or 1080; never more than the window has) at <paramref name="fps"/>.</summary>
     /// <param name="window">The game window's handle (HWND).</param>
-    public void Start(StreamRegion region, long window, int height, int fps, TurnServer? turn)
+    /// <param name="audioRate">The rate of the sound <see cref="WriteAudio"/> will be given, which must then come all the time (0 = no sound).</param>
+    public void Start(StreamRegion region, long window, int height, int fps, TurnServer? turn, int audioRate = 0)
     {
         if (_mediaMtx == null) { _log(Problem!); return; }
-        (_region, _window, _height, _fps, _turn) = (region, window, height, fps, turn);
+        (_region, _window, _height, _fps, _turn, _audioRate) = (region, window, height, fps, turn, audioRate);
         _ = Task.Run(RunAsync);
+    }
+
+    /// <summary>The game's sound since the last call: 16-bit stereo, at the rate given to <see cref="Start"/>. Never waits.</summary>
+    public void WriteAudio(byte[] pcm)
+    {
+        if (_audioRate > 0 && _encoder != null) _audio.Writer.TryWrite(pcm);
+    }
+
+    /// <summary>Hands the sound to this ffmpeg for as long as it runs.</summary>
+    private async Task PumpAudioAsync(Process ffmpeg, CancellationToken ct)
+    {
+        try
+        {
+            while (_audio.Reader.TryRead(out _)) { }   // (what was left from the one before)
+            var to = ffmpeg.StandardInput.BaseStream;
+            while (!ffmpeg.HasExited)
+            {
+                byte[] pcm = await _audio.Reader.ReadAsync(ct);
+                await to.WriteAsync(pcm, ct);
+            }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or InvalidOperationException or ObjectDisposedException) { }
     }
 
     /// <summary>The game window moved or changed size: capture from where it is now (a move alone doesn't matter when the window itself is captured).</summary>
@@ -104,8 +132,9 @@ public sealed class GameStream : IDisposable
                 {
                     var region = _region;
                     _restartEncoder = false;
-                    var ffmpeg = StartProcess(_ffmpeg, CaptureArguments(region, encoder), "ffmpeg", OnProgress);
+                    var ffmpeg = StartProcess(_ffmpeg, CaptureArguments(region, encoder), "ffmpeg", OnProgress, takesInput: _audioRate > 0);
                     lock (_gate) _encoder = ffmpeg;
+                    if (_audioRate > 0) _ = PumpAudioAsync(ffmpeg, ct);
                     var started = DateTime.UtcNow;
                     bool everLive = false;
                     while (!ct.IsCancellationRequested && !ffmpeg.HasExited && !server.HasExited && !_restartEncoder)
@@ -259,20 +288,24 @@ public sealed class GameStream : IDisposable
         string capture = _windowCapture == true
             ? $"-f lavfi -i \"gfxcapture=hwnd={_window}:capture_cursor=0:max_framerate={_fps},hwdownload,format=bgra\""
             : $"-f gdigrab -framerate {_fps} -draw_mouse 0 -offset_x {region.X} -offset_y {region.Y} -video_size {width}x{height} -i desktop";
-        return $"-hide_banner -nostdin -nostats -loglevel warning -progress pipe:1 -stats_period 0.5 {capture} " +
-               $"-vf \"scale=-2:{lines},format=nv12\" {encode} -b:v {bitrate} -maxrate {bitrate} -bufsize {bitrate} -g {_fps * 2} -bf 0 " +
+        // The sound comes in on standard input as the game plays it. (Not stamped with the time it arrives, as the picture is:
+        // ffmpeg then sends none of it.)
+        string sound = _audioRate > 0 ? $"-f s16le -ar {_audioRate} -ac 2 -thread_queue_size 256 -i pipe:0 " : "-nostdin ";
+        string soundOut = _audioRate > 0 ? "-c:a libopus -b:a 64k -application lowdelay -frame_duration 20 -af aresample=async=1 " : "";
+        return $"-hide_banner -nostats -loglevel warning -progress pipe:1 -stats_period 0.5 {sound}-use_wallclock_as_timestamps 1 {capture} " +
+               $"-vf \"scale=-2:{lines},format=nv12\" {soundOut}{encode} -b:v {bitrate} -maxrate {bitrate} -bufsize {bitrate} -g {_fps * 2} -bf 0 " +
                $"-f rtsp -rtsp_transport tcp -pkt_size 1200 rtsp://publisher:{_secret}@127.0.0.1:{RtspPort}/game";
     }
 
     /// <summary>Starts a program with no window, its output kept in a log file (and its standard output given to <paramref name="onLine"/>).</summary>
-    private Process StartProcess(string exe, string arguments, string name, Action<string>? onLine)
+    private Process StartProcess(string exe, string arguments, string name, Action<string>? onLine, bool takesInput = false)
     {
         var p = new Process
         {
             StartInfo = new ProcessStartInfo(exe, arguments)
             {
                 CreateNoWindow = true, UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true,
-                WorkingDirectory = _workFolder,
+                RedirectStandardInput = takesInput, WorkingDirectory = _workFolder,
             },
         };
         string logPath = Path.Combine(_workFolder, $"{name}.log");

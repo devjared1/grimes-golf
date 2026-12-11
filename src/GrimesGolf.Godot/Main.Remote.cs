@@ -47,6 +47,8 @@ public partial class Main
     private double _streamCheckIn;
     private StreamRegion? _streamRegion;
     private TurnServer? _devTurn;
+    /// <summary>Listens to everything the game plays, for the video's sound (null while there's no video).</summary>
+    private AudioEffectCapture? _streamSound;
 
     /// <summary>A friend on a page: their seat in the lobby, the player they are in the list, and their monitor.</summary>
     private sealed class RemotePlayer(RemoteSeat seat, string golferName)
@@ -242,7 +244,11 @@ public partial class Main
         _stream = new GameStream(Path.Combine(_dataFolder, "streaming"), folders, m => Post(() => Log(m)));
         _whep = new WhepClient(GameStream.WhepAddress);
         _remote.Whep = _whep.OfferAsync;
-        _stream.Start(region, DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle), _settings.RemoteVideo == RemoteVideo.P1080 ? 1080 : 720, 30, Turn);
+        // The video's sound is the game's own, taken where everything it plays is mixed (not the PC's: no other program's).
+        _streamSound = new AudioEffectCapture { BufferLength = 0.5f };
+        AudioServer.AddBusEffect(0, _streamSound);
+        _stream.Start(region, DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle), _settings.RemoteVideo == RemoteVideo.P1080 ? 1080 : 720, 30, Turn,
+                      (int)AudioServer.GetMixRate());
     }
 
     private void StopStream()
@@ -250,6 +256,12 @@ public partial class Main
         _remote?.SetVideo(null);
         _stream?.Dispose();
         _stream = null;
+        if (_streamSound != null)
+        {
+            for (int i = AudioServer.GetBusEffectCount(0) - 1; i >= 0; i--)
+                if (AudioServer.GetBusEffect(0, i) == _streamSound) AudioServer.RemoveBusEffect(0, i);
+            _streamSound = null;
+        }
         _whep?.Dispose();
         _whep = null;
     }
@@ -259,6 +271,7 @@ public partial class Main
     {
         var host = _remote;
         if (host == null) return;
+        SendStreamSound();
         if ((_streamCheckIn -= delta) < 0)
         {
             _streamCheckIn = 1;
@@ -274,6 +287,25 @@ public partial class Main
         var ice = new List<RemoteIceServer> { new(GameStream.Stun) };
         if (Turn is { } turn) ice.Add(new RemoteIceServer(turn.Url, turn.User, turn.Password));
         host.SetVideo(ice);
+    }
+
+    /// <summary>Every frame: what the game has played since the last one, to the video (silence too, so the sound keeps time with the picture).</summary>
+    private void SendStreamSound()
+    {
+        if (_stream == null || _streamSound is not { } sound) return;
+        int frames = sound.GetFramesAvailable();
+        if (frames <= 0) return;
+        var samples = sound.GetBuffer(frames);
+        byte[] pcm = new byte[samples.Length * 4];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            short left = (short)(Math.Clamp(samples[i].X, -1f, 1f) * short.MaxValue), right = (short)(Math.Clamp(samples[i].Y, -1f, 1f) * short.MaxValue);
+            pcm[i * 4] = (byte)left;
+            pcm[i * 4 + 1] = (byte)(left >> 8);
+            pcm[i * 4 + 2] = (byte)right;
+            pcm[i * 4 + 3] = (byte)(right >> 8);
+        }
+        _stream.WriteAudio(pcm);
     }
 
     private string VideoStatus =>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Grimes Golf: play from a browser</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="play.css?v=8">
+  <link rel="stylesheet" href="play.css?v=9">
 </head>
 <body>
   <main>
@@ -17,10 +17,11 @@
 
     <section id="round" hidden>
       <video id="video" autoplay playsinline muted hidden title="Tap for full screen"></video>
-      <button id="full" type="button">Full screen</button>
+      <div id="videobar"><button id="full" type="button">Full screen</button><button id="sound" type="button" aria-pressed="false">Sound: off</button></div>
       <div id="panel">
       <div id="grip" hidden>
         <span id="griptext">Controls</span>
+        <button id="gripsound" type="button" aria-label="Sound on or off" aria-pressed="false">&#128263;</button>
         <button id="fold" type="button" aria-label="Hide or show the controls">&#8211;</button>
         <button id="unfull" type="button" aria-label="Leave full screen">&#10005;</button>
       </div>
@@ -77,6 +78,6 @@
       <pre id="log"></pre>
     </details>
   </main>
-  <script src="play.js?v=8"></script>
+  <script src="play.js?v=9"></script>
 </body>
 </html>

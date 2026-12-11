@@ -7,9 +7,9 @@
 | S1 | Built, and passing against the fake monitors. **Square: works** (iPad, Bluefy, public relay: three shots, 2026-12-10). **R10: works** (iPhone, Bluefy, public relay: a real shot, the same day, with the Square in the same lobby on an iPad and the two taking turns). Chrome on Android not yet tried. |
 | S2 | **Answered by B4's video rather than the script.** The game's video played on an iPhone in Bluefy on 5G, away from home, with STUN only: no TURN server was needed on that network, and a press on the page showed in the video in well under a second. Still to measure: fps cost, and other phone networks. |
 | B1 | **Done.** The tunnel, both remote links, and `RemoteHost`: a seat per page, whose turn it is told to every page, and the gate that takes shots and buttons only from the player who is up. Tested through the in-process relay, and for answers that are lost, late or doubled. |
-| B2 | **Done but for real monitors on Android.** The page joins the lobby, bridges the monitor, shows whose turn it is and has the buttons (aim, club, mulligan, flag, camera and views). Checked in headless Chrome against the probe with two pages, and by hand through the public relay with a real Square connected (every button arrived, 2026-12-10). Video is B4. |
+| B2 | **Done.** (Chrome on Android is untried and optional: most players will be on an iPhone or iPad, in Bluefy.) The page has a full-screen view of the video with the turn and the buttons in a small window that drags, tried on an iPhone. The page joins the lobby, bridges the monitor, shows whose turn it is and has the buttons (aim, club, mulligan, flag, camera and views). Checked in headless Chrome against the probe with two pages, and by hand through the public relay with a real Square connected (every button arrived, 2026-12-10). Video is B4. |
 | B3 | **Built; not yet played with a real monitor.** Game Setup has a Remote players row (development builds only, like Play Online). A page that joins becomes a player in the list and in the round being played; the monitor of the player up is the only one that can hit and the one sent the club and hand; the page's buttons run the game's commands. Checked with the game, the relay and a headless Chrome page: join, turn banner, aim buttons, Ready light. A shot from a remote monitor into the game is the next thing to try. |
-| B4 | **Built, and watched on a phone on cellular data** (iPhone, Bluefy, 5G; under a second behind; no TURN). With Remote players on, the game starts ffmpeg and MediaMTX itself, captures its own window and the page plays it as WebRTC, the handshake going through the relay. Game Setup has a Video row (Off / 720p / 1080p). Checked with the game, the relay and a headless Chrome page: 1280x720 playing a second after joining. **Not done:** sound, a TURN server to point at (the setting is there, with no screen for it). |
+| B4 | **Built, and watched on a phone on cellular data** (iPhone, Bluefy, 5G; under a second behind; no TURN). With Remote players on, the game starts ffmpeg and MediaMTX itself, captures its own window and the page plays it as WebRTC, the handshake going through the relay. Game Setup has a Video row (Off / 720p / 1080p). Checked with the game, the relay and a headless Chrome page: 1280x720 playing a second after joining. The video has the game's sound (measured in the stream; not yet listened to on a phone). **Not done:** a TURN server to point at (the setting is there, with no screen for it). |
 | B5-B6 | Not started. |
 | C1-C4 | Not started. Path 2 (a rented GPU machine). |
 
@@ -61,7 +61,18 @@ points to check, not quotes.
   that fails, falls back to the window's part of the screen and says so in the log. Remote players' names are kept
   in `RemotePlayers` in settings.json and taken off the player list when the game next starts; one who comes back
   after remote players were switched off and on mid-round gets their own row again, not "Name 2".
-- **Not in B4 yet:** sound (ffmpeg can't capture it, see above); ffmpeg in the export (`get-tools.ps1 -Ffmpeg`
+- **Sound:** the game listens to its own master audio bus and pipes it to ffmpeg, which sends it as Opus beside the
+  picture: only the game's sound, never the PC's. The page starts muted, as browsers insist, with a Sound button;
+  going full screen turns it on. (Stamping the piped sound with its arrival time, as the picture is, made ffmpeg
+  send none of it.)
+- **The relay is on Fly.io** (`fly deploy --ha=false` from `src/GrimesGolf.Relay`), in place of the quick tunnel.
+- **Looked into and left:** a player who joins mid-round is up straight away if the others have already teed off,
+  which is the rule for anyone still on the tee, not a fault. Remote players stay in development builds, like Play
+  Online, until a round has been played with a real remote monitor (B6). Nobody has a TURN server yet, so it has
+  no screen.
+- **For B5:** a round resumed after the game restarts has its remote players as players at this PC, and the same
+  people joining again get new rows.
+- **Not in B4 yet:** ffmpeg in the export (`get-tools.ps1 -Ffmpeg`
   copies this PC's, but the usual Windows builds are GPL, so that's a decision before the export goes to anyone);
   a TURN server (`TurnUrl`, `TurnUser`, `TurnPassword` in settings.json, or `--turn=` for a run).
 - **Writes aren't waited for.** Each would cost a relay round trip, so they go out in order, a few to a message,
@@ -347,7 +358,7 @@ Square, and a remote player whose row is renamed (the page then sits in the lobb
 
 - **B1:** a scripted round's shots, from `FakeR10Device` and a fake Square, through the tunnel with 0, 300 and
   1000 ms added, give the same shots as a direct link; dropped and reordered relay frames are survived or reported.
-- **B2:** the page against a local relay with Chrome's Bluetooth emulation, and against real monitors on Android.
+- **B2:** the page against a local relay with Chrome's Bluetooth emulation, and against real monitors (Android optional).
 - **B3:** a hot-seat round with one local and one remote seat: off-turn shots refused on both sides, clubs sent to
   the right monitor, a scorecard identical to the same shots played locally.
 - **B4:** on a phone on cellular data: delay under 0.5 s, no more than a few fps lost on the host.
