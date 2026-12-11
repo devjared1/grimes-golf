@@ -238,11 +238,15 @@ public sealed class GameStream : IDisposable
 
     private static string Yaml(string value) => "'" + value.Replace("'", "''") + "'";
 
-    /// <summary>The graphics card's H.264 encoder (NVIDIA, then AMD, then Intel), found by trying each once; null = none, so the processor encodes.</summary>
+    /// <summary>
+    /// The H.264 encoder to use, found by trying each once: the graphics card's (NVIDIA, then AMD, then Intel), or
+    /// failing those one that runs on the processor (x264 if this ffmpeg has it; an LGPL build has OpenH264 instead).
+    /// Null = none works.
+    /// </summary>
     private async Task<string?> FindEncoderAsync(CancellationToken ct)
     {
         if (_encoderName != null) return _encoderName.Length == 0 ? null : _encoderName;
-        foreach (string name in new[] { "h264_nvenc", "h264_amf", "h264_qsv" })
+        foreach (string name in new[] { "h264_nvenc", "h264_amf", "h264_qsv", "libx264", "libopenh264" })
         {
             using var p = Process.Start(new ProcessStartInfo(_ffmpeg,
                 $"-hide_banner -nostdin -loglevel error -f lavfi -i color=black:s=1280x720:r=30 -frames:v 5 -c:v {name} -f null -")
@@ -253,9 +257,12 @@ public sealed class GameStream : IDisposable
             limit.CancelAfter(TimeSpan.FromSeconds(15));
             try { await p.WaitForExitAsync(limit.Token); }
             catch (OperationCanceledException) { Kill(p); ct.ThrowIfCancellationRequested(); continue; }
-            if (p.ExitCode == 0) { _log($"Video: encoding with {name}."); return _encoderName = name; }
+            if (p.ExitCode != 0) continue;
+            _log(name.StartsWith("lib") ? $"Video: no graphics-card encoder works here (tried NVIDIA, AMD and Intel); the processor encodes ({name}), which costs frame rate."
+                                        : $"Video: encoding with {name}.");
+            return _encoderName = name;
         }
-        _log("Video: no graphics-card encoder works here (tried NVIDIA, AMD and Intel); the processor will encode, which costs frame rate.");
+        _log("Video: this ffmpeg has no H.264 encoder that works here.");
         _encoderName = "";
         return null;
     }
@@ -283,6 +290,7 @@ public sealed class GameStream : IDisposable
             "h264_nvenc" => "-c:v h264_nvenc -preset p4 -tune ull -rc cbr",
             "h264_amf" => "-c:v h264_amf -usage ultralowlatency -rc cbr",
             "h264_qsv" => "-c:v h264_qsv -preset veryfast -low_power 1",
+            "libopenh264" => "-c:v libopenh264 -rc_mode bitrate -allow_skip_frames 1",
             _ => "-c:v libx264 -preset ultrafast -tune zerolatency -profile:v baseline",
         };
         string capture = _windowCapture == true
@@ -290,7 +298,7 @@ public sealed class GameStream : IDisposable
             : $"-f gdigrab -framerate {_fps} -draw_mouse 0 -offset_x {region.X} -offset_y {region.Y} -video_size {width}x{height} -i desktop";
         // The sound comes in on standard input as the game plays it. (Not stamped with the time it arrives, as the picture is:
         // ffmpeg then sends none of it.)
-        string sound = _audioRate > 0 ? $"-f s16le -ar {_audioRate} -ac 2 -thread_queue_size 256 -i pipe:0 " : "-nostdin ";
+        string sound = _audioRate > 0 ? $"-f s16le -ar {_audioRate} -ac 2 -i pipe:0 " : "-nostdin ";
         string soundOut = _audioRate > 0 ? "-c:a libopus -b:a 64k -application lowdelay -frame_duration 20 -af aresample=async=1 " : "";
         return $"-hide_banner -nostats -loglevel warning -progress pipe:1 -stats_period 0.5 {sound}-use_wallclock_as_timestamps 1 {capture} " +
                $"-vf \"scale=-2:{lines},format=nv12\" {soundOut}{encode} -b:v {bitrate} -maxrate {bitrate} -bufsize {bitrate} -g {_fps * 2} -bf 0 " +

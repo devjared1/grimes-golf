@@ -72,9 +72,12 @@ points to check, not quotes.
   no screen.
 - **For B5:** a round resumed after the game restarts has its remote players as players at this PC, and the same
   people joining again get new rows.
-- **Not in B4 yet:** ffmpeg in the export (`get-tools.ps1 -Ffmpeg`
-  copies this PC's, but the usual Windows builds are GPL, so that's a decision before the export goes to anyone);
-  a TURN server (`TurnUrl`, `TurnUser`, `TurnPassword` in settings.json, or `--turn=` for a run).
+- **ffmpeg for the export:** `get-tools.ps1 -Ffmpeg` downloads a pinned LGPL build (BtbN's, checked against its
+  SHA-256) with its licence and a note of where its source is, and `export.ps1` puts all three beside the game. It
+  has the graphics cards' encoders, window capture and Opus; with no x264 in it, a PC with no graphics-card
+  encoder falls back to OpenH264. The game runs it as a separate program. The pin is a month-end build, which
+  BtbN keeps for two years: it needs moving on before late 2028.
+- **Not in B4 yet:** a TURN server (`TurnUrl`, `TurnUser`, `TurnPassword` in settings.json, or `--turn=` for a run).
 - **Writes aren't waited for.** Each would cost a relay round trip, so they go out in order, a few to a message,
   and one that fails drops the connection. Reads and subscriptions are waited for.
 
@@ -336,7 +339,7 @@ godot --path src/GrimesGolf.Godot -- --remote-players --relay=ws://localhost:508
 (or switch **Remote players** on in New Round's Game Setup, which uses the relay address saved by Play Online). The
 lobby's code and link are logged, shown under the row, and the link is copied. Open it on the friend's device, tap
 **Connect monitor**, and the friend appears in the player list; start a round, or they are added to the one being
-played. For video, run `tools\streaming\get-tools.ps1` once (it fetches MediaMTX; ffmpeg has to be on the PATH); the
+played. For video, run `tools\streaming\get-tools.ps1` once (it fetches MediaMTX; ffmpeg has to be on the PATH, or add `-Ffmpeg` to fetch that too); the
 game's log and the line under the Remote players row say whether it's streaming. What B3 doesn't do yet: wait for or skip a player whose page has gone (B5), the alignment stick for a remote
 Square, and a remote player whose row is renamed (the page then sits in the lobby without playing).
 
