@@ -10,7 +10,8 @@
 | B2 | **Done.** (Chrome on Android is untried and optional: most players will be on an iPhone or iPad, in Bluefy.) The page has a full-screen view of the video with the turn and the buttons in a small window that drags, tried on an iPhone. The page joins the lobby, bridges the monitor, shows whose turn it is and has the buttons (aim, club, mulligan, flag, camera and views). Checked in headless Chrome against the probe with two pages, and by hand through the public relay with a real Square connected (every button arrived, 2026-12-10). Video is B4. |
 | B3 | **Built; not yet played with a real monitor.** Game Setup has a Remote players row (development builds only, like Play Online). A page that joins becomes a player in the list and in the round being played; the monitor of the player up is the only one that can hit and the one sent the club and hand; the page's buttons run the game's commands. Checked with the game, the relay and a headless Chrome page: join, turn banner, aim buttons, Ready light. A shot from a remote monitor into the game is the next thing to try. |
 | B4 | **Built, and watched on a phone on cellular data** (iPhone, Bluefy, 5G; under a second behind; no TURN). With Remote players on, the game starts ffmpeg and MediaMTX itself, captures its own window and the page plays it as WebRTC, the handshake going through the relay. Game Setup has a Video row (Off / 720p / 1080p). Checked with the game, the relay and a headless Chrome page: 1280x720 playing a second after joining. The video has the game's sound (measured in the stream; not yet listened to on a phone). **Not done:** a TURN server to point at (the setting is there, with no screen for it). |
-| B5-B6 | Not started. |
+| B5 | **Built; the phone's side not yet tried on a phone.** A player keeps their place through a page reload, the relay restarting and the game itself restarting mid-round: all three tried with the real game, a local relay and a headless Chrome page, and each came back by itself onto the same row, under the same lobby code. Not yet tried: a real phone going to sleep and waking, and a real monitor dropping and coming back, with the new page. |
+| B6 | Not started. |
 | C1-C4 | Not started. Path 2 (a rented GPU machine). |
 
 The costs come from third-party price pages, the session limits from NVIDIA's notes and the press; they're starting
@@ -70,8 +71,20 @@ points to check, not quotes.
   which is the rule for anyone still on the tee, not a fault. Remote players stay in development builds, like Play
   Online, until a round has been played with a real remote monitor (B6). Nobody has a TURN server yet, so it has
   no screen.
-- **For B5:** a round resumed after the game restarts has its remote players as players at this PC, and the same
-  people joining again get new rows.
+- **Drops (B5).** Who a player is no longer hangs on the relay's number for their page, which a relay restart
+  hands out afresh (the second browser back would have been taken for the first). The browser names itself in its
+  hello, and the game keeps that name beside the row it plays (`BrowserPlayers` in settings.json). The lobby's code
+  and this PC's secret for it are kept too (`BrowserLobby`) until remote players are switched off, so:
+  - **the page reloads, or the phone sleeps:** the same browser, back on its row. After a reload the monitor has to
+    be chosen again (a browser only lets a tap do that); after a sleep the page reconnects as soon as it's in front
+    again, and drops a connection the relay has gone quiet on without waiting to be told.
+  - **the relay restarts:** the game asks for its code back and gets a new lobby under it; pages keep trying.
+  - **the game restarts mid-round:** carrying the round on opens the same lobby again by itself, and each page that
+    finds it gets its row back with the round as it was. A page waits half an hour for a lobby it was in.
+  - **a player's page stays away:** the game waits for them and says how to play on without them (Menu > Add /
+    Remove Players). It doesn't skip them by itself.
+  - Not handled: the relay counts every browser that ever joined a lobby towards its four, so a player who changes
+    browser twice can fill it.
 - **ffmpeg for the export:** `get-tools.ps1 -Ffmpeg` downloads a pinned LGPL build (BtbN's, checked against its
   SHA-256) with its licence and a note of where its source is, and `export.ps1` puts all three beside the game. It
   has the graphics cards' encoders, window capture and Opus; with no x264 in it, a PC with no graphics-card
@@ -178,7 +191,7 @@ Path 1 is built first, and nothing in it is thrown away.
 
 | Direction | Message | Notes |
 |---|---|---|
-| page → game | `hello{name, leftHanded, monitor, conn}` | Built. `conn` is the monitor connection it still holds (0 after a reload). The relay's own token (in `localStorage`) is what makes a rejoin the same player |
+| page → game | `hello{name, page, leftHanded, monitor, conn}` | Built. `conn` is the monitor connection it still holds (0 after a reload). `page` is a name the browser made up for itself and keeps in `localStorage`: the same browser is the same player. (The relay's own token, also kept, makes a rejoin the same peer number, but only until the relay restarts) |
 | game → page | `connect{conn}` / `disconnect{conn}` | Built. The game numbers each connection to the monitor; the page connects once the player has picked it (a tap, the first time) |
 | page → game | `gatt{conn, connected, error, chars}` | Built. The characteristics found and what each can do, or that the monitor dropped |
 | game → page | `sub{id, char}` / `read{id, char}` / `write{id, char, chunks, withResponse}` | Built. The session's subscriptions, reads and writes; bytes are base64 |

@@ -152,6 +152,7 @@ public partial class Main
             int played = saved.Players[0].Scores.Count(s => s != null);
             Log($"Carrying on the round started {saved.Started:ddd HH:mm} ({string.Join(", ", saved.Players.Select(p => p.Name))}): " +
                 $"hole {_match.Hole.Number}, {played} hole{(played == 1 ? "" : "s")} played.");
+            ResumeRemoteFor(saved.Players.Select(p => p.Name));
         }
         else NewMatchState();
         return true;

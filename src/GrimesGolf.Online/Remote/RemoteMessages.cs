@@ -47,6 +47,11 @@ public sealed record RemoteMessage(string Type)
     /// </summary>
     public int Connection { get; init; }
     public string? Name { get; init; }
+    /// <summary>
+    /// In a hello: the browser's own name for itself, made up once and kept (not the relay's token, which stays a
+    /// secret between the page and the relay). The same browser is the same player, whatever number the relay gives it.
+    /// </summary>
+    public string? Page { get; init; }
     public bool LeftHanded { get; init; }
     /// <summary>"square" or "r10".</summary>
     public string? Monitor { get; init; }
@@ -90,6 +95,7 @@ public sealed record RemoteMessage(string Type)
             if (Id != 0) w.WriteNumber("id", Id);
             if (Connection != 0) w.WriteNumber("conn", Connection);
             if (Name != null) w.WriteString("name", Name);
+            if (Page != null) w.WriteString("page", Page);
             if (LeftHanded) w.WriteBoolean("leftHanded", true);
             if (Monitor != null) w.WriteString("monitor", Monitor);
             if (Connected) w.WriteBoolean("connected", true);
@@ -183,7 +189,7 @@ public sealed record RemoteMessage(string Type)
             }
             return new RemoteMessage(type)
             {
-                Id = Int("id"), Connection = Int("conn"), Name = Str("name"), LeftHanded = Bool("leftHanded"), Monitor = Str("monitor"),
+                Id = Int("id"), Connection = Int("conn"), Name = Str("name"), Page = Str("page"), LeftHanded = Bool("leftHanded"), Monitor = Str("monitor"),
                 Connected = Bool("connected"), Ok = Bool("ok"), Error = Str("error"),
                 Characteristic = Guid.TryParse(Str("char"), out var g) ? g : null,
                 Bytes = Str("bytes") is { } b ? Convert.FromBase64String(b) : null,

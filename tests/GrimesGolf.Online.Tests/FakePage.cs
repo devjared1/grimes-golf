@@ -51,8 +51,12 @@ public sealed class FakePage : IDisposable
     /// <summary>One of the page's buttons.</summary>
     public void Press(string command) => Send(new RemoteMessage(RemoteMessage.Press) { Command = command });
 
-    public FakePage(ILobbyLink link, IFakeGatt gatt, string monitor, string name = "Sam")
+    /// <summary>The browser's own name for itself (it survives the relay forgetting everything).</summary>
+    public string PageId { get; }
+
+    public FakePage(ILobbyLink link, IFakeGatt gatt, string monitor, string name = "Sam", string? pageId = null)
     {
+        PageId = pageId ?? Guid.NewGuid().ToString("N");
         _link = link;
         _gatt = gatt;
         _monitor = monitor;
@@ -80,7 +84,7 @@ public sealed class FakePage : IDisposable
     private void OnEvent(LinkEvent e)
     {
         if (e is LinkEvent.Opened)
-            Send(new RemoteMessage(RemoteMessage.Hello) { Name = _name, Monitor = _monitor, Connection = _connected ? _connection : 0 });
+            Send(new RemoteMessage(RemoteMessage.Hello) { Name = _name, Page = PageId, Monitor = _monitor, Connection = _connected ? _connection : 0 });
         if (e is not LinkEvent.Message { Data: var data } || RemoteMessage.Parse(data) is not { } m) return;
         lock (_gate)
         {

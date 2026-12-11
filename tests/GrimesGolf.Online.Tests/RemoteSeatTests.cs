@@ -147,6 +147,60 @@ public sealed class RemoteSeatTests : IDisposable
         Assert.Equal(new[] { sam.Peer }, _host.Seats.Select(s => s.Peer));
     }
 
+    // ---- drops ----
+
+    /// <summary>The game's end of a lobby with no relay: what the relay would say is said by the test.</summary>
+    private sealed class BareLink : ILobbyLink
+    {
+        public event Action<LinkEvent>? Event;
+        public string? Code => "TESTS";
+        public int? Peer => 0;
+        public void Send(string data, int? to = null) { }
+        public void Dispose() { }
+        public void Hello(int peer, string name, string page) =>
+            Event?.Invoke(new LinkEvent.Message(peer, new RemoteMessage(RemoteMessage.Hello) { Name = name, Page = page, Monitor = "square" }.ToJson()));
+        public void Lose() => Event?.Invoke(new LinkEvent.Lost("The relay restarted"));
+    }
+
+    [Fact]
+    public void AfterTheRelayRestartsEachBrowserIsStillItselfWhateverNumberItIsGiven()
+    {
+        var link = new BareLink();
+        using var host = new RemoteHost(link, _log.Enqueue);
+        var left = new List<RemoteSeat>();
+        var joined = new List<RemoteSeat>();
+        host.PageLeft += left.Add;
+        host.PageJoined += joined.Add;
+        link.Hello(1, "Sam", "aaaaaaaaaaaaaaaa");
+        link.Hello(2, "Alex", "bbbbbbbbbbbbbbbb");
+        var (sam, alex) = (host.Seats[0], host.Seats[1]);
+        Assert.Equal(("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"), (sam.PageId, alex.PageId));
+
+        // A reload, or a phone waking: the same browser under the same number is the same seat.
+        link.Hello(1, "Sam", "aaaaaaaaaaaaaaaa");
+        Assert.Same(sam, host.Seats[0]);
+        Assert.Empty(left);
+
+        // The relay restarts and numbers the pages as they come back: Alex's is first this time.
+        link.Lose();
+        Assert.False(sam.Present || alex.Present);
+        joined.Clear();
+        link.Hello(1, "Alex", "bbbbbbbbbbbbbbbb");
+        var alexNow = Assert.Single(joined);
+        Assert.NotSame(sam, alexNow);                    // not Sam's seat, though it has Sam's old number
+        Assert.Equal((1, "Alex", "bbbbbbbbbbbbbbbb", true), (alexNow.Peer, alexNow.Name, alexNow.PageId, alexNow.Present));
+        Assert.Contains(sam, left);                      // Sam's page isn't there under that number any more
+        Assert.Equal(new[] { alexNow }, host.Seats);     // and Alex's old seat, under 2, is given up
+
+        link.Hello(2, "Sam", "aaaaaaaaaaaaaaaa");
+        Assert.Equal(new[] { "bbbbbbbbbbbbbbbb", "aaaaaaaaaaaaaaaa" }, host.Seats.Select(s => s.PageId));
+        Assert.Equal(new[] { "Alex", "Sam" }, host.Seats.Select(s => s.Name));
+
+        // A page from before browsers named themselves is known by its number, as it always was.
+        link.Hello(3, "Old", "");
+        Assert.Equal("peer3", host.Seats[2].PageId);
+    }
+
     // ---- video ----
 
     [Fact]

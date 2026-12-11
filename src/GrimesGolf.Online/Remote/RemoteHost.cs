@@ -11,8 +11,13 @@ public sealed class RemoteSeat
         Tunnel = tunnel;
     }
 
-    /// <summary>The relay's number for the page. A page that drops and comes back (same browser) keeps it.</summary>
+    /// <summary>
+    /// The relay's number for the page. A page that drops and comes back (same browser) keeps it, unless the relay
+    /// itself restarted: then every page is numbered afresh, and <see cref="PageId"/> is what says who is who.
+    /// </summary>
     public int Peer { get; }
+    /// <summary>The browser's own name for itself (<see cref="RemoteMessage.Page"/>): the same for as long as it keeps its storage.</summary>
+    public string PageId { get; internal set; } = "";
     public GattTunnel Tunnel { get; }
     public string Name { get; internal set; } = "Player";
     public bool LeftHanded { get; internal set; }
@@ -207,6 +212,7 @@ public sealed class RemoteHost : IDisposable
                 var seat = Seat(m.From);
                 if (message.Type == RemoteMessage.Press) { OnPress(seat, message.Command); break; }
                 if (message.Type == RemoteMessage.Whep) { OnWhep(seat, message); break; }
+                if (message.Type == RemoteMessage.Hello) seat = SeatFor(seat, PageIdOf(message.Page, m.From));
                 seat.Tunnel.Receive(message);
                 if (message.Type != RemoteMessage.Hello) break;
                 lock (_gate)
@@ -258,6 +264,43 @@ public sealed class RemoteHost : IDisposable
         }
         Pressed?.Invoke(seat, command);
     }
+
+    /// <summary>
+    /// The seat for a hello from this browser on this peer number. After the relay restarts it numbers the pages as
+    /// they come back, so a number can now be another browser's: that browser gets a seat of its own (the one who had
+    /// the number has left it), and a seat the browser had under another number is given up.
+    /// </summary>
+    private RemoteSeat SeatFor(RemoteSeat seat, string pageId)
+    {
+        var left = new List<RemoteSeat>();
+        lock (_gate)
+        {
+            foreach (var other in _seats.Values.Where(s => s != seat && s.PageId == pageId).ToList())
+            {
+                _seats.Remove(other.Peer);
+                other.Present = false;
+                left.Add(other);
+            }
+            if (seat.Seated && seat.PageId != pageId)
+            {
+                seat.Present = false;
+                left.Add(seat);
+                var tunnel = new GattTunnel(data => _link.Send(data, seat.Peer), text => _log($"[page {seat.Peer}] {text}"));
+                seat = _seats[seat.Peer] = new RemoteSeat(seat.Peer, tunnel);
+            }
+            seat.PageId = pageId;
+        }
+        foreach (var gone in left)
+        {
+            gone.Tunnel.PageLeft();
+            if (gone.Seated) PageLeft?.Invoke(gone);
+        }
+        return seat;
+    }
+
+    /// <summary>A page's name for itself as it can be trusted: letters and digits, not long. A page that gives none is known by its number.</summary>
+    private static string PageIdOf(string? page, int peer) =>
+        page is { Length: >= 8 and <= 64 } && page.All(char.IsAsciiLetterOrDigit) ? page.ToLowerInvariant() : $"peer{peer}";
 
     private RemoteSeat Seat(int peer)
     {

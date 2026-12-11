@@ -49,15 +49,28 @@ function status(text, kind) {
 
 // ---- the relay ---------------------------------------------------------------------------------
 
-let ws = null, joined = false, retry = 1000, pingTimer = 0;
+let ws = null, joined = false, retry = 1000, pingTimer = 0, retryTimer = 0;
+let lastHeard = 0;     // when the relay was last heard from (it answers a ping every 5 s)
 
-function token() {
-  let t = localStorage.getItem('grimesgolf.token');
+// A secret kept in this browser, made up the first time: `token` is what the relay knows it by (a rejoin with it is
+// the same peer); `player` is what the game knows it by (the same browser is the same player, even after the relay
+// or the game has restarted and forgotten everything else).
+function kept(name) {
+  let t = localStorage.getItem(`grimesgolf.${name}`);
   if (!t) {
     t = hex(crypto.getRandomValues(new Uint8Array(16)));
-    localStorage.setItem('grimesgolf.token', t);
+    localStorage.setItem(`grimesgolf.${name}`, t);
   }
   return t;
+}
+const token = () => kept('token');
+
+// The lobby this browser was last in, and when: one that has gone is worth waiting for a while (the host's game or
+// the relay restarting), where a code that was never any good is not.
+const WAIT_FOR_HOST = 30 * 60 * 1000;
+function wasIn(code) {
+  try { const was = JSON.parse(localStorage.getItem('grimesgolf.lobby') || 'null'); return !!was && was.code === code && Date.now() - was.at < WAIT_FOR_HOST; }
+  catch { return false; }
 }
 
 function send(message) {
@@ -65,8 +78,8 @@ function send(message) {
 }
 
 function hello() {
-  send({ t: 'hello', name: $('name').value.trim() || 'Player', leftHanded: $('left').checked, monitor: $('monitor').value,
-         conn: server && server.connected ? conn : 0 });
+  send({ t: 'hello', name: $('name').value.trim() || 'Player', page: kept('player'), leftHanded: $('left').checked,
+         monitor: $('monitor').value, conn: server && server.connected ? conn : 0 });
 }
 
 function openRelay() {
@@ -74,37 +87,66 @@ function openRelay() {
   if (!code || ws) return;
   const url = new URLSearchParams(location.search).get('relay')
            || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-  ws = new WebSocket(url);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'join', v: 1, code, token: token() }));
+  clearTimeout(retryTimer);
+  const mine = ws = new WebSocket(url);
+  lastHeard = Date.now();
+  ws.onopen = () => mine.send(JSON.stringify({ t: 'join', v: 1, code, token: token() }));
   ws.onmessage = e => {
+    if (ws !== mine) return;
+    lastHeard = Date.now();
     const m = JSON.parse(e.data);
     if (m.t === 'joined') {
       joined = true;
       retry = 1000;
+      localStorage.setItem('grimesgolf.lobby', JSON.stringify({ code, at: Date.now() }));
       $('round').hidden = false;
       log(`In lobby ${m.code} as player ${m.peer}${m.host ? '' : ' (the host is away)'}`);
       hello();
       clearInterval(pingTimer);
       pingTimer = setInterval(() => ws && ws.readyState === 1 && ws.send('{"t":"ping"}'), 5000);
     } else if (m.t === 'msg') fromGame(JSON.parse(m.data));
-    else if (m.t === 'host-left') log('The host\'s PC dropped off; waiting for it');
+    else if (m.t === 'host-left') { log('The host\'s PC dropped off; waiting for it'); showTurn(null, "Waiting for the host's game to come back…"); }
     else if (m.t === 'host-back') { log('The host is back'); hello(); }
     else if (m.t === 'error') {
       log(`Relay: ${m.message}`);
-      if (!joined || m.code === 'lobby-closed' || m.code === 'replaced') { status(m.message, 'bad'); retry = 0; }
+      // The lobby has gone, and this browser was in it: the host's game (or the relay) restarted. It comes back under the same code.
+      if ((m.code === 'not-found' || m.code === 'lobby-closed') && wasIn(code)) { waitingForHost = true; retry = Math.max(retry, 5000); }
+      else if (!joined || m.code === 'lobby-closed' || m.code === 'replaced') { status(m.message, 'bad'); retry = 0; }
     }
   };
   ws.onclose = () => {
+    if (ws !== mine) return;
     const again = retry;
     ws = null; joined = false;
     clearInterval(pingTimer);
-    showTurn(null, 'Connection lost. Reconnecting…');
+    showTurn(null, !again ? 'Not in a lobby.' : waitingForHost ? "Waiting for the host's game to come back…" : 'Connection lost. Reconnecting…');
+    waitingForHost = false;
     if (!again) return;
     log(`Relay connection lost; trying again in ${again / 1000} s`);
-    setTimeout(openRelay, again);
+    retryTimer = setTimeout(openRelay, again);
     retry = Math.min(again * 2, 15000);
   };
 }
+let waitingForHost = false;
+
+// A connection that has gone quiet is a dead one (a phone that slept, or changed network, is often not told): drop it
+// and connect again now. Called when the page comes back to the front, and every few seconds while it's there.
+function checkRelay(now) {
+  if (!$('code').value.trim() || !retry) return;
+  if (ws && Date.now() - lastHeard < 12000) return;
+  if (ws) {
+    log('Nothing from the relay for a while: connecting again');
+    const dead = ws;
+    ws = null; joined = false;
+    clearInterval(pingTimer);
+    try { dead.close(); } catch { /* gone already */ }
+    showTurn(null, 'Connection lost. Reconnecting…');
+  } else if (!now) return;   // (waiting its turn to try again)
+  retry = 1000;
+  openRelay();
+}
+setInterval(() => checkRelay(false), 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkRelay(true); });
 
 // ---- Bluetooth ---------------------------------------------------------------------------------
 
@@ -176,7 +218,7 @@ function onDropped() {
   chars = new Map();
   if (hush) { hush = false; status('Monitor disconnected.'); return; }   // the game asked for it
   log('The monitor disconnected');
-  status('Monitor disconnected. Tap Connect monitor to try again.', 'bad');
+  status("Monitor disconnected. The game will ask for it again; if it doesn't come back, tap Connect monitor.", 'bad');
   send({ t: 'gatt', conn, connected: false, error: 'The monitor disconnected' });
 }
 
@@ -515,4 +557,4 @@ $('left').checked = !!localStorage.getItem('grimesgolf.left');
 showAdvice();
 if (!navigator.bluetooth) { $('unsupported').hidden = false; $('connect').disabled = true; }
 else if ($('code').value) openRelay();   // in the lobby straight away, so the game sees the player before the monitor is chosen
-log(`Page version 9. ${navigator.userAgent}`);   // the number in index.html's script address: bump both together
+log(`Page version 10. ${navigator.userAgent}`);   // the number in index.html's script address: bump both together

@@ -75,13 +75,14 @@ public class HomePlayerSettingsTests : IDisposable
     public void PlayersFromABrowserAreOffTheListAtTheNextStartEvenWithNoHomePlayer()
     {
         // (With a home player the list starts as just them anyway.)
-        var s = new AppSettings { Players = new[] { new Golfer("Mike"), new Golfer("Sam"), new Golfer("Ann") }, RemotePlayers = new[] { "sam", "Ann" } };
+        var s = new AppSettings { Players = new[] { new Golfer("Mike"), new Golfer("Sam"), new Golfer("Ann") }, BrowserPlayers = new[] { new BrowserPlayer("sam", "aaaaaaaa"), new BrowserPlayer("Ann", "bbbbbbbb") } };
         s.Save(_dir);
         var loaded = AppSettings.Load(_dir).AtStartup();
         Assert.Equal("Mike", Assert.Single(loaded.Golfers).Name);
-        Assert.Null(loaded.RemotePlayers);
+        // (Who they are is kept: in a round carried on from before, each gets their row back when their page joins.)
+        Assert.Equal(new[] { "aaaaaaaa", "bbbbbbbb" }, loaded.BrowserPlayers!.Select(b => b.Page));
 
-        var onlyRemote = new AppSettings { Players = new[] { new Golfer("Sam") }, RemotePlayers = new[] { "Sam" } }.AtStartup();
+        var onlyRemote = new AppSettings { Players = new[] { new Golfer("Sam") }, BrowserPlayers = new[] { new BrowserPlayer("Sam", "aaaaaaaa") } }.AtStartup();
         Assert.Equal("Player 1", Assert.Single(onlyRemote.Golfers).Name);
     }
 

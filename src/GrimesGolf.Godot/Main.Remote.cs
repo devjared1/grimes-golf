@@ -23,6 +23,13 @@ namespace GrimesGolf.Game;
 /// is in the lobby without playing.
 /// </para>
 /// <para>
+/// Things drop (B5), and a player keeps their place through all of it. A browser is known by a name it made up for
+/// itself, kept in the settings beside the row it plays: its page reloading, the relay restarting (which numbers
+/// every page afresh) or the game itself restarting in the middle of a round all bring the same browser back to the
+/// same row. The lobby's code and this PC's secret for it are kept too, so the game opens the same lobby again and
+/// the friends' pages, which keep trying, find it.
+/// </para>
+/// <para>
 /// They watch the game as video (B4): <see cref="GameStream"/> captures this window and serves it as WebRTC, and a
 /// page's offer for it comes through the relay to the video server on this PC.
 /// </para>
@@ -37,7 +44,8 @@ public partial class Main
     private Uri? _remoteRelay;
     private string? _remoteCode;
     private string _remoteStatus = "";
-    private readonly Dictionary<int, RemotePlayer> _remotePlayers = new();
+    /// <summary>The friends playing, by their browser (<see cref="RemoteSeat.PageId"/>).</summary>
+    private readonly Dictionary<string, RemotePlayer> _remotePlayers = new();
     /// <summary>The remote player who was up last frame (null = someone at this PC, or nobody).</summary>
     private RemotePlayer? _remoteWasUp;
     private bool _devRemote;
@@ -69,7 +77,7 @@ public partial class Main
         public string MonitorLabel => Seat.Monitor == "r10" ? "Garmin R10" : "Square";
 
         /// <summary>What the Ready light says while they're up and can't hit yet.</summary>
-        public string Waiting => !Seat.Present ? $"{GolferName}'s browser is away"
+        public string Waiting => !Seat.Present ? $"{GolferName}'s browser is away (to play on without them: Menu > Add / Remove Players)"
                                : !Live ? $"Waiting for {GolferName}'s monitor"
                                : NotReady;
     }
@@ -120,8 +128,13 @@ public partial class Main
         _remoteRelay = uri;
         _remoteCode = null;
         _remoteStatus = "Connecting to the relay…";
-        string token = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-        var link = new RelayClient(RelayClient.WebSocketTo(uri), RelayRole.Host, null, token);
+        // The lobby from before if there is one (the game was closed, or fell over, with remote players on): the same code, so
+        // the link friends have still works. The relay gives a host its own code back, or a new lobby under it if it's free.
+        var before = _settings.BrowserLobby is { } b && b.Relay == uri.ToString() && DateTime.UtcNow - b.Opened < BrowserLobbyLife ? b : null;
+        string token = before?.Token ?? Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        _remoteToken = token;
+        _remoteOpened = before?.Opened ?? DateTime.UtcNow;
+        var link = new RelayClient(RelayClient.WebSocketTo(uri), RelayRole.Host, before?.Code, token);
         var host = new RemoteHost(link, m => Post(() => Log($"Remote: {m}")));
         _remoteLink = link;
         _remote = host;
@@ -129,12 +142,12 @@ public partial class Main
         host.PageJoined += seat => Post(() => { if (_remote == host) OnRemoteJoined(seat); });
         host.PageLeft += seat => Post(() =>
         {
-            if (_remote == host && _remotePlayers.TryGetValue(seat.Peer, out var p)) _hud.Toast($"{p.GolferName}'s browser disconnected", UiTheme.Warn);
+            if (_remote == host && PlayerOn(seat) is { } p) _hud.Toast($"{p.GolferName}'s browser disconnected", UiTheme.Warn);
         });
         host.Pressed += (seat, command) => Post(() => { if (_remote == host) OnRemotePressed(seat, command); });
         host.Refused += (seat, why) => Post(() =>
         {
-            if (_remote != host || !_remotePlayers.TryGetValue(seat.Peer, out var p)) return;
+            if (_remote != host || PlayerOn(seat) is not { } p) return;
             _hud.Toast($"{p.GolferName} hit out of turn", UiTheme.Ink);
             Log($"Remote: {p.GolferName}'s shot wasn't counted. {why}");
         });
@@ -172,14 +185,17 @@ public partial class Main
         GetTree().CreateTimer(1).Timeout += () => { host.Dispose(); link?.Dispose(); };
         _hud.SetOnlineLine(null, false);
         _hud.SetMonitorLive(_monitorLive);
-        // Not out of a round being played: there they play on at this PC (and are off the list the next time the game starts).
+        // Switched off (or closed by the relay): the lobby isn't one to come back to. Their rows go too, but not out of a round
+        // being played: there they play on at this PC (and are off the list the next time the game starts).
+        _settings = _settings with { BrowserLobby = null };
         if (_match == null || !_courseMode)
         {
             var left = _settings.Golfers.Where(g => !names.Contains(g.Name, StringComparer.OrdinalIgnoreCase)).ToList();
-            _settings = _settings with { RemotePlayers = null };
+            _settings = _settings with { BrowserPlayers = null };
             if (left.Count > 0 && left.Count != _settings.Golfers.Count) EditMenuPlayers(left);
             else SaveSettingsAlways(_settings);
         }
+        else SaveSettingsAlways(_settings);
         Log(why == null ? "Remote players: off." : $"Remote players: {why}");
         ShowRemoteInMenu();
     }
@@ -192,6 +208,8 @@ public partial class Main
                 _remoteCode = o.Code;
                 _remoteStatus = "";
                 string link = RemoteLinkText();
+                if (_remoteRelay != null && _remoteToken != null)
+                    SaveSettingsAlways(_settings with { BrowserLobby = new BrowserLobby(_remoteRelay.ToString(), o.Code, _remoteToken, _remoteOpened) });
                 Log($"Remote players: lobby {o.Code}{(o.Resumed ? " (back)" : "")}. Friends open {link}");
                 if (!o.Resumed)
                 {
@@ -342,31 +360,57 @@ public partial class Main
 
     // ---- players -------------------------------------------------------------------------------
 
-    /// <summary>A page said hello: a new player (added to the list, and to a round being played), or one coming back.</summary>
+    private RemotePlayer? PlayerOn(RemoteSeat seat) => _remotePlayers.Values.FirstOrDefault(p => p.Seat == seat);
+
+    private bool HasRow(string name) => _settings.Golfers.Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A page said hello. A browser the game knows is the player it was, on the row it had: back from a reload or a
+    /// sleep, on a new connection after the relay restarted, or after the game itself did. Anyone else is a new
+    /// player, added to the list and to a round being played.
+    /// </summary>
     private void OnRemoteJoined(RemoteSeat seat)
     {
         var host = _remote!;
-        if (_remotePlayers.TryGetValue(seat.Peer, out var known))
+        string page = seat.PageId;
+        string? name = null;
+        if (_remotePlayers.TryGetValue(page, out var known))
         {
-            Log($"Remote: {known.GolferName} is back.");
-            return;
+            if (known.Seat == seat)
+            {
+                Log($"Remote: {known.GolferName} is back.");
+                return;
+            }
+            // The same browser in a new seat (the relay restarted and numbered everyone afresh): a new session, over the new way to it.
+            known.Stop.Cancel();
+            _remotePlayers.Remove(page);
+            name = known.GolferName;
         }
-        // The same name as a remote player whose page has gone: the same person on another browser (the phone died).
-        var replaced = _remotePlayers.Values.FirstOrDefault(p => !p.Seat.Present && p.GolferName.Equals(seat.Name, StringComparison.OrdinalIgnoreCase));
-        string name;
-        if (replaced != null)
+        else if (_settings.BrowserPlayers?.FirstOrDefault(b => b.Page == page) is { } before && RemoteFor(new Golfer(before.Name)) == null)
         {
+            // From before the game restarted, or before remote players were switched off and on.
+            name = before.Name;
+        }
+        else if (_remotePlayers.Values.FirstOrDefault(p => !p.Seat.Present && p.GolferName.Equals(seat.Name, StringComparison.OrdinalIgnoreCase)) is { } replaced)
+        {
+            // The same name as a remote player whose page has gone: the same person on another browser (the phone died).
             name = replaced.GolferName;
             replaced.Stop.Cancel();
-            _remotePlayers.Remove(replaced.Seat.Peer);
+            _remotePlayers.Remove(replaced.Seat.PageId);
             host.Remove(replaced.Seat.Peer, "You joined from another browser.");
         }
-        else if (RowLeftBy(seat.Name) is { } row)
+        if (name != null && !HasRow(name))
         {
-            // Their row is still in the list from before (remote players were switched off and on mid-round): they're that player again.
-            name = row.Name;
+            // Not in the list, but in the round being played (one carried on after the game restarted, which starts with only
+            // the players at this PC in its list): back in the list, as they are in the round. Otherwise their row has been
+            // taken off since, and they join afresh.
+            var playing = _courseMode && _match is { RoundComplete: false } m
+                ? m.Players.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) : null;
+            if (playing != null && _settings.Golfers.Count < Match.MaxPlayers) EditMenuPlayers(_settings.Golfers.Append(playing).ToList());
+            else name = null;
         }
-        else
+        bool back = name != null;
+        if (name == null)
         {
             var golfers = _settings.Golfers;
             if (golfers.Count >= Match.MaxPlayers)
@@ -379,12 +423,7 @@ public partial class Main
             name = seat.Name.Length > 16 ? seat.Name[..16].TrimEnd() : seat.Name;
             for (int n = 2; golfers.Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); n++) name = $"{seat.Name} {n}";
             var added = golfers.Append(new Golfer(name, seat.LeftHanded)).ToList();
-            // Remembered as remote, so the row isn't a player at this PC the next time the game starts.
-            _settings = _settings with
-            {
-                RemotePlayers = (_settings.RemotePlayers ?? Array.Empty<string>())
-                    .Where(n => golfers.Any(g => g.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).Append(name).ToList(),
-            };
+            _settings = _settings with { BrowserPlayers = WithBrowserPlayer(name, page) };   // (saved with the players, just below)
             bool inRound = _courseMode && _match is { RoundComplete: false } && _practice == null && _pin == null;
             if (inRound && _outcome == null)
                 RegroupPlayers(added, Enumerable.Range(0, golfers.Count).Select(i => (int?)i).Append(null).ToList());
@@ -394,19 +433,43 @@ public partial class Main
                 if (inRound) _hud.Toast($"{name} plays from the next round (or add them now: Menu > Add / Remove Players)", UiTheme.Ink);
             }
         }
+        else SaveSettingsAlways(_settings with { BrowserPlayers = WithBrowserPlayer(name, page) });
         var p = new RemotePlayer(seat, name) { LeftHanded = seat.LeftHanded, Club = _hud.ClubCode };
-        _remotePlayers[seat.Peer] = p;
-        _hud.Toast($"{name} joined from a browser ({p.MonitorLabel})", UiTheme.Accent);
-        Log($"Remote: {name} joined ({p.MonitorLabel}{(seat.LeftHanded ? ", left-handed" : "")}).");
+        _remotePlayers[page] = p;
+        _remoteWasUp = null;   // (if they're up, their monitor is given the club again)
+        _hud.Toast(back ? $"{name} is back ({p.MonitorLabel})" : $"{name} joined from a browser ({p.MonitorLabel})", UiTheme.Accent);
+        Log($"Remote: {name} {(back ? "is back, as the player they were" : "joined")} ({p.MonitorLabel}{(seat.LeftHanded ? ", left-handed" : "")}).");
         _ = Task.Run(() => DriveRemoteAsync(p));
     }
 
-    /// <summary>The row a remote player of this name left in the list, with no page playing it now (null = none).</summary>
-    private Golfer? RowLeftBy(string name) =>
-        _settings.RemotePlayers?.Contains(name, StringComparer.OrdinalIgnoreCase) == true
-        && !_remotePlayers.Values.Any(p => p.GolferName.Equals(name, StringComparison.OrdinalIgnoreCase))
-            ? _settings.Golfers.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            : null;
+    /// <summary>
+    /// The browsers remembered, with this one playing this row: so the row isn't a player at this PC the next time the
+    /// game starts, and the browser gets it back if it's still there. (The last dozen: a row or a browser has one entry.)
+    /// </summary>
+    private IReadOnlyList<BrowserPlayer> WithBrowserPlayer(string name, string page) =>
+        (_settings.BrowserPlayers ?? Array.Empty<BrowserPlayer>())
+            .Where(b => b.Page != page && !b.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Append(new BrowserPlayer(name, page)).TakeLast(12).ToList();
+
+    /// <summary>How long a lobby is one to come back to: as long as the relay keeps one.</summary>
+    private static readonly TimeSpan BrowserLobbyLife = TimeSpan.FromHours(12);
+    private string? _remoteToken;
+    private DateTime _remoteOpened;
+
+    /// <summary>
+    /// A round is being carried on from before: if friends on web pages were in it and their lobby is still one to
+    /// come back to (the game stopped with remote players on), it's opened again, and they get their rows back as
+    /// their pages find it.
+    /// </summary>
+    private void ResumeRemoteFor(IEnumerable<string> players)
+    {
+        if (!OS.IsDebugBuild() || _remote != null || _online != null) return;
+        if (_settings.BrowserLobby is not { } lobby || DateTime.UtcNow - lobby.Opened >= BrowserLobbyLife) return;
+        if (_settings.BrowserPlayers is not { Count: > 0 } browsers) return;
+        if (!players.Any(n => browsers.Any(b => b.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))) return;
+        Log("Remote players: this round had players on web pages; opening their lobby again.");
+        Post(StartRemote);
+    }
 
     /// <summary>One session after another for a remote player's monitor, as this PC's own reconnects when it drops.</summary>
     private async Task DriveRemoteAsync(RemotePlayer p)
