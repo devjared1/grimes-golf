@@ -13,9 +13,15 @@ public sealed class SquareMonitorAdapter : ILaunchMonitorSession, IBallSensingMo
     private readonly MonitorSession _session;
     private volatile bool _leftHanded;
 
-    public SquareMonitorAdapter(ulong address, Action<string> log)
+    public SquareMonitorAdapter(ulong address, Action<string> log) : this(new MonitorSession(address, log)) { }
+
+    /// <summary>Over a link of the caller's making (see <see cref="MonitorSession"/>); a slow one can ask for a longer <see cref="MonitorSession.ClubWait"/>.</summary>
+    public SquareMonitorAdapter(Func<ISquareDeviceLink> newLink, Action<string> log, TimeSpan? clubWait = null)
+        : this(clubWait is { } wait ? new MonitorSession(newLink, log) { ClubWait = wait } : new MonitorSession(newLink, log)) { }
+
+    private SquareMonitorAdapter(MonitorSession session)
     {
-        _session = new MonitorSession(address, log);
+        _session = session;
         _session.InfoRead += info => Connected?.Invoke(SquareMonitor.Info(info));
         _session.Battery += b => Battery?.Invoke(SquareMonitor.Battery(b));
         _session.StateChanged += s => StateChanged?.Invoke(s.ToString());

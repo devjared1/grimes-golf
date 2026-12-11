@@ -140,6 +140,7 @@ public partial class Main
     private void StartOnline(string relay, bool host, string? code, OnlineSave? resume)
     {
         if (_online != null || _loading) return;
+        StopRemote();   // browser players are for hot-seat rounds
         if (!TryRelay(relay, out var uri)) { _hud.Online.SetNote("Enter the relay's address, like wss://your-relay.fly.dev/ws"); return; }
         if (!host && !(code is { Length: 5 })) { _hud.Online.SetNote("A lobby code is 5 letters and numbers."); return; }
         string token = resume?.Token ?? _settings.OnlineToken ?? Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();

@@ -4,6 +4,7 @@ using GrimesGolf.Relay;
 //   GET /       a line saying what this is
 //   GET /health lobby and PC counts
 //   GET /ws     the WebSocket the game connects to
+//   GET /play/  the page for playing from a browser (wwwroot/play; docs/browser-play-plan.md)
 var builder = WebApplication.CreateSlimBuilder(args);
 var options = new RelayOptions();
 builder.Configuration.GetSection("Relay").Bind(options);
@@ -18,6 +19,11 @@ app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSecond
 
 // Behind Fly.io the PC's address comes in a header; anywhere else that header could be made up, so it's opt-in.
 bool trustFly = app.Configuration.GetValue<bool>("Relay:TrustFlyClientIp");
+
+// The browser-play page: on the relay so it's on HTTPS (Web Bluetooth insists) and on the WebSocket's own origin.
+app.UseDefaultFiles();
+// "no-cache": a browser checks for a newer page every time (a phone otherwise keeps running an old one for hours).
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
 
 app.MapGet("/", () => "Grimes Golf relay");
 app.MapGet("/health", (LobbyRegistry r) => Results.Text($"lobbies={r.LobbyCount} pcs={r.PeerCount}"));

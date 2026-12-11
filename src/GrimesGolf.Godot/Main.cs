@@ -134,6 +134,7 @@ public partial class Main : Node3D
         _game = _settings.Setup;
         SetupDevTools(args);
         SetupOnlineDevTools(args);
+        SetupRemote(args);
         // Runs that play shots by themselves (or jump holes) don't save, or resume, anything.
         bool devRun = args.Any(a => a.StartsWith("--demo-shots") || a.StartsWith("--hole=") || a.StartsWith("--hit-at") || a.StartsWith("--tune="));
         bool screenshot = args.Any(a => a.StartsWith("--screenshot"));
@@ -337,6 +338,7 @@ public partial class Main : Node3D
         while (_pending.TryDequeue(out var a)) a();
         ProcessOnline(delta);
         ProcessMonitor(delta);
+        ProcessRemote(delta);
         if (_hud.Home.IsOpen) _hud.Home.SetMonitor(HomeMonitorText());
         if (_outcome != null && !_player.IsPlaying && _player.IdleSeconds > 1.0) FinishShot();
         if (_rangeResult != null && !_player.IsPlaying) FlushRangeResult();
@@ -362,6 +364,7 @@ public partial class Main : Node3D
         if (_aligning) { _hud.Shot.SetReady(false, "Aligning"); return; }
         bool moving = _outcome != null || _player.IsPlaying;
         if (!moving && OnlineReady()) return;
+        if (!moving && !_camera.Flying && RemoteReady()) return;   // a remote player is up: their monitor's word
         if (_camera.Flying) _hud.Shot.SetReady(false, "Flyover");
         else if (_courseMode && _round is { Holed: true } && !moving && _practice == null && _pin == null) _hud.Shot.SetReady(false, "Hole finished");   // (a practice ball just goes on to the next)
         else if (moving) _hud.Shot.SetReady(false, "Ball in play");
@@ -383,6 +386,9 @@ public partial class Main : Node3D
     {
         if (_online is HostSession { Phase: not (OnlinePhase.Lobby or OnlinePhase.Over) } host) host.Stop(paused: true);
         if (_online is ClientSession friend) friend.Leave();
+        // Remote players' monitors are let go by their pages.
+        foreach (var p in _remotePlayers.Values) p.Stop.Cancel();
+        _stream?.Dispose();
         _scanner?.Dispose();
         _openConnect?.Dispose();
         if (_session == null) { GetTree().Quit(); return; }

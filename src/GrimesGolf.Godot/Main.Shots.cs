@@ -113,7 +113,7 @@ public partial class Main
     {
         if (Putter) return _hud.Shot.Power * _puttScale;
         double carry = Caddie.CarryFrom(_hud.ClubCode, stance, KnownYards);
-        return _monitorLive ? Math.Clamp(carry + _aimNudge, MinAimUnits, Math.Max(carry * 1.5, MinAimUnits)) : _hud.Shot.Power * carry;
+        return ShotsFromMonitor ? Math.Clamp(carry + _aimNudge, MinAimUnits, Math.Max(carry * 1.5, MinAimUnits)) : _hud.Shot.Power * carry;
     }
 
     /// <summary>With a launch monitor: how far (wu) ↑ / ↓ have moved a full shot's aim from the club's carry (back to 0 for each shot and club).</summary>
@@ -173,7 +173,7 @@ public partial class Main
     {
         double? onPin = PinAimLength();
         _pinAim = false;
-        if (!_monitorLive) { _hud.Shot.NudgePower(step); return; }
+        if (!ShotsFromMonitor) { _hud.Shot.NudgePower(step); return; }
         if (Putter) { _hud.Shot.NudgePower(step); return; }   // the putt's line: how far it rolls
         if (_courseMode && (_round is not { Holed: false } || _outcome != null)) return;
         // From where the aim is now (it may be held at its limits, or on the pin), a yard at a time.
@@ -235,6 +235,7 @@ public partial class Main
         }
         // With a monitor a real ball is hit, as it always is online (development runs' fake monitor stands in with the swing on screen,
         // and a fake R10 or Square "hits" the shot set up).
+        if (RemoteUp is { } remote) { _hud.Toast($"It's {remote.GolferName}'s turn: they hit on their own monitor", UiTheme.Ink); return; }
         if (HitWithFakeMonitor()) return;
         if (_monitorLive || (_online != null && _courseMode && !_fakeMonitor)) { _hud.Toast("Hit on your launch monitor", UiTheme.Ink); return; }
         if (!_screenShots) { _hud.Toast("Connect a launch monitor to hit shots", UiTheme.Warn); return; }

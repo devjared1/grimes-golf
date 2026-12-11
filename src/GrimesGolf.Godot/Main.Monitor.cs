@@ -274,6 +274,7 @@ public partial class Main
             if (_aligning) return;
             _ballReady = _ballSeen = false;   // it's just been hit
             _hud.SetBall(null);
+            if (RemoteTurnBlocksLocalShot()) return;
             OnMonitorShot(s, ms);
         });
         s.Ended += reason => Post(() => OnSessionEnded(s, reason));
@@ -379,17 +380,27 @@ public partial class Main
         if (_courseMode) UpdateAim(); else UpdateRangeAim();
         // Online, a club shown for a player at another PC isn't sent to this monitor (it's set when the turn comes here).
         if (_online != null && _courseMode && !_online.IsLocalTurn) return;
-        SendPlayerToConnector();
+        if (RemoteUp == null) SendPlayerToConnector();
         SendClubToMonitor();
     }
 
-    /// <summary>The club and hand on screen, to the monitor (one without a club setting just notes the hand for its shots).</summary>
+    /// <summary>
+    /// The club and hand on screen, to the monitor of the player up: this PC's, or a remote player's through their
+    /// page (one without a club setting just notes the hand for its shots).
+    /// </summary>
     private async void SendClubToMonitor()
     {
-        var s = _session;
-        if (s == null || _aligning) return;   // (ending the alignment sends the club on screen)
         string code = _hud.ClubCode;
         bool lh = _hud.LeftHanded;
+        var s = _session;
+        if (RemoteUp is { } remote)
+        {
+            // Kept for their monitor's next connection too.
+            (remote.Club, remote.LeftHanded) = (code, lh);
+            s = remote.Live ? remote.Session : null;
+        }
+        else if (_aligning) return;   // (ending the alignment sends the club on screen)
+        if (s == null) return;
         try
         {
             await Task.Run(() => s.SelectClubAsync(code, lh));
@@ -423,6 +434,7 @@ public partial class Main
         if (s is not IAlignmentMonitor aligner) { _hud.Toast("This launch monitor doesn't use an alignment stick", UiTheme.Ink); return; }
         if (_outcome != null || _player.IsPlaying) return;
         if (_online != null && _courseMode && !_online.IsLocalTurn) { _hud.Toast("Align on your turn", UiTheme.Ink); return; }
+        if (RemoteUp != null) { _hud.Toast("Align on your own turn: the stick is for this PC's monitor", UiTheme.Ink); return; }
         _aligning = true;
         _hud.SetBall(null);
         _hud.Alignment.Open();

@@ -11,6 +11,9 @@ public enum TextSize { Small, Normal, Large, ExtraLarge }
 /// <summary>How much the 3D view spends on looks: lower for laptops and older graphics cards, Ultra for a fast one.</summary>
 public enum GraphicsQuality { Low, Medium, High, Ultra }
 
+/// <summary>The video of the game sent to browser players: none, or 720 or 1080 lines (about 3 and 6 Mbps of upload for each viewer).</summary>
+public enum RemoteVideo { Off, P720, P1080 }
+
 /// <summary>
 /// The app's settings, kept as <c>settings.json</c> in the data folder and changed from the settings screen.
 /// Everything a guest would otherwise need a command-line flag for lives here.
@@ -61,6 +64,20 @@ public sealed record AppSettings(
     public bool CheckForUpdates { get; init; } = true;
     /// <summary>Online play: the relay's address (<c>wss://…/ws</c>), remembered.</summary>
     public string? RelayUrl { get; init; }
+    /// <summary>Browser play: the video of the game that players on a web page are sent.</summary>
+    public RemoteVideo RemoteVideo { get; init; } = RemoteVideo.P720;
+    /// <summary>
+    /// Browser play: a TURN server for players whose network won't take the video directly (<c>turn:host:3478</c>),
+    /// with its user and password. None by default: the video then goes straight from this PC or not at all.
+    /// </summary>
+    public string? TurnUrl { get; init; }
+    public string? TurnUser { get; init; }
+    public string? TurnPassword { get; init; }
+    /// <summary>
+    /// Browser play: the names in <see cref="Players"/> that are friends on a web page, not people at this PC. They
+    /// are taken off the list when the game starts (<see cref="AtStartup"/>): they join again from their page.
+    /// </summary>
+    public IReadOnlyList<string>? RemotePlayers { get; init; }
     /// <summary>Online play: this PC's secret token, which the relay and the host know it by when it reconnects.</summary>
     public string? OnlineToken { get; init; }
     /// <summary>Online play: the lobby of a round this PC was in that can still be rejoined, until <see cref="RejoinUntil"/>.</summary>
@@ -95,7 +112,13 @@ public sealed record AppSettings(
             ? p[0] with { Name = p[0].Name.Trim() } : null;
 
     /// <summary>The settings as the app starts with them: just the home player (guests last until the app closes).</summary>
-    public AppSettings AtStartup() => NeedsHomePlayer ? this : this with { Players = new[] { Home!.Golfer } };
+    public AppSettings AtStartup()
+    {
+        if (!NeedsHomePlayer) return this with { Players = new[] { Home!.Golfer }, RemotePlayers = null };
+        if (RemotePlayers is not { Count: > 0 } remote) return this;
+        var here = Golfers.Where(g => !remote.Contains(g.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+        return this with { Players = here.Count > 0 ? here : null, RemotePlayers = null };
+    }
 
     /// <summary>
     /// With <paramref name="home"/> as the home player, and in the player list: in the place of the home player they

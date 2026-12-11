@@ -23,6 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\GrimesGolf.Online\GrimesGolf.Online.csproj" />
     <ProjectReference Include="..\..\src\GrimesGolf.Relay\GrimesGolf.Relay.csproj" />
+    <!-- For the Square session over the remote link (its plain .NET build: no Bluetooth is touched). -->
+    <ProjectReference Include="..\..\src\GrimesGolf.Bluetooth\GrimesGolf.Bluetooth.csproj" />
   </ItemGroup>
 
 </Project>

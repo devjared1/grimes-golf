@@ -1,0 +1,58 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 0; }
+main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+h1 { margin: 0 0 .25rem; font-size: 1.5rem; }
+.note { opacity: .75; font-size: .9rem; }
+.problem { color: #b00020; font-weight: 600; }
+form { display: grid; gap: .6rem; margin: 1rem 0; }
+label { display: grid; gap: .2rem; font-size: .9rem; }
+label.check { display: flex; align-items: center; gap: .5rem; }
+input:not([type=checkbox]), select, button { font: inherit; padding: .55rem .6rem; border-radius: .4rem; border: 1px solid #8886; }
+#connect { background: #1b6e3c; color: #fff; border: 0; font-weight: 600; padding: .8rem; }
+#connect:disabled { opacity: .5; }
+#status { font-weight: 600; }
+#status.ok { color: #1b8a47; }
+#status.bad { color: #b00020; }
+#round { margin: 1rem 0; }
+#video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: .5rem; margin-bottom: .6rem; }
+#turn { margin: 0; padding: .8rem; border-radius: .5rem; background: #8882; font-size: 1.15rem; font-weight: 600; text-align: center; }
+#turn.wait { background: #b8860b33; }
+#turn.go { background: #1b6e3c; color: #fff; }
+#detail { margin: .3rem 0 0; text-align: center; min-height: 1.2em; }
+#said { margin: .5rem 0 0; padding: .5rem .7rem; border-radius: .4rem; background: #b0002022; font-weight: 600; }
+#pad { display: grid; gap: .5rem; margin-top: .8rem; }
+#pad .row { display: flex; align-items: center; gap: .4rem; }
+#pad .row span { width: 3rem; font-size: .85rem; opacity: .75; }
+#pad button { flex: 1; min-height: 2.8rem; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#pad button:disabled { opacity: .4; }
+#logbox { margin-top: 1rem; }
+#logbox summary { font-weight: 600; cursor: pointer; }
+.logbar { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
+.logbar button { padding: .2rem .6rem; font-size: .8rem; }
+#log { font-size: .72rem; line-height: 1.35; background: #8881; padding: .5rem; border-radius: .4rem; height: 45vh; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+#full { display: block; width: 100%; margin-bottom: .6rem; }
+#fold, #unfull { touch-action: manipulation; }
+
+/* Full screen: the video fills the window, and the turn and the buttons float over it in a small window that can be dragged by its top bar. */
+body.theater { overflow: hidden; }
+body.theater #round { margin: 0; background: #000; }
+body.theater #video { position: fixed; inset: 0; z-index: 10; width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; margin: 0; border-radius: 0; }
+body.theater #full { display: none; }
+body.theater #panel { position: fixed; z-index: 11; left: .5rem; top: .5rem; width: min(15rem, 70vw); box-sizing: border-box; color-scheme: dark; color: #fff;
+  background: #16181bcc; border: 1px solid #fff3; border-radius: .6rem; box-shadow: 0 .3rem 1rem #0008; font-size: .8rem; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+body.theater #grip { display: flex; align-items: center; gap: .3rem; padding: .3rem .3rem .3rem .6rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+body.theater #griptext { flex: 1; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.theater #grip button { padding: .15rem .55rem; min-width: 2rem; min-height: 2rem; }
+body.theater #panelbody { padding: 0 .4rem .4rem; max-height: calc(100vh - 4rem); overflow: auto; }
+body.theater #panel.folded #panelbody { display: none; }
+body.theater #turn { display: none; }   /* (the top bar says it) */
+body.theater #panel.go #grip { background: #1b6e3c; border-radius: .55rem .55rem 0 0; }
+body.theater #panel.go.folded #grip { border-radius: .55rem; }
+body.theater #detail { margin: 0 0 .3rem; text-align: left; }
+body.theater #pad { gap: .3rem; margin-top: 0; }
+body.theater #pad .row { gap: .25rem; flex-wrap: wrap; }
+body.theater #pad .row span { display: none; }
+body.theater #pad button { min-height: 2.3rem; padding: .3rem .1rem; min-width: 22%; font-size: .72rem; }
+body.theater #round::before { content: ""; position: fixed; inset: 0; z-index: 9; background: #000; }   /* (and while the video reconnects) */
+[hidden] { display: none !important; }
+#video[hidden] + #full { display: none; }

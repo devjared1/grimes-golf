@@ -1,5 +1,6 @@
 using GrimesGolf.Core.Garmin;
 using GrimesGolf.Core.Monitors;
+using GrimesGolf.Online.Remote;
 #if GG_BLUETOOTH
 using GrimesGolf.Bluetooth;
 #endif
@@ -24,6 +25,10 @@ internal static class MonitorLinks
 
     public static ILaunchMonitorSession NewSquareSession(ulong address, Action<string> log) => new SquareMonitorAdapter(address, log);
 
+    /// <summary>A Square on the far side of a player's browser (docs/browser-play-plan.md).</summary>
+    public static ILaunchMonitorSession NewRemoteSquareSession(GattTunnel tunnel, Action<string> log) =>
+        new SquareMonitorAdapter(() => new RemoteSquareLink(tunnel), log, RemoteSquareLink.ClubWait);
+
 #if GG_IOS
     public static IR10Link NewR10Link(ulong address, Action<string> log) => throw new NotSupportedException("The Garmin R10 isn't supported on this device yet.");
 #else
@@ -36,6 +41,8 @@ internal static class MonitorLinks
     public static ILaunchMonitorSession NewSquareSession(ulong address, Action<string> log) => throw Unsupported();
 
     public static IR10Link NewR10Link(ulong address, Action<string> log) => throw Unsupported();
+
+    public static ILaunchMonitorSession NewRemoteSquareSession(GattTunnel tunnel, Action<string> log) => throw Unsupported();
 
     private static NotSupportedException Unsupported() => new("Bluetooth launch monitors aren't supported on this device yet.");
 #endif

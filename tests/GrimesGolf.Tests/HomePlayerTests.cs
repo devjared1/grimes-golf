@@ -72,6 +72,20 @@ public class HomePlayerSettingsTests : IDisposable
     }
 
     [Fact]
+    public void PlayersFromABrowserAreOffTheListAtTheNextStartEvenWithNoHomePlayer()
+    {
+        // (With a home player the list starts as just them anyway.)
+        var s = new AppSettings { Players = new[] { new Golfer("Mike"), new Golfer("Sam"), new Golfer("Ann") }, RemotePlayers = new[] { "sam", "Ann" } };
+        s.Save(_dir);
+        var loaded = AppSettings.Load(_dir).AtStartup();
+        Assert.Equal("Mike", Assert.Single(loaded.Golfers).Name);
+        Assert.Null(loaded.RemotePlayers);
+
+        var onlyRemote = new AppSettings { Players = new[] { new Golfer("Sam") }, RemotePlayers = new[] { "Sam" } }.AtStartup();
+        Assert.Equal("Player 1", Assert.Single(onlyRemote.Golfers).Name);
+    }
+
+    [Fact]
     public void AFirstHomePlayerTakesTheFirstPlace()
     {
         var s = new AppSettings(new[] { new Golfer("Player 1"), new Golfer("Mike") }).WithHome(new HomePlayer("Jared"));

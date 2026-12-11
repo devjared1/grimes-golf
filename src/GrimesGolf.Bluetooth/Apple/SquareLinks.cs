@@ -1,3 +1,5 @@
+using GrimesGolf.Core.Square;
+
 namespace GrimesGolf.Bluetooth;
 
 /// <summary>The Bluetooth link this platform uses for a Square: CoreBluetooth's.</summary>

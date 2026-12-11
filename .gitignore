@@ -35,3 +35,6 @@ desktop.ini
 
 # Tree models and textures made with tools/trees/build.ps1 (about 100 MB; without them the built-in trees are drawn)
 /src/GrimesGolf.Godot/scenery/
+
+# MediaMTX and logs downloaded or written by tools/streaming/s2-video.ps1
+/tools/streaming/bin/

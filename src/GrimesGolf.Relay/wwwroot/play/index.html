@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grimes Golf: play from a browser</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="play.css?v=8">
+</head>
+<body>
+  <main>
+    <h1>Grimes Golf</h1>
+    <p class="note">Connects your launch monitor to a round running on someone else's PC.</p>
+
+    <p id="unsupported" class="problem" hidden>This browser has no Web Bluetooth. Use Chrome on Android, a Mac, a
+      Chromebook or Windows. (Safari on iPhone and iPad can't do it.)</p>
+
+    <section id="round" hidden>
+      <video id="video" autoplay playsinline muted hidden title="Tap for full screen"></video>
+      <button id="full" type="button">Full screen</button>
+      <div id="panel">
+      <div id="grip" hidden>
+        <span id="griptext">Controls</span>
+        <button id="fold" type="button" aria-label="Hide or show the controls">&#8211;</button>
+        <button id="unfull" type="button" aria-label="Leave full screen">&#10005;</button>
+      </div>
+      <div id="panelbody">
+      <p id="turn">Waiting for the round to start.</p>
+      <p id="detail" class="note"></p>
+      <p id="said" hidden></p>
+      <div id="pad">
+        <div class="row"><span>Aim</span>
+          <button type="button" class="hold" data-press="AimLeftBig" aria-label="Aim a lot left">&#9664;&#9664;</button>
+          <button type="button" class="hold" data-press="AimLeft" aria-label="Aim left">&#9664;</button>
+          <button type="button" class="hold" data-press="AimRight" aria-label="Aim right">&#9654;</button>
+          <button type="button" class="hold" data-press="AimRightBig" aria-label="Aim a lot right">&#9654;&#9654;</button>
+        </div>
+        <div class="row"><span>Club</span>
+          <button type="button" data-press="ClubLonger">Longer</button>
+          <button type="button" data-press="ClubShorter">Shorter</button>
+        </div>
+        <div class="row"><span>Shot</span>
+          <button type="button" data-press="Mulligan">Mulligan</button>
+          <button type="button" data-press="Flag">Aim at flag</button>
+        </div>
+        <div class="row"><span>View</span>
+          <button type="button" data-press="Camera">Camera</button>
+          <button type="button" data-press="LandingView">Landing</button>
+          <button type="button" data-press="Grid">Grid</button>
+          <button type="button" data-press="Scorecard">Scorecard</button>
+        </div>
+      </div>
+      </div>
+      </div>
+    </section>
+
+    <form id="setup" onsubmit="return false">
+      <label>Lobby code <input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="blank = Bluetooth test only"></label>
+      <label>Your name <input id="name" maxlength="20" autocomplete="nickname"></label>
+      <label>Monitor
+        <select id="monitor">
+          <option value="square">Square Golf Omni</option>
+          <option value="r10">Garmin Approach R10</option>
+        </select>
+      </label>
+      <label class="check"><input id="left" type="checkbox"> Left-handed</label>
+      <label class="check"><input id="any" type="checkbox"> List every Bluetooth device (if yours isn't offered)</label>
+      <button id="connect" type="button">Connect monitor</button>
+    </form>
+
+    <p id="status">Not connected.</p>
+    <p id="advice" class="note"></p>
+
+    <details id="logbox">
+      <summary>Log</summary>
+      <div class="logbar"><button id="copy" type="button">Copy</button> <button id="clear" type="button">Clear</button></div>
+      <pre id="log"></pre>
+    </details>
+  </main>
+  <script src="play.js?v=8"></script>
+</body>
+</html>
