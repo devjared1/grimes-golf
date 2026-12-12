@@ -10,8 +10,18 @@ All assets here are CC0 (public domain): no attribution is required, but it's re
 | `ground/fine_color.jpg`, `ground/fine_normal.jpg` | [ambientCG: Grass 001](https://ambientcg.com/view?id=Grass001) (1K, Color and NormalGL) | CC0 |
 | `ground/sandface_color.jpg`, `ground/sandface_normal.jpg` | [ambientCG: Ground 080](https://ambientcg.com/view?id=Ground080) (1K, Color and NormalGL) | CC0 |
 
-Each course's `horizon.dem` and `horizon.cover` (the land around it) come from the USGS 3D Elevation Program and the
-USGS Annual National Land Cover Database, both public domain, fetched by `tools/fetch-horizon.ps1`.
+Each course's `horizon.dem` and `horizon.cover` (the land around it) are fetched by `tools/fetch-horizon.ps1`. In the
+lower 48 they come from the USGS 3D Elevation Program and the USGS Annual National Land Cover Database; in Alaska from
+3DEP and the CEC North American Land Change Monitoring System 2010 land cover; in Hawaii from 3DEP and NOAA C-CAP
+regional land cover. All of those are public domain. Outside the United States, and where those have gaps (out at sea,
+over a border), the data comes from two sources that must be credited, and the course then shows the credit under the
+hole's name, after the map's (it is stored in `horizon.cover`):
+
+- **Copernicus DEM GLO-30**: "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under
+  COPERNICUS by the European Union and ESA; all rights reserved." Free to use and redistribute under the Copernicus DEM
+  licence.
+- **ESA WorldCover 2021** (CC BY 4.0): "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data
+  (2021) processed by ESA WorldCover consortium." Its classes are mapped onto NLCD's (tables in `tools/GeoRaster.cs`).
 
 `home/*.jpg` (the home screen's pictures) are screenshots of the app itself, one hole from each of five courses (taken
 with `--scenery-only`, see `Main.cs`): the courses are mapped from OpenStreetMap (© OpenStreetMap contributors, ODbL)

@@ -28,10 +28,10 @@ public sealed class HorizonTests : IDisposable
         return CoursePack.Read(folder);
     }
 
-    private static byte[] Cover(int width, int height, double west, double south, double east, double north, byte[] codes)
+    private static byte[] Cover(int width, int height, double west, double south, double east, double north, byte[] codes, string? credit = null)
     {
         using var ms = new MemoryStream();
-        LandCoverGrid.Save(ms, width, height, west, south, east, north, codes);
+        LandCoverGrid.Save(ms, width, height, west, south, east, north, codes, credit);
         return ms.ToArray();
     }
 
@@ -48,6 +48,33 @@ public sealed class HorizonTests : IDisposable
         // Beyond the edges: the nearest cell.
         Assert.Equal(LandCover.Water, grid.At(35, -88));
         Assert.Equal(LandCover.Developed, grid.At(33, -87));
+    }
+
+    [Fact]
+    public void ACreditAfterTheCellsIsReadAndNeedNotBeThere()
+    {
+        string credit = "Copernicus DEM © DLR e.V.\n© ESA WorldCover project 2021";
+        var with = LandCoverGrid.Load(new MemoryStream(Cover(2, 1, -150, 61, -149, 62, new byte[] { 11, 42 }, credit)));
+        Assert.Equal(credit, with.Credit);
+        Assert.Equal(LandCover.Evergreen, with.At(61.5, -149.2));
+        Assert.Null(LandCoverGrid.Load(new MemoryStream(Cover(2, 1, -150, 61, -149, 62, new byte[] { 11, 42 }))).Credit);
+        // Something else after the cells, or a credit cut short: no credit, and the cells as they are.
+        var junk = Gunzip(Cover(2, 1, -150, 61, -149, 62, new byte[] { 11, 42 }, credit));
+        var odd = LandCoverGrid.Load(new MemoryStream(Gzip([.. junk[..^4]])));
+        Assert.Null(odd.Credit);
+        Assert.Equal(LandCover.Water, odd.At(61.5, -149.8));
+    }
+
+    [Fact]
+    public void ACoursesCreditNamesTheSourcesOfItsLandAround()
+    {
+        var plain = Copy("plain", CoursePack.HorizonFile, CoursePack.HorizonCoverFile);
+        Assert.Equal(OsmCourse.Credit, plain.Load().Credit);
+
+        var credited = Copy("credited", CoursePack.HorizonFile);
+        File.WriteAllBytes(Path.Combine(credited.Folder, CoursePack.HorizonCoverFile),
+            Cover(2, 1, -87.4, 34.0, -87.2, 34.2, new byte[] { 41, 81 }, "© ESA WorldCover project 2021"));
+        Assert.Equal($"{OsmCourse.Credit}\n© ESA WorldCover project 2021", credited.Load().Credit);
     }
 
     [Theory]
