@@ -62,7 +62,12 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     the copies players already have keep working and nothing needs publishing again.
   - An app from before this draws every course with `trees-southeast` and can't draw another pack; for a course that
     lists one it will download it, to no use, once that pack is published.
-- **Not yet:** the ocean (the other half of R3), and everything from R4 on.
+- **Done: the ocean** (R3, the other half). `Sea` in Core finds open water in the land around (a large body of
+  water cells, level, or one running off the grid's edge: not ponds or narrow rivers), and `Ocean` draws it as one
+  sheet to the horizon with swell, sky reflection and surf where it meets the shore. About 107 of the courses with
+  land around have some. A course without `horizon.dem` and `horizon.cover` (Harbour Town, Cypress Point) has none,
+  and a few broad rivers count as open water.
+- **Not yet:** everything from R4 on.
 
 ## Where things stand
 
