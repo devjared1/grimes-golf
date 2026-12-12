@@ -480,6 +480,8 @@ public partial class Main
         AddChild(_sounds);
         _ambience.On = _settings.SoundEffects;
         AddChild(_ambience);
+        Crowds.TournamentDay = _settings.TournamentDay;   // L2 (crowds)
+        Crowds.SoundOn = _settings.SoundEffects;
         _player.Landed += lie => Sound(SoundClips.LandingOn(lie), -6);
         _player.TreeHit += () => Sound(SoundEffect.Tree);
         _player.Stopped += () => { if (_outcome is { Holed: true }) Sound(SoundEffect.Cup); };

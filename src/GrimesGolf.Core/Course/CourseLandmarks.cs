@@ -19,6 +19,10 @@ public sealed record CourseLandmarks(IReadOnlyList<P2> StoneBridges, IReadOnlyLi
 
     public bool IsStoneBridge(Shape bridge) => StoneBridges.Any(p => bridge.DistanceTo(p) <= BridgeReach);
 
+    // L2 (props): the objects from the prop library, as written (see LandmarkProps.cs, which reads and places them).
+    /// <summary>Grandstands, tents, towers and the rest of the prop library, in latitude and longitude (<see cref="LandmarkProps.Place"/>).</summary>
+    public IReadOnlyList<LandmarkProp> Props { get; init; } = Array.Empty<LandmarkProp>();
+
     /// <summary>
     /// Reads <c>{ "stoneBridges": [[lat, lon], …], "azaleas": [[[lat, lon], …], …] }</c>. Anything that can't be read
     /// is left out (a course never fails to load over scenery).
@@ -43,7 +47,8 @@ public sealed record CourseLandmarks(IReadOnlyList<P2> StoneBridges, IReadOnlyLi
                 .Select(bed => bed.EnumerateArray().Select(Point).OfType<P2>().ToList())
                 .Where(points => points.Count >= 3)
                 .Select(points => new Polygon(points)).ToList();
-            return bridges.Count == 0 && beds.Count == 0 ? None : new CourseLandmarks(bridges, beds);
+            var props = LandmarkProps.Parse(root);   // L2 (props)
+            return bridges.Count == 0 && beds.Count == 0 && props.Count == 0 ? None : new CourseLandmarks(bridges, beds) { Props = props };
         }
         catch (JsonException)
         {

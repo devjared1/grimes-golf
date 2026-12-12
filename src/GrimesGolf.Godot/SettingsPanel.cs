@@ -26,7 +26,7 @@ public partial class SettingsPanel : Control
     private Button _save = null!, _saveNewRound = null!;
     private SpinBox _mulligans = null!;
     private CheckBox _doublePar = null!, _autoConnect = null!, _openConnect = null!, _fullScreen = null!, _flyover = null!, _soundEffects = null!, _checkForUpdates = null!,
-                     _autoAlign = null!, _autoPutt = null!, _readySound = null!;
+                     _autoAlign = null!, _autoPutt = null!, _readySound = null!, _tournamentDay = null!;
     private CheckBox _frameRate = null!;
     private OptionButton _textSize = null!, _graphics = null!, _gimme = null!, _monitorType = null!;
     private LineEdit _monitorName = null!;
@@ -154,6 +154,9 @@ public partial class SettingsPanel : Control
         v.AddChild(_soundEffects);
         _readySound = Check("\"Ready\" chime when the launch monitor sees a ball and is ready for the shot");
         v.AddChild(_readySound);
+        _tournamentDay = Check("Tournament day: crowds in the grandstands and along the ropes, where a course has them",
+            "They cheer, groan and boo the shots that finish near them. Their figures aren't drawn on the Low graphics setting.");
+        v.AddChild(_tournamentDay);
 
         // Updates
         right.AddChild(HomeLook.Section("Updates", null, out v));
@@ -252,6 +255,7 @@ public partial class SettingsPanel : Control
         _flyover.ButtonPressed = current.HoleFlyover;
         _soundEffects.ButtonPressed = current.SoundEffects;
         _readySound.ButtonPressed = current.ReadySound;
+        _tournamentDay.ButtonPressed = current.TournamentDay;
         _roundNote.Visible = roundInProgress;
         _saveNewRound.Text = roundInProgress ? "Save and start a new round" : "Save and start a round";
         Visible = true;
@@ -297,6 +301,7 @@ public partial class SettingsPanel : Control
             HoleFlyover = _flyover.ButtonPressed,
             SoundEffects = _soundEffects.ButtonPressed,
             ReadySound = _readySound.ButtonPressed,
+            TournamentDay = _tournamentDay.ButtonPressed,
         };
         Close();
         Applied?.Invoke(s, newRound);

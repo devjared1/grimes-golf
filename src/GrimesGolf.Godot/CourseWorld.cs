@@ -33,6 +33,9 @@ public partial class CourseWorld : Node3D
     private CourseWorld(Course course) : this(course, course.Holes[0]) { }
 
     public Course Course => _courseDef;
+
+    /// <summary>The spectators in the course's grandstands and along its ropes (null = it has none). L2.</summary>
+    public Crowds? Crowds { get; private set; }
     private bool Shared => _courseDef.SharedLayout;
     private bool IsPractice => _courseDef.Practice != null;
     private Terrain? Ground => _courseDef.Terrain;
@@ -78,6 +81,7 @@ public partial class CourseWorld : Node3D
         AddRakes(h);
         AddBuildings();
         if (Shared) Landmarks.Add(this, _courseDef, GroundAt);
+        if (Shared) Crowds = PropLibrary.Add(this, _courseDef, GroundAt);   // L2 (props and their crowds)
         if (Ground != null && NativeScatter.Wanted(h)) AddChild(new NativeScatter(_courseDef, h, Ground));
         AddChild(new CourseLife());
         _grass = new GrassPatch();

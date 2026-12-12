@@ -40,7 +40,12 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     public IReadOnlyList<Polygon> Buildings { get; init; } = Array.Empty<Polygon>();
 
     /// <summary>The course's own scenery: its stone bridges and beds of azaleas. Scenery only, like <see cref="Buildings"/>.</summary>
-    public CourseLandmarks Landmarks { get; init; } = CourseLandmarks.None;
+    public CourseLandmarks Landmarks
+    {
+        get => _landmarks;
+        init { _landmarks = value; _obstacles = null; }   // (L2: its props are obstacles)
+    }
+    private readonly CourseLandmarks _landmarks = CourseLandmarks.None;
 
     /// <summary>Areas mapped as woods (shared layouts); trees are planted there.</summary>
     public IReadOnlyList<Shape> Woods { get; init; } = Array.Empty<Shape>();
@@ -61,8 +66,22 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     public IReadOnlyList<CourseTree>? StandingTrees =>
         Trees == null ? null : _standing ??= Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At))).ToList();
 
-    /// <summary>The standing trees as things a ball can hit (null when they weren't surveyed: planted scenery isn't in play).</summary>
-    public TreeField? Obstacles => StandingTrees is { } trees ? _obstacles ??= new TreeField(trees, Terrain) : null;
+    /// <summary>
+    /// The standing trees as things a ball can hit (no trees when they weren't surveyed: planted scenery isn't in
+    /// play), and the course's solid props; null when there's neither.
+    /// </summary>
+    public TreeField? Obstacles
+    {
+        get
+        {
+            if (_obstacles != null) return _obstacles;
+            // L2 (props): grandstands and the like are in play too, surveyed trees or not.
+            var props = LandmarkProps.Of(this);
+            var solid = props.Count > 0 ? new PropField(props, Terrain) : null;
+            if (StandingTrees is not { } trees && solid is not { IsEmpty: false }) return null;
+            return _obstacles = new TreeField(StandingTrees ?? [], Terrain) { Props = solid is { IsEmpty: false } ? solid : null };
+        }
+    }
 
     /// <summary>Near the tee or just behind it, where the camera sits: no surveyed tree is kept here.</summary>
     public static bool ClearedAroundTee(Hole hole, P2 p)

@@ -52,6 +52,8 @@ public sealed record AppSettings(
     public bool SoundEffects { get; init; } = true;
     /// <summary>A chime when the launch monitor has a ball and is ready for the shot.</summary>
     public bool ReadySound { get; init; } = true;
+    /// <summary>"Tournament day": the crowds in a course's grandstands and along its ropes, seen and heard (where it has any).</summary>
+    public bool TournamentDay { get; init; } = true;
     /// <summary>Shows the frame rate in a corner (and writes it to the log), to find the graphics quality a device can keep up with.</summary>
     public bool ShowFrameRate { get; init; }
     /// <summary>

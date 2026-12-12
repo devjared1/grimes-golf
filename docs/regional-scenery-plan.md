@@ -75,7 +75,21 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   and surf where `Sea` finds open water beside the course), mixed by region; `AmbienceSound` plays it under the
   effects, with the sound effects setting. `CourseTool ambience <folder>` writes them all as `.wav` to listen to.
   The surf is as loud wherever the water is: it doesn't yet fade with how far off the shore lies.
-- **Not yet:** R4 (the tree packs themselves), the landmarks (L1, L2), and R6.
+- **Done: props, grandstands and crowds** (L2). A course's landmarks can hold `props`: kind, place, facing, seats
+  and whether a crowd fills it. The library is built in code (`PropLibrary`): grandstands of any size (100, 400
+  and 1000 seats as the usual ones), a hospitality tent, a leaderboard with no names on it, a TV tower, a rope line
+  with stakes, a lighthouse, a windmill and a covered bridge. The big ones stop the ball as a tree trunk does
+  (`PropField`, through `TreeField.FirstContact`). Each crowd is one MultiMesh of figures in varied shirts that sit,
+  sway, stand and clap. They are hidden on Low and on the iPad. The sound comes from the crowd's own place: a murmur
+  between shots (made in code by `CrowdNoise`), a roar when the ball drops or stops a few feet away, applause
+  scaled by how close it finishes on the green, a groan for a near miss (the sound pack's `disappointed_reaction`),
+  and a boo for water (made in code). `CrowdReactions` in Core picks which. Crowds within 110 m of where the ball
+  stops react. The "Tournament day" setting turns them on and off. There's no TPC Southwind in `courses/`, so the
+  sample is three grandstands, a rope line, a TV tower and a leaderboard around Georgia Pines' 18th green. `CourseTool
+  crowd <folder>` writes the made sounds as `.wav`, and `--crowd=roar|applause|groan|boo` sets a crowd off for a
+  screenshot. Not yet: surveyed trees still stand inside a grandstand until L1's `clear` removes them. The made
+  voices are dull above 1.5 kHz. No one has listened to the sounds in the game yet.
+- **Not yet:** R4 (the tree packs themselves), L1, and R6.
 
 ## Where things stand
 

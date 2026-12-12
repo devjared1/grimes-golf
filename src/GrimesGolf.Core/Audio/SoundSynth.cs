@@ -2,14 +2,15 @@ namespace GrimesGolf.Core.Audio;
 
 /// <summary>
 /// The game's sound effects: the strike of each kind of club, the ball landing on each kind of ground
-/// (<see cref="Landing"/> is the fairway), a tree, the cup, the crowd (a polite clap, applause, a cheer), and the
-/// launch monitor's Ready chime.
+/// (<see cref="Landing"/> is the fairway), a tree, the cup, the crowd (a polite clap, applause, a cheer, and a groan
+/// for a miss: <c>Crowd</c> in the game plays it from a grandstand), and the launch monitor's Ready chime.
 /// </summary>
 public enum SoundEffect
 {
     Driver, Wood, Iron, Wedge, Chip, Putt,
     Landing, LandRough, LandGreen, LandSand, LandPath, Splash,
     Tree, Cup, Clap, Applause, Cheer, Ready,
+    Groan,
 }
 
 /// <summary>
@@ -38,6 +39,7 @@ public static class SoundClips
         SoundEffect.Clap => ["crowd/golf_clap.wav"],
         SoundEffect.Applause => ["crowd/applause.wav"],
         SoundEffect.Cheer => ["crowd/cheer.wav"],
+        SoundEffect.Groan => ["crowd/groan.wav"],
         _ => [],
     };
 
@@ -93,6 +95,7 @@ public static class SoundSynth
         SoundEffect.Applause or SoundEffect.Clap => Crowd(3.2, claps: 650, voices: 0, seed: 7),
         SoundEffect.Cheer => Crowd(4.8, claps: 1500, voices: 0.8, seed: 8),
         SoundEffect.Ready => Chime(),
+        SoundEffect.Groan => CrowdNoise.Groan(SampleRate),
         _ => throw new ArgumentOutOfRangeException(nameof(effect)),
     });
 
