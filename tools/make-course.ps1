@@ -138,6 +138,14 @@ try {
     $entries.scenery = @($scenery | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[a-z0-9]+(-[a-z0-9]+)*@[0-9]+$' })
     [System.IO.File]::WriteAllText("$work/course.json", ($entries | ConvertTo-Json -Depth 8))
 
+    # Which surveyed trees are conifers, from the land around (evergreen or deciduous forest) and each crown's shape, is
+    # written into the trees file now, so the course plays from its own files: the app never decides it from the land
+    # cover, which is only scenery. (Without the land around, the trees go by their shape, as they always did.)
+    if ((Test-Path "$work/trees.csv.gz") -and (Test-Path "$work/horizon.cover")) {
+        dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- trees-kind $work
+        if ($LASTEXITCODE -ne 0) { throw "Couldn't mark which trees are conifers, so $folder hasn't been changed." }
+    }
+
     # A map of two courses (36 holes) makes two: this folder plays the first 18, and the second goes in <Id>-2 beside it.
     dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- split $work ([System.IO.Path]::GetFullPath($Out)) --same-version
     if ($LASTEXITCODE -ne 0) { throw "Couldn't split the course's holes into its two courses, so $folder hasn't been changed." }

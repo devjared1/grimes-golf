@@ -113,10 +113,24 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   has one of their kind (cottonwood in the mountains; the other packs have none yet). Both are scenery only.
   `trees-southeast` has neither field (in the copies players have or in its sources), so every tree there gets the
   species it always did; giving its species a `maxHeight` is still to do, and would change some.
-- **Not done: conifer or broadleaf from `horizon.cover`.** Whether a tree is a conifer sets the shape a ball meets,
-  and `HorizonTests` holds that the land around a course never changes how it plays (Deer Run's fingerprint is fixed
-  with and without it). Using the cover there means deciding to let it, and changing the fingerprint of every course
-  that has one. `LandCoverGrid.CodeAt` gives the NLCD class (it tells deciduous from mixed forest) when that's wanted.
+- **Done: conifer or broadleaf from the land cover, decided when a course is made** (1.2 item 4, part). Whether a
+  tree is a conifer sets the shape a ball meets, and the land around a course must never change how it plays
+  (`HorizonTests`: Deer Run's fingerprint is the same with and without `horizon.cover`). So the cover is read once,
+  by `make-course.ps1` running the course tool's `trees-kind`, which writes a seventh column, `conifer` (`1`, `0`
+  or empty), into `trees.csv.gz`; the app reads it from there (`TreeSurvey.Tree.Conifer` to `CourseTree.Conifer`,
+  which `TreeShape.IsConifer` honours) and never decides it from the cover. The rule (`TreeSurvey.ChooseConifer`):
+  over the tree's 30 m cell (counted twice) and the eight around it, evergreen (NLCD 42) against deciduous (41)
+  pulls the crown-slenderness guess toward that kind, up to 2.2 in log-odds (an even guess becomes nine in ten; a
+  very slender crown in deciduous forest is still a conifer half the time). Mixed forest, open ground and too little
+  forest leave the column empty, and those trees go by their shape exactly as before. Not used in the tropics and
+  Hawaii (evergreen there is broadleaf) or where the cover carries the ESA WorldCover credit (one class for all
+  trees). The fingerprint hashes the mark (` c`/` b`) only where there is one, so every course without the column
+  keeps its fingerprint; older versions of the app read the first six columns and ignore the seventh (they play
+  those trees by their shape, so they and newer versions show different fingerprints on a remade course). Most
+  trees on a course stand in what NLCD calls developed open space or wetland, so the change is large only where
+  the course is cut through forest (Moonlight Basin) and small on parkland courses; northeastern courses are often
+  mixed forest, which says nothing. Run over the local `courses/` folder; their versions weren't raised, so
+  publishing them needs that.
 - **Done: props, grandstands and crowds** (L2). A course's landmarks can hold `props`: kind, place, facing, seats
   and whether a crowd fills it. The library is built in code (`PropLibrary`): grandstands of any size (100, 400
   and 1000 seats as the usual ones), a hospitality tent, a leaderboard with no names on it, a TV tower, a rope line
