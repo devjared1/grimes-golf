@@ -16,7 +16,10 @@
 param(
     [string]$Bbox = "-87.335,34.415,-87.298,34.442",   # west,south,east,north (same box as fetch-osm-course.ps1)
     [string]$Out = "$PSScriptRoot/../src/GrimesGolf.Godot/courses/deer-run/ground.dem",
-    [double]$CellSize = 1.0                            # target cell size, world units
+    [double]$CellSize = 1.0,                           # target cell size, world units
+    # Heights to a tenth of a world unit where they span more than 650 (the land around a course beside big mountains;
+    # too coarse for the ground a ball rolls on). Written as "SQDEM2", which versions of the app before it can't read.
+    [switch]$Coarse
 )
 $ErrorActionPreference = "Stop"
 # (Windows PowerShell redraws its progress bar for every block it downloads, which slows a big download several times over.)
@@ -54,7 +57,7 @@ using System; using System.Collections.Generic; using System.IO; using System.IO
 public static class DemConverter
 {
     // Reads an uncompressed little-endian float32 GeoTIFF (tiled or stripped) in EPSG:4326 and writes the .dem format.
-    public static string Convert(string tifPath, string outPath)
+    public static string Convert(string tifPath, string outPath, bool coarse)
     {
         byte[] b = File.ReadAllBytes(tifPath);
         if (b[0] != 'I' || b[1] != 'I') throw new InvalidDataException("Expected a little-endian TIFF.");
@@ -131,23 +134,28 @@ public static class DemConverter
             if (!float.IsNaN(z[i])) { min = Math.Min(min, z[i]); max = Math.Max(max, z[i]); }
         }
         for (int i = 0; i < z.Length; i++) if (float.IsNaN(z[i])) z[i] = min;
-        if (max - min > 650) throw new InvalidDataException("Elevation range too large for hundredth-unit storage.");
+        // Heights are stored as 16-bit counts above the lowest: hundredths of a unit reach 650, tenths 6500.
+        bool tenths = max - min > 650;
+        if (tenths && !coarse) throw new InvalidDataException("Elevation range too large for hundredth-unit storage.");
+        if (max - min > 6500) throw new InvalidDataException("Elevation range too large.");
+        float step = tenths ? 0.1f : 0.01f;
 
         double west = tie[3], north = tie[4], east = west + scale[0] * width, south = north - scale[1] * height;
         using (var file = File.Create(outPath))
         using (var gz = new GZipStream(file, CompressionLevel.Optimal))
         using (var w = new BinaryWriter(gz))
         {
-            w.Write(new char[] { 'S', 'Q', 'D', 'E', 'M', '1' });
+            w.Write(new char[] { 'S', 'Q', 'D', 'E', 'M', tenths ? '2' : '1' });
             w.Write(width); w.Write(height);
             w.Write(west); w.Write(south); w.Write(east); w.Write(north);
             w.Write(min);
+            if (tenths) w.Write(step);
             for (int y = 0; y < height; y++)
             {
                 int prev = 0;
                 for (int x = 0; x < width; x++)
                 {
-                    int hundredths = (int)Math.Round((z[y * width + x] - min) * 100);
+                    int hundredths = (int)Math.Round((z[y * width + x] - min) / step);
                     w.Write((short)(hundredths - prev));
                     prev = hundredths;
                 }
@@ -160,7 +168,7 @@ public static class DemConverter
 
     $full = [System.IO.Path]::GetFullPath($Out)
     New-Item -ItemType Directory -Force -Path (Split-Path $full) | Out-Null
-    $summary = [DemConverter]::Convert($tif, $full)
+    $summary = [DemConverter]::Convert($tif, $full, [bool]$Coarse)
     Write-Host "$summary -> $full ($([Math]::Round((Get-Item $full).Length / 1MB, 1)) MB)"
 }
 finally {

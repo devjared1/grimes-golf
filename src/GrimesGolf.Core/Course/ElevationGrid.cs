@@ -6,14 +6,17 @@ namespace GrimesGolf.Core.Course;
 /// Ground heights on a latitude/longitude grid, read from the app's .dem format (made by
 /// <c>tools/fetch-elevation.ps1</c> from USGS 3DEP data): gzipped, "SQDEM1", width, height, west/south/east/north
 /// edges (degrees), base elevation (wu), then per row (north to south) the heights above the base in hundredths of a world unit,
-/// delta-encoded along the row as int16.
+/// delta-encoded along the row as int16. "SQDEM2" is the same with the size of a count (wu) after the base: tenths, for
+/// the land around a course beside mountains, whose heights span more than the 655 wu that hundredths reach.
 /// </summary>
 public sealed class ElevationGrid
 {
-    private readonly ushort[] _hundredths;
+    private readonly ushort[] _hundredths;   // counts above the base, each _step high (hundredths, but for SQDEM2)
+    private readonly double _step;
 
-    private ElevationGrid(int width, int height, double west, double south, double east, double north, float baseUnits, ushort[] hundredths)
+    private ElevationGrid(int width, int height, double west, double south, double east, double north, float baseUnits, ushort[] hundredths, double step = 0.01)
     {
+        _step = step;
         Width = width; Height = height; West = west; South = south; East = east; North = north; BaseUnits = baseUnits;
         _hundredths = hundredths;
     }
@@ -31,10 +34,13 @@ public sealed class ElevationGrid
     {
         using var gz = new GZipStream(stream, CompressionMode.Decompress);
         using var r = new BinaryReader(new BufferedStream(gz, 1 << 16));
-        if (System.Text.Encoding.ASCII.GetString(r.ReadBytes(6)) != "SQDEM1") throw new InvalidDataException("Not a .dem elevation file.");
+        string kind = System.Text.Encoding.ASCII.GetString(r.ReadBytes(6));
+        if (kind is not ("SQDEM1" or "SQDEM2")) throw new InvalidDataException("Not a .dem elevation file.");
         int width = r.ReadInt32(), height = r.ReadInt32();
         double west = r.ReadDouble(), south = r.ReadDouble(), east = r.ReadDouble(), north = r.ReadDouble();
         float baseUnits = r.ReadSingle();
+        double step = kind == "SQDEM2" ? r.ReadSingle() : 0.01;
+        if (!(step > 0 && step <= 10)) throw new InvalidDataException("Bad .dem height step.");
         if (width <= 1 || height <= 1 || (long)width * height > 64_000_000) throw new InvalidDataException("Bad .dem size.");
 
         var hundredths = new ushort[width * height];
@@ -49,7 +55,7 @@ public sealed class ElevationGrid
                 hundredths[y * width + x] = (ushort)v;
             }
         }
-        return new ElevationGrid(width, height, west, south, east, north, baseUnits, hundredths);
+        return new ElevationGrid(width, height, west, south, east, north, baseUnits, hundredths, step);
     }
 
     public bool Covers(double lat, double lon) => lat >= South && lat <= North && lon >= West && lon <= East;
@@ -66,7 +72,7 @@ public sealed class ElevationGrid
         double Hundredths(int cx, int cy) => _hundredths[cy * Width + cx];
         double top = Hundredths(x, y) * (1 - tx) + Hundredths(x + 1, y) * tx;
         double bottom = Hundredths(x, y + 1) * (1 - tx) + Hundredths(x + 1, y + 1) * tx;
-        return BaseUnits + (top * (1 - ty) + bottom * ty) / 100;
+        return BaseUnits + (top * (1 - ty) + bottom * ty) * _step;
     }
 }
 

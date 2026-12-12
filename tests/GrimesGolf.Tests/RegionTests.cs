@@ -265,4 +265,25 @@ public class RegionTests
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    [Fact]
+    public void TheLandAroundCanHoldMountains()
+    {
+        // The second .dem format: counts a tenth of a unit high, so heights can span 3,000 wu (the first stops at 655).
+        using var dem = new MemoryStream();
+        using (var gz = new System.IO.Compression.GZipStream(dem, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        using (var w = new BinaryWriter(gz))
+        {
+            w.Write("SQDEM2"u8);
+            w.Write(2); w.Write(2);
+            w.Write(-105.0); w.Write(38.0); w.Write(-104.0); w.Write(39.0);
+            w.Write(1800f); w.Write(0.1f);
+            foreach (short change in new short[] { 0, 30000, 5, 10 }) w.Write(change);   // rows: 0, 3000 wu; 0.5, 1.5 wu
+        }
+        dem.Position = 0;
+        var grid = ElevationGrid.Load(dem);
+        Assert.Equal(1800, grid.At(38.9, -104.9), 3);
+        Assert.Equal(4800, grid.At(38.9, -104.1), 1);
+        Assert.Equal(1801.5, grid.At(38.1, -104.1), 1);
+    }
 }

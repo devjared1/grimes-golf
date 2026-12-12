@@ -39,7 +39,7 @@ $big = (($w, $s, $e, $n) | ForEach-Object { $_.ToString("0.#####", $inv) }) -joi
 $folder = [System.IO.Path]::GetFullPath($Out)
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
 
-& "$PSScriptRoot/fetch-elevation.ps1" -Bbox $big -Out (Join-Path $folder "horizon.dem") -CellSize $CellSize
+& "$PSScriptRoot/fetch-elevation.ps1" -Bbox $big -Out (Join-Path $folder "horizon.dem") -CellSize $CellSize -Coarse
 
 # Land cover at its own 30 m cells; nearest-neighbor, since the values are class codes.
 $width = [int][Math]::Ceiling(($e - $w) * 111320 * [Math]::Cos($midLat) / 30)
