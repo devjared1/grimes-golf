@@ -126,8 +126,16 @@ try {
     # tools/landmarks and put into the manifest each time the course is made.
     $landmarks = "$PSScriptRoot/landmarks/$Id.json"
     if (Test-Path $landmarks) { $entries.landmarks = Get-Content -Raw $landmarks | ConvertFrom-Json }
-    $text = $entries | ConvertTo-Json -Depth 8
-    [System.IO.File]::WriteAllText("$work/course.json", $text)
+    [System.IO.File]::WriteAllText("$work/course.json", ($entries | ConvertTo-Json -Depth 8))
+
+    # The scenery packs the course is drawn with (its trees) follow its region, which takes the map and the ground
+    # to work out, so the course tool reads what was just written and says which they are. The app works them out
+    # for itself each time it loads the course, so courses made before this need no making again; the list is for
+    # versions of the app from before it did, which download only what a course lists.
+    $scenery = @(dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- needs $work)
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't work out the course's scenery packs, so $folder hasn't been changed." }
+    $entries.scenery = @($scenery | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[a-z0-9]+(-[a-z0-9]+)*@[0-9]+$' })
+    [System.IO.File]::WriteAllText("$work/course.json", ($entries | ConvertTo-Json -Depth 8))
 
     # A map of two courses (36 holes) makes two: this folder plays the first 18, and the second goes in <Id>-2 beside it.
     dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- split $work ([System.IO.Path]::GetFullPath($Out)) --same-version

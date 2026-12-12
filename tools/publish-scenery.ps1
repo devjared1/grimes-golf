@@ -15,6 +15,10 @@
   and uploads a pack only if its version is higher than the live one (raise "version" in tools/scenery/packs.json to
   publish a pack again). Packs nothing lists any more are deleted from the release once the new list is up.
 
+  A pack's files are where the game looks for them: each tree pack in a folder of its own, scenery/trees/<pack>. The
+  one exception is the first pack, trees-southeast, which packs.json puts in scenery/trees itself ("to"), where it was
+  before packs had folders: versions of the app from before then look nowhere else, and newer ones look in both.
+
   The folders must be there first: build the trees with tools/trees/build.ps1. Needs Godot on the PATH and, for
   -Upload, the GitHub CLI (gh), signed in.
 
@@ -79,10 +83,13 @@ try {
         if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
         New-Item -ItemType Directory -Force $stage | Out-Null
         Copy-Item "$PSScriptRoot/scenery/project.godot", "$PSScriptRoot/scenery/export_presets.cfg" $stage
-        foreach ($folder in $spec.folders) {
+        foreach ($entry in $spec.folders) {
+            # (A folder by itself goes in the pack where it is in the game; { from, to } puts it somewhere else.)
+            $folder = if ($entry -is [string]) { $entry } else { $entry.from }
+            $inPack = if ($entry -is [string]) { $entry } else { $entry.to }
             $from = Join-Path $game $folder
             if (-not (Test-Path $from)) { throw "$id needs $folder, which isn't in the game's project (the trees are built by tools/trees/build.ps1)." }
-            $to = Join-Path $stage $folder
+            $to = Join-Path $stage $inPack
             New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
             Copy-Item $from $to -Recurse
             # Folders Godot is told to skip (work files) don't go in the pack.

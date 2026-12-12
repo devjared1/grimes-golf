@@ -30,9 +30,10 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     public string ShownName => Part == 0 || Layout.Length == 0 ? Name : $"{Name}: {Layout}";
 
     /// <summary>
-    /// The scenery packs the course is drawn with, each at a version or newer: <c>"scenery": ["trees-southeast@1"]</c> in
-    /// the manifest. They're shared by every course and downloaded apart from it (<see cref="SceneryStore"/>); without
-    /// them the course plays the same, with the built-in scenery.
+    /// The scenery packs the manifest lists, each at a version or newer: <c>"scenery": ["trees-southeast@1"]</c>. They're
+    /// shared by every course and downloaded apart from it (<see cref="SceneryStore"/>); without them the course plays
+    /// the same, with the built-in scenery. What the course is drawn with is <see cref="TreePacks.Needs(IEnumerable{SceneryNeed}, Region)"/>:
+    /// its trees follow its region, whatever is listed here (and most courses list nothing).
     /// </summary>
     public IReadOnlyList<SceneryNeed> Scenery => SceneryNeed.ParseList(SceneryList);
 
@@ -105,6 +106,12 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
             Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(Landmarks, frame) : CourseLandmarks.None,
         };
     }
+
+    /// <summary>
+    /// The region the course is drawn as, from its map and ground alone (the trees and the shaping of its water, which
+    /// take most of the time to load, don't come into it). Throws as <see cref="Load()"/> does.
+    /// </summary>
+    public Region FindRegion() => Load(ground: true, trees: false, shapeWater: false).Region;
 
     /// <summary>
     /// The land around the course for the scenery, or null if the course has none (or its files can't be read: a
@@ -209,6 +216,8 @@ public static class CourseLibrary
         private readonly object _gate = new();
 
         private CourseSummary? _summary;
+        /// <summary>The course's region once it's known (-1 until then).</summary>
+        private volatile int _region = -1;
 
         public CoursePack Pack { get; } = pack;
         public string Name => Pack.Title;
@@ -227,6 +236,21 @@ public static class CourseLibrary
         public CourseSummary Summary()
         {
             lock (_gate) return _summary ??= CourseSummary.Of(_loaded ?? Pack.Load(ground: false, trees: false, shapeWater: false));
+        }
+
+        /// <summary>
+        /// The region the course is drawn as, for choosing its scenery before it's loaded (safe from any thread). The
+        /// loaded course's if there is one (waiting for a load under way); otherwise read from its map and ground, beside
+        /// any load that starts meanwhile and not in its way. Throws if the course can't be read.
+        /// </summary>
+        public Region FindRegion()
+        {
+            if (_region >= 0) return (Region)_region;
+            Course? loaded;
+            lock (_gate) loaded = _loaded;
+            var region = loaded?.Region ?? Pack.FindRegion();
+            _region = (int)region;
+            return region;
         }
     }
 

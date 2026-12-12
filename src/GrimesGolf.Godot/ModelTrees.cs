@@ -6,8 +6,11 @@ namespace GrimesGolf.Game;
 
 /// <summary>
 /// Trees from models made in Blender by <c>tools/trees</c> (see its README): a few species, each in a few builds, read
-/// from <c>res://scenery/trees</c>. Where the folder is missing (it isn't kept in git), on the Low preset and on the
-/// iPad, <see cref="TreeFactory"/> draws its own trees as before.
+/// from a pack's folder, <c>res://scenery/trees/&lt;pack&gt;/</c>. Which pack is the course's region's
+/// (<see cref="TreePacks"/>, <see cref="UseRegion"/>); where that one isn't here the first pack's trees are drawn, from
+/// its own folder or from <c>res://scenery/trees/</c> itself, where it was before packs had folders. Where there are no
+/// models at all (they aren't kept in git), on the Low preset and on the iPad, <see cref="TreeFactory"/> draws its own
+/// trees as before.
 /// <para>
 /// Every model is one unit tall and sits inside its kind's <see cref="TreeShape"/>, like the trees built in code, so
 /// the instance scale and what a ball meets are unchanged.
@@ -23,8 +26,6 @@ namespace GrimesGolf.Game;
 /// </summary>
 public static class ModelTrees
 {
-    internal const string Folder = "res://scenery/trees/";
-
     /// <summary>Patch sizes (wu): small for the full models, which are only worth drawing close by.</summary>
     private const float DetailChunk = 60, ModelChunk = 120, CardChunk = 240;
 
@@ -257,17 +258,25 @@ public static class ModelTrees
 
     private sealed record Model(Mesh Detail, Mesh Light, ShaderMaterial Card);
 
-    private static bool _tried, _globals;
-    private static TreeCatalog? _catalog;
-    private static Model?[][] _models = [];
+    /// <summary>A pack's models: its list, and the model of each species' each build (null where its files aren't all there).</summary>
+    private sealed record Pack(TreeCatalog Catalog, Model?[][] Models);
+
+    private static bool _globals;
+    /// <summary>The packs looked for so far, by folder; null for one that wasn't there or couldn't be read.</summary>
+    private static readonly Dictionary<string, Pack?> Packs = [];
+    private static Region _region = Region.Southeast;
     private static readonly List<ShaderMaterial> Materials = [];
     private static Mesh? _card;
 
+    /// <summary>The trees made from now on are a region's (the course about to be built; the range keeps the first region's).</summary>
+    public static void UseRegion(Region region) => _region = region;
+
     /// <summary>
-    /// The models, loaded on first use; null when they aren't to be used (no folder, an unreadable list, the Low
+    /// The models to draw trees with, each pack loaded the first time it's wanted: the region's own, or failing that
+    /// the first pack's (<see cref="TreePacks.Folders"/>). Null when none are to be used (no models here, the Low
     /// preset, the iPad).
     /// </summary>
-    private static TreeCatalog? Catalog
+    private static Pack? Current
     {
         get
         {
@@ -275,26 +284,44 @@ public static class ModelTrees
             return null;
 #else
             if (Graphics.Current == GraphicsQuality.Low) return null;
-            if (_tried) return _catalog;
-            _tried = true;
-            try
+            foreach (string folder in TreePacks.Folders(_region))
             {
-                _catalog = Load();
+                if (!Packs.TryGetValue(folder, out var pack))
+                {
+                    try
+                    {
+                        pack = Load("res://" + folder);
+                    }
+                    catch (Exception ex)
+                    {
+                        GD.PushWarning($"The tree models in {folder} couldn't be loaded ({ex.Message}).");
+                        pack = null;
+                    }
+                    Packs[folder] = pack;
+                }
+                if (pack != null) return pack;
             }
-            catch (Exception ex)
-            {
-                GD.PushWarning($"The tree models couldn't be loaded ({ex.Message}); drawing the built-in trees.");
-                _catalog = null;
-            }
-            return _catalog;
+            return null;
 #endif
         }
     }
 
-    /// <summary>The models weren't there before and may be now (a scenery pack arrived): the next trees made look again.</summary>
+    /// <summary>
+    /// Whether this is a project that has built tree models itself (<c>tools/trees/build.ps1</c>): it draws those,
+    /// and downloads none.
+    /// </summary>
+    internal static bool BuiltHere()
+    {
+        string root = "res://" + TreePacks.Root;
+        if (!DirAccess.DirExistsAbsolute(root)) return false;
+        return Godot.FileAccess.FileExists(root + TreePacks.CatalogFile)
+            || DirAccess.GetDirectoriesAt(root).Any(pack => Godot.FileAccess.FileExists($"{root}{pack}/{TreePacks.CatalogFile}"));
+    }
+
+    /// <summary>Models that weren't there before may be now (a scenery pack arrived): the next trees made look again.</summary>
     public static void LookAgain()
     {
-        if (_catalog == null) _tried = false;
+        foreach (string folder in Packs.Where(p => p.Value == null).Select(p => p.Key).ToList()) Packs.Remove(folder);
     }
 
     /// <summary>Sets how far each way of drawing a tree reaches for a graphics preset.</summary>
@@ -337,10 +364,11 @@ public static class ModelTrees
     /// <summary>The see-through uniforms of every tree material made here (see <see cref="TreeFactory.SeeThrough"/>).</summary>
     internal static IEnumerable<ShaderMaterial> SeeThroughMaterials => Materials;
 
-    private static TreeCatalog? Load()
+    /// <summary>The pack in a folder (<c>res://…/</c>), or null if there's none there that can be drawn.</summary>
+    private static Pack? Load(string folder)
     {
-        if (!Godot.FileAccess.FileExists(Folder + "trees.json")) return null;
-        var catalog = TreeCatalog.Parse(Godot.FileAccess.GetFileAsString(Folder + "trees.json"));
+        if (!Godot.FileAccess.FileExists(folder + TreePacks.CatalogFile)) return null;
+        var catalog = TreeCatalog.Parse(Godot.FileAccess.GetFileAsString(folder + TreePacks.CatalogFile));
         if (catalog == null) return null;
         EnsureGlobals();
 
@@ -354,11 +382,11 @@ public static class ModelTrees
         {
             var sp = catalog.Species[s];
             models[s] = new Model?[sp.Variants.Count];
-            var leafC = Texture(Folder + sp.Id + "_leaf_c.png");
-            var leafN = Texture(Folder + sp.Id + "_leaf_n.png");
+            var leafC = Texture(folder + sp.Id + "_leaf_c.png");
+            var leafN = Texture(folder + sp.Id + "_leaf_n.png");
             if (leafC == null || leafN == null) continue;
             if (!barkPhotos.TryGetValue(sp.Bark, out var photo))
-                barkPhotos[sp.Bark] = photo = Texture(Folder + "bark/" + sp.Bark + ".jpg");
+                barkPhotos[sp.Bark] = photo = Texture(folder + "bark/" + sp.Bark + ".jpg");
 
             var leafColor = new Vector3(sp.LeafColor[0], sp.LeafColor[1], sp.LeafColor[2]);
             var mean = new Color(sp.LeafMean[0], sp.LeafMean[1], sp.LeafMean[2]).SrgbToLinear();
@@ -386,10 +414,10 @@ public static class ModelTrees
             for (int v = 0; v < sp.Variants.Count; v++)
             {
                 string id = sp.Variants[v].Id;
-                var impC = Texture(Folder + id + "_imp_c.png");
-                var impN = Texture(Folder + id + "_imp_n.png");
-                if (impC == null || impN == null || !ResourceLoader.Exists(Folder + id + ".glb")) continue;
-                var scene = ResourceLoader.Load<PackedScene>(Folder + id + ".glb")?.Instantiate();
+                var impC = Texture(folder + id + "_imp_c.png");
+                var impN = Texture(folder + id + "_imp_n.png");
+                if (impC == null || impN == null || !ResourceLoader.Exists(folder + id + ".glb")) continue;
+                var scene = ResourceLoader.Load<PackedScene>(folder + id + ".glb")?.Instantiate();
                 if (scene == null) continue;
                 var meshes = new Mesh?[2];
                 for (int level = 0; level < 2; level++)
@@ -415,9 +443,7 @@ public static class ModelTrees
                 any = true;
             }
         }
-        if (!any) return null;
-        _models = models;
-        return catalog;
+        return any ? new Pack(catalog, models) : null;
     }
 
     private static ShaderMaterial Keep(ShaderMaterial m)
@@ -434,7 +460,8 @@ public static class ModelTrees
     /// </summary>
     internal static List<T> Plant<T>(Node3D parent, List<T> plants, Func<T, (Transform3D Xform, float Height, float Width, bool Conifer, float Shade)> of)
     {
-        if (plants.Count == 0 || Catalog is not { } catalog) return plants;
+        if (plants.Count == 0 || Current is not { } pack) return plants;
+        var catalog = pack.Catalog;
         var rest = new List<T>();
         var byModel = new Dictionary<Model, List<(Transform3D Xform, Color Tint)>>();
         foreach (var plant in plants)
@@ -442,7 +469,7 @@ public static class ModelTrees
             var (xform, height, width, conifer, shade) = of(plant);
             // (Godot's x and z here; any fixed mapping of the spot does.)
             var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, conifer, width / height);
-            if (pick == null || _models[pick.Value.Species][pick.Value.Variant] is not { } model)
+            if (pick == null || pack.Models[pick.Value.Species][pick.Value.Variant] is not { } model)
             {
                 rest.Add(plant);
                 continue;

@@ -166,7 +166,7 @@ public partial class Main : Node3D
         // The main menu, unless a switch says where to go (development runs stay on the range unless told otherwise).
         if (args.Contains("--course"))
         {
-            if (_courseIndex < CourseLibrary.All.Count) FetchScenery(CourseLibrary.All[_courseIndex].Pack);
+            if (_courseIndex < CourseLibrary.All.Count) FetchScenery(CourseLibrary.All[_courseIndex]);
             if (LoadCourse(resume: true)) EnterCourse();
         }
         else if (!args.Contains("--range") && !devRun) ShowMainMenu();

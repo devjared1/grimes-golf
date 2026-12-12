@@ -1,23 +1,33 @@
 # Tree models
 
 The game's nearby trees are modeled here, with Blender, and read by `ModelTrees.cs`. Nothing is drawn by hand: a
-species is a JSON file of numbers, and `build.ps1` turns every species into the files the game loads.
+species is a JSON file of numbers, and `build.ps1` turns every species of a pack into the files the game loads.
+
+A **pack** is the trees of one part of the world: `TreePacks.cs` (Core) says which region is drawn with which pack,
+and a course is drawn with the first pack, `trees-southeast`, until its region's own has been made. Each pack's
+species are in a folder of their own here and its models in a folder of their own in the game, so packs sit side by
+side.
 
 ```powershell
-./tools/trees/build.ps1 -Blender "C:\path\to\blender.exe"            # everything (about 3 minutes)
+./tools/trees/build.ps1 -Blender "C:\path\to\blender.exe"            # everything in trees-southeast (about 3 minutes)
 ./tools/trees/build.ps1 -Species white-oak -Preview out -NoImpostors  # one species, with pictures to judge it by
+./tools/trees/build.ps1 -Pack trees-boreal                            # another pack: the species in species/trees-boreal
 ```
 
 Needs Blender 4.2 or newer (made with 4.5 LTS; `-Blender`, the `BLENDER` variable or the PATH), Python's numpy (it
 comes with Blender) and, to finish, Godot on the PATH to bring the files into the project.
 
-The output goes to `src/GrimesGolf.Godot/scenery/trees` (about 200 MB of sources, 150 MB as the game ships them). It
-is **not kept in git**: without it, on the Low preset and on the iPad the game draws the trees `TreeFactory.cs` builds
-in code, as it always did.
+The output goes to `src/GrimesGolf.Godot/scenery/trees/<pack>` (about 200 MB of sources, 150 MB as the game ships
+them). It is **not kept in git**: without it, on the Low preset and on the iPad the game draws the trees
+`TreeFactory.cs` builds in code, as it always did.
+
+Trees built before packs had folders are in `scenery/trees` itself. The game still draws them from there, but
+`publish-scenery.ps1` builds the pack from `scenery/trees/trees-southeast`: build them again, or move them into that
+folder and have Godot bring them in again (`godot --path src/GrimesGolf.Godot --headless --import`).
 
 ## What gets made
 
-For each species (`species/*.json`):
+For each species (`species/<pack>/*.json`), in the pack's folder:
 
 | File | What it is |
 | --- | --- |
@@ -41,7 +51,7 @@ each surveyed tree and picks the variant built most like it, so none is stretche
 
 ## Files here
 
-- `species/*.json`: a species. `grow` shapes the skeleton, `bark` the trunk and limbs, `foliage` the cards on the
+- `species/<pack>/*.json`: a species of a pack. `grow` shapes the skeleton, `bark` the trunk and limbs, `foliage` the cards on the
   twigs, `leaf` the leaves in the atlas; `variants` lists the builds and their random seeds; `share` is how common it
   is among its kind and `stands` whether it grows in stands of its own.
 - `treegen.py`: skeleton, bark tubes, leaf cards, the check against the shape (plain numpy; runs outside Blender too).
@@ -53,3 +63,10 @@ each surveyed tree and picks the variant built most like it, so none is stretche
 
 Copy a species file, change its `id`, `name`, seeds and numbers, and build it with `-Preview` until the pictures look
 right. Then build everything and look at it in the game (see "Graphics" in `docs/development.md` for the views).
+
+## Adding a pack
+
+Put its species in `species/<pack>/` under one of the names in `TreePacks.cs`, build it with `-Pack <pack>`, and look
+at it on a course of its region (the game draws a pack as soon as its folder is there). To publish it, add it to
+`tools/scenery/packs.json` with `"folders": ["scenery/trees/<pack>"]` (see "Publishing scenery packs" in
+`docs/development.md`). Nothing else changes: courses of that region ask for the pack already.

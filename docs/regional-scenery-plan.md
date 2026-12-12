@@ -42,8 +42,25 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   they do with heights. The Low preset and the iPad draw the ground with that same shader (they drop only the ragged
   close-up edges, the grass tufts and, on the iPad, the land around), so native ground shows there too: seen on Low,
   not yet looked at on an iPad.
-- **Not yet:** tree packs in their own folders and `make-course.ps1` writing `scenery` (the rest of R0: it changes
-  nothing until a second pack exists, so it goes with R4), and everything from R3 on.
+- **Done: tree packs side by side, chosen by region** (the rest of R0; 1.2 items 1 and 2). `TreePacks` in Core is
+  the table of which region is drawn with which pack (the eight packs of 1.2; Hawaii shares the tropics', the Pacific
+  Northwest California's, and the plains and the links, with no pack planned, the Northeast's). Each pack has a
+  folder of its own, `scenery/trees/<pack>/`, and its species in `tools/trees/species/<pack>/`
+  (`build.ps1 -Pack`). Nothing looks different yet, since only `trees-southeast` exists:
+  - **The pack follows the region when the course loads**, not what `course.json` lists, so none of the courses
+    already made needs making again, now or when a pack is added or a region's line moves. `make-course.ps1` writes
+    the region's pack as `scenery` all the same (`CourseTool needs`), for versions of the app from before this, which
+    download only what a course lists.
+  - **Until a region's pack exists the first one is drawn.** No list says which packs exist: a pack the catalog
+    doesn't list is asked for as `trees-southeast`, and a pack that isn't loaded is drawn as `trees-southeast`. So a
+    new pack reaches every course of its region the day it's published, without a new version of the app (as long as
+    its `trees.json` is one this app reads).
+  - **`trees-southeast` stays where it was in its pack** (`scenery/trees/` itself, by `"to"` in
+    `tools/scenery/packs.json`), because apps from before this look nowhere else; this app looks in both places, so
+    the copies players already have keep working and nothing needs publishing again.
+  - An app from before this draws every course with `trees-southeast` and can't draw another pack; for a course that
+    lists one it will download it, to no use, once that pack is published.
+- **Not yet:** the ocean (the other half of R3), and everything from R4 on.
 
 ## Where things stand
 
@@ -51,7 +68,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 |---|---|---|
 | Where a course is | `CoursePack.Place` ("Moulton, AL") and `Course.Frame` (latitude, longitude) | Nothing turns that into a region |
 | Trees | Lidar survey gives each tree's place, height and crown, never its species. `TreeCatalog.Choose` picks a species by a hash of position; conifer or broadleaf is guessed from how slender the crown is | Seven species, all north Alabama (loblolly and shortleaf pine, redcedar, sweetgum, tulip poplar, water oak, white oak). No palms, cypress, spruce, aspen, saguaro |
-| Tree packs | One, `trees-southeast`. `ModelTrees` reads one fixed folder, `res://scenery/trees/` | A second pack would land in the same folder. `make-course.ps1` never writes `scenery`, so only Deer Run asks for the pack |
+| Tree packs | One, `trees-southeast`. Each pack has its own folder, and `ModelTrees` draws the pack of the course's region (`TreePacks`), or the first pack until that one exists | Only the first pack has been made |
 | Turf | Colour constants in `Scenery.cs` and one texture set | The same green everywhere |
 | Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean |
 | Sky | `SkyDome`, changed only by the weather setting | Same sun and haze at every latitude |
