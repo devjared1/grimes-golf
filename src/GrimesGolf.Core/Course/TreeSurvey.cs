@@ -6,8 +6,12 @@ namespace GrimesGolf.Core.Course;
 /// <summary>How a tree stands: on its own, in a group of 2-5 whose crowns touch, or in woods (6 or more).</summary>
 public enum TreeKind { Single, Group, Dense }
 
-/// <summary>A tree on the course: where its trunk is, how tall it is and how far its crown reaches (radius), in world units.</summary>
-public readonly record struct CourseTree(P2 At, double Height, double Crown, TreeKind Kind);
+/// <summary>
+/// A tree on the course: where its trunk is, how tall it is and how far its crown reaches (radius), in world units.
+/// <see cref="Wet"/> is whether it stands on wet ground (<see cref="TreeSites.Mark"/>): scenery only, it picks which
+/// species is drawn and nothing about how a ball plays.
+/// </summary>
+public readonly record struct CourseTree(P2 At, double Height, double Crown, TreeKind Kind, bool Wet = false);
 
 /// <summary>
 /// Trees measured from lidar, read from the gzipped CSV made by <c>tools/fetch-canopy.ps1</c>: <c>#</c> comment lines,

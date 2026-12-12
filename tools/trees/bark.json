@@ -3,5 +3,7 @@
   "furrowed": "Bark001",
   "plated": "Bark014",
   "stringy": "Bark012",
-  "smooth": "Bark007"
+  "smooth": "Bark007",
+  "eyed": "Bark005",
+  "papery": "made:papery"
 }

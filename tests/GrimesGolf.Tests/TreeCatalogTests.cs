@@ -73,6 +73,63 @@ public sealed class TreeCatalogTests
         Assert.True(same > pairs * 0.65, $"{same} of {pairs} neighbors match");
     }
 
+    /// <summary>The list above with how tall each species grows and a species of wet ground, as a pack built now has them.</summary>
+    private static readonly string Grown = Json
+        .Replace("\"id\": \"oak\",", "\"id\": \"oak\", \"maxHeight\": 30,")
+        .Replace("\"id\": \"gum\",", "\"id\": \"gum\", \"maxHeight\": 18, \"wet\": true,");
+
+    [Fact]
+    public void AListFromBeforeHeightsGrowsAnythingAnywhere()
+    {
+        var old = TreeCatalog.Parse(Json)!;
+        Assert.All(old.Species, s => Assert.Equal(double.PositiveInfinity, s.MaxHeight));
+        Assert.All(old.Species, s => Assert.False(s.Wet));
+        // So a tree's height and wet ground change nothing about which model it gets.
+        for (int i = 0; i < 300; i++)
+        {
+            double x = i * 17.3 - 900, z = i * 11.1 - 400;
+            Assert.Equal(old.Choose(x, z, false, 0.8), old.Choose(x, z, false, 0.8, height: 40, wet: true));
+        }
+        var grown = TreeCatalog.Parse(Grown)!;
+        Assert.Equal((30.0, false), (grown.Species[0].MaxHeight, grown.Species[0].Wet));
+        Assert.Equal((18.0, true), (grown.Species[1].MaxHeight, grown.Species[1].Wet));
+    }
+
+    [Fact]
+    public void NoSpeciesIsDrawnTallerThanItGrows()
+    {
+        var c = TreeCatalog.Parse(Grown)!;
+        int gums = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            double x = i % 50 * 31.0, z = i / 50 * 29.0;
+            Assert.Equal(0, c.Choose(x, z, false, 0.8, height: 22)!.Value.Species);
+            // Where nothing of its kind grows so tall, the tallest-growing species stands in.
+            Assert.Equal(0, c.Choose(x, z, false, 0.8, height: 45)!.Value.Species);
+            if (c.Choose(x, z, false, 0.8, height: 12)!.Value.Species == 1) gums++;
+        }
+        Assert.True(gums > 400, $"{gums} short trees were gums");
+    }
+
+    [Fact]
+    public void MostTreesOnWetGroundAreItsSpecies()
+    {
+        var c = TreeCatalog.Parse(Grown)!;
+        int wet = 0, dry = 0, conifers = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            double x = i % 50 * 31.0, z = i / 50 * 29.0;
+            if (c.Choose(x, z, false, 0.8, height: 12, wet: true)!.Value.Species == 1) wet++;
+            if (c.Choose(x, z, false, 0.8, height: 12)!.Value.Species == 1) dry++;
+            // A conifer has no species of wet ground here: it's whatever it would be.
+            if (c.Choose(x, z, true, 0.5, height: 12, wet: true) == c.Choose(x, z, true, 0.5, height: 12)) conifers++;
+            // Nor does a wet tree too tall for the wet ground's species get it.
+            Assert.Equal(0, c.Choose(x, z, false, 0.8, height: 22, wet: true)!.Value.Species);
+        }
+        Assert.True(wet > 1600 && wet > dry + 400, $"{wet} wet and {dry} dry trees were gums");
+        Assert.Equal(2000, conifers);
+    }
+
     [Fact]
     public void NoModelOfAKindMeansNoChoice()
     {

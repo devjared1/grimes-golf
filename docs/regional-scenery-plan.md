@@ -75,7 +75,25 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   and surf where `Sea` finds open water beside the course), mixed by region; `AmbienceSound` plays it under the
   effects, with the sound effects setting. `CourseTool ambience <folder>` writes them all as `.wav` to listen to.
   The surf is as loud wherever the water is: it doesn't yet fade with how far off the shore lies.
-- **Not yet:** R4 (the tree packs themselves), the landmarks (L1, L2), and R6.
+- **Done: the mountain and northeast tree packs** (R4, part). `trees-mountain` (ponderosa and lodgepole pine,
+  Douglas fir, Engelmann spruce, quaking aspen, narrowleaf cottonwood) and `trees-northeast` (sugar maple, northern
+  red oak, eastern white pine, eastern hemlock, paper birch, American beech), with the existing generators. Birch is
+  white with dark lenticels from a bark picture drawn by `barkgen.py` (`made:papery` in `bark.json`); aspen uses an
+  ambientCG photo of pale, eyed bark. Built and looked at on the Broadmoor, Teton Pines, Moonlight Basin, Belgrade
+  Lakes and Boston Golf Club; not published, so players still see `trees-southeast` on those courses until they are.
+  The broadleaf crowns are still the one rounded space-colonized shape: an aspen or a birch is narrower but not
+  otherwise its own, and white pine's tiers are more regular than the real tree's.
+- **Done: a better guess at which species** (1.2 item 4, part). A species carries `maxHeight`, and no tree is drawn
+  as a species shorter than it (the tallest-growing one stands in when none grows so tall). A tree beside mapped
+  water (15 m) or in NLCD wetland is on wet ground, and three in four of those are the pack's wet species where it
+  has one of their kind (cottonwood in the mountains; the other packs have none yet). Both are scenery only.
+  `trees-southeast` has neither field (in the copies players have or in its sources), so every tree there gets the
+  species it always did; giving its species a `maxHeight` is still to do, and would change some.
+- **Not done: conifer or broadleaf from `horizon.cover`.** Whether a tree is a conifer sets the shape a ball meets,
+  and `HorizonTests` holds that the land around a course never changes how it plays (Deer Run's fingerprint is fixed
+  with and without it). Using the cover there means deciding to let it, and changing the fingerprint of every course
+  that has one. `LandCoverGrid.CodeAt` gives the NLCD class (it tells deciduous from mixed forest) when that's wanted.
+- **Not yet:** the rest of R4 (coastal south, Pacific, desert, boreal, tropical), the landmarks (L1, L2), and R6.
 
 ## Where things stand
 

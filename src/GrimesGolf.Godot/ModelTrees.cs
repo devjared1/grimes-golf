@@ -458,7 +458,7 @@ public static class ModelTrees
     /// Plants the trees there are models for and returns the rest (all of them when the models aren't in use) for
     /// <see cref="TreeFactory"/> to draw itself. <c>Xform</c> stands a one-unit mesh in its place, at its size.
     /// </summary>
-    internal static List<T> Plant<T>(Node3D parent, List<T> plants, Func<T, (Transform3D Xform, float Height, float Width, bool Conifer, float Shade)> of)
+    internal static List<T> Plant<T>(Node3D parent, List<T> plants, Func<T, (Transform3D Xform, float Height, float Width, bool Conifer, float Shade, bool Wet)> of)
     {
         if (plants.Count == 0 || Current is not { } pack) return plants;
         var catalog = pack.Catalog;
@@ -466,9 +466,9 @@ public static class ModelTrees
         var byModel = new Dictionary<Model, List<(Transform3D Xform, Color Tint)>>();
         foreach (var plant in plants)
         {
-            var (xform, height, width, conifer, shade) = of(plant);
+            var (xform, height, width, conifer, shade, wet) = of(plant);
             // (Godot's x and z here; any fixed mapping of the spot does.)
-            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, conifer, width / height);
+            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, conifer, width / height, height, wet);
             if (pick == null || pack.Models[pick.Value.Species][pick.Value.Variant] is not { } model)
             {
                 rest.Add(plant);

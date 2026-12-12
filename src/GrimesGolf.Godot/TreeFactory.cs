@@ -149,13 +149,13 @@ public static class TreeFactory
     public static void AddForest(Node3D parent, IReadOnlyList<Vector3> spots, ulong seed)
     {
         var rng = new RandomNumberGenerator { Seed = seed };
-        var plants = new List<(Vector3 At, float Height, float Width, bool Conifer)>(spots.Count);
+        var plants = new List<(Vector3 At, float Height, float Width, bool Conifer, bool Wet)>(spots.Count);
         foreach (var at in spots)
         {
             bool conifer = rng.Randf() < 0.55f;
             float height = conifer ? rng.RandfRange(12, 21) : rng.RandfRange(9, 15);
             float width = height * rng.RandfRange(0.85f, 1.2f) * (conifer ? 0.95f : 1.1f);
-            plants.Add((at, height, width, conifer));
+            plants.Add((at, height, width, conifer, false));
         }
         Plant(parent, plants, rng);
     }
@@ -168,16 +168,16 @@ public static class TreeFactory
     public static void AddMeasured(Node3D parent, IReadOnlyList<(Vector3 At, CourseTree Tree)> trees, ulong seed)
     {
         var rng = new RandomNumberGenerator { Seed = seed };
-        var plants = new List<(Vector3 At, float Height, float Width, bool Conifer)>(trees.Count);
+        var plants = new List<(Vector3 At, float Height, float Width, bool Conifer, bool Wet)>(trees.Count);
         foreach (var (at, tree) in trees)
         {
             bool conifer = TreeShape.IsConifer(tree);
-            plants.Add((at, (float)tree.Height, (float)TreeShape.Width(tree, conifer), conifer));
+            plants.Add((at, (float)tree.Height, (float)TreeShape.Width(tree, conifer), conifer, tree.Wet));
         }
         Plant(parent, plants, rng);
     }
 
-    private static void Plant(Node3D parent, List<(Vector3 At, float Height, float Width, bool Conifer)> plants, RandomNumberGenerator rng)
+    private static void Plant(Node3D parent, List<(Vector3 At, float Height, float Width, bool Conifer, bool Wet)> plants, RandomNumberGenerator rng)
     {
         if (plants.Count == 0) return;
         // Turned at random and leaning up to about 3° (about a horizontal axis at a random bearing).
@@ -187,7 +187,7 @@ public static class TreeFactory
             var leanAxis = new Vector3(Mathf.Cos(bearing), 0, Mathf.Sin(bearing));
             var basis = new Basis(Vector3.Up, rng.RandfRange(0, Mathf.Tau)) * new Basis(leanAxis, rng.RandfRange(0, 0.05f))
                         * Basis.FromScale(new Vector3(p.Width, p.Height, p.Width));
-            return (Xform: new Transform3D(basis, p.At - new Vector3(0, (float)TreeShape.Sunk, 0)), p.Height, p.Width, p.Conifer, Shade: rng.RandfRange(-1, 1));
+            return (Xform: new Transform3D(basis, p.At - new Vector3(0, (float)TreeShape.Sunk, 0)), p.Height, p.Width, p.Conifer, Shade: rng.RandfRange(-1, 1), p.Wet);
         }).ToList();
         // The trees there are Blender-made models for; the rest (all of them without the models) are built here.
         placed = ModelTrees.Plant(parent, placed, p => p);
@@ -210,7 +210,7 @@ public static class TreeFactory
         _trunkFar ??= Trunk(sides: 6, branches: false);
 
         var chunks = new Dictionary<(int, int), List<(Transform3D Xform, Color Tint, bool Conifer)>>();
-        foreach (var (xform, _, _, conifer, shade) in placed)
+        foreach (var (xform, _, _, conifer, shade, _) in placed)
         {
             var at = xform.Origin;
             var tint = conifer

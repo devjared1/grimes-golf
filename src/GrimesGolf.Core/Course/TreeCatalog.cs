@@ -8,11 +8,13 @@ public sealed record TreeVariant(string Id, double Aspect);
 /// <summary>
 /// A kind of tree the scenery has models for. Colors are linear red, green, blue. <see cref="Stands"/> marks species
 /// that grow in stands of their own (pines); <see cref="Share"/> is how common it is among its kind.
+/// <see cref="MaxHeight"/> is as tall as it grows (wu; unlimited where the list doesn't say), and <see cref="Wet"/>
+/// marks the species of wet ground (cottonwood by a mountain stream).
 /// </summary>
 public sealed record TreeSpecies(
     string Id, string Name, bool Conifer, bool Stands, double Share,
     float[] LeafColor, float[] LeafMean, float[] BarkColor, string Bark, double BarkTile,
-    IReadOnlyList<TreeVariant> Variants);
+    IReadOnlyList<TreeVariant> Variants, double MaxHeight = double.PositiveInfinity, bool Wet = false);
 
 /// <summary>
 /// The tree models made by <c>tools/trees</c> (its <c>trees.json</c>), and which of them stands where. Scenery only:
@@ -26,6 +28,9 @@ public sealed class TreeCatalog
 
     /// <summary>Side of the squares (wu) within which most trees of a kind are one species, as woods grow.</summary>
     private const double StandSize = 70;
+
+    /// <summary>How many of the trees on wet ground are the wet ground's species, where the pack has one.</summary>
+    private const double WetShare = 0.75;
 
     public IReadOnlyList<TreeSpecies> Species { get; }
 
@@ -62,7 +67,9 @@ public sealed class TreeCatalog
                     s.GetProperty("kind").GetString() == "conifer", s.GetProperty("stands").GetBoolean(),
                     Math.Max(s.GetProperty("share").GetDouble(), 0.01),
                     Floats(s.GetProperty("leafColor")), Floats(s.GetProperty("leafMean")), Floats(s.GetProperty("barkColor")),
-                    s.GetProperty("bark").GetString()!, s.GetProperty("barkTile").GetDouble(), variants));
+                    s.GetProperty("bark").GetString()!, s.GetProperty("barkTile").GetDouble(), variants,
+                    s.TryGetProperty("maxHeight", out var tall) && tall.GetDouble() > 0 ? tall.GetDouble() : double.PositiveInfinity,
+                    s.TryGetProperty("wet", out var wet) && wet.GetBoolean()));
             }
             int frames = imp.GetProperty("frames").GetInt32();
             double span = imp.GetProperty("span").GetDouble();
@@ -85,15 +92,30 @@ public sealed class TreeCatalog
     /// <see cref="Species"/> and its variants, or null when there's no model of its kind. The same for a spot every
     /// time. Neighbors are mostly one species (more so for species that grow in stands); the variant is the one built
     /// most like the tree (<paramref name="aspect"/> = its mesh width over its height), so it's stretched least.
+    /// No species is chosen for a tree taller than it grows (<paramref name="height"/>, wu; where none of its kind
+    /// grows that tall, the tallest-growing one is), and most trees on <paramref name="wet"/> ground are the wet
+    /// ground's species, where there is one of their kind.
     /// </summary>
-    public (int Species, int Variant)? Choose(double x, double z, bool conifer, double aspect)
+    public (int Species, int Variant)? Choose(double x, double z, bool conifer, double aspect, double height = 0, bool wet = false)
     {
         if (!Has(conifer)) return null;
+        var fits = Species.Select(s => s.Conifer == conifer && s.MaxHeight >= height).ToArray();
+        if (!fits.Contains(true))
+        {
+            int tallest = -1;
+            for (int i = 0; i < Species.Count; i++)
+                if (Species[i].Conifer == conifer && (tallest < 0 || Species[i].MaxHeight > Species[tallest].MaxHeight)) tallest = i;
+            fits[tallest] = true;
+        }
         ulong stand = Hash((long)Math.Floor(x / StandSize), (long)Math.Floor(z / StandSize), conifer ? 11UL : 12UL);
         ulong own = Hash((long)Math.Round(x * 100), (long)Math.Round(z * 100), 13);
         // Most trees take their stand's species; the rest are whatever seeded in.
         bool withStand = Unit(own) < 0.7;
-        int species = Pick(conifer, Unit(withStand ? stand : Hash((long)own, 5, 14)), favorStands: withStand);
+        int species;
+        if (wet && Enumerable.Range(0, Species.Count).Any(i => fits[i] && Species[i].Wet) && Unit(Hash((long)own, 7, 15)) < WetShare)
+            species = Pick(i => fits[i] && Species[i].Wet, Unit(stand), favorStands: false);
+        else
+            species = Pick(i => fits[i], Unit(withStand ? stand : Hash((long)own, 5, 14)), favorStands: withStand);
         var variants = Species[species].Variants;
         int best = 0;
         for (int i = 1; i < variants.Count; i++)
@@ -101,14 +123,14 @@ public sealed class TreeCatalog
         return (species, best);
     }
 
-    private int Pick(bool conifer, double unit, bool favorStands)
+    private int Pick(Func<int, bool> allowed, double unit, bool favorStands)
     {
-        double Weight(TreeSpecies s) => s.Conifer != conifer ? 0 : s.Share * (favorStands && s.Stands ? 3 : 1);
-        double at = unit * Species.Sum(Weight);
+        double Weight(int i) => !allowed(i) ? 0 : Species[i].Share * (favorStands && Species[i].Stands ? 3 : 1);
+        double at = unit * Enumerable.Range(0, Species.Count).Sum(Weight);
         int last = 0;
         for (int i = 0; i < Species.Count; i++)
         {
-            double w = Weight(Species[i]);
+            double w = Weight(i);
             if (w <= 0) continue;
             last = i;
             if (at < w) return i;

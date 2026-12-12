@@ -20,6 +20,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import barkgen    # noqa: E402
 import impostor   # noqa: E402
 import leaves     # noqa: E402
 import treegen    # noqa: E402
@@ -113,6 +114,15 @@ def write_imports(folder):
                 open(os.path.join(root, f + ".import"), "w", newline=chr(10)).write(kind)
     # (Godot must not look for pictures among the working files.)
     open(os.path.join(folder, ".tmp", ".gdignore"), "w").close()
+
+
+def made_bark(kind, out):
+    """Makes a bark picture that isn't downloaded ("made:<kind>" in bark.json, see barkgen.py), if it isn't there yet."""
+    source = json.load(open(os.path.join(HERE, "bark.json"))).get(kind, "")
+    path = os.path.join(out, "bark", f"{kind}.jpg")
+    if source.startswith("made:") and not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        barkgen.make(source[len("made:"):], path)
 
 
 def preview(path, mesh, frame, sp, leaf_path, mean):
@@ -210,6 +220,12 @@ def main():
         entry = {"id": sp["id"], "name": sp["name"], "kind": sp["kind"], "stands": sp.get("stands", False), "share": sp.get("share", 1.0),
                  "leafColor": sp["foliage"]["color"], "leafMean": mean, "barkColor": sp["bark"]["color"], "bark": sp["bark"]["texture"],
                  "barkTile": sp["bark"]["tile"], "variants": []}
+        # (How tall the species grows, and whether it's the one for wet ground: for which species stands where.)
+        if "maxHeight" in sp:
+            entry["maxHeight"] = sp["maxHeight"]
+        if sp.get("wet"):
+            entry["wet"] = True
+        made_bark(sp["bark"]["texture"], out)
         leaf_path = os.path.join(out, f"{sp['id']}_leaf_c.png")
         leaves.new_scene(2048, 16)
         for k, variant in enumerate(sp["variants"]):

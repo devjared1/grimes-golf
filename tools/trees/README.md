@@ -53,7 +53,11 @@ each surveyed tree and picks the variant built most like it, so none is stretche
 
 - `species/<pack>/*.json`: a species of a pack. `grow` shapes the skeleton, `bark` the trunk and limbs, `foliage` the cards on the
   twigs, `leaf` the leaves in the atlas; `variants` lists the builds and their random seeds; `share` is how common it
-  is among its kind and `stands` whether it grows in stands of its own.
+  is among its kind and `stands` whether it grows in stands of its own. `maxHeight` (m) is as tall as it grows: the
+  game never draws it for a taller surveyed tree. `wet` marks the species of wet ground (beside mapped water or in a
+  wetland), which most trees of its kind there become.
+- `bark.json`: the bark of each `texture` name: an ambientCG photo, or `made:<kind>` for one `barkgen.py` draws
+  (paper birch's white, which no CC0 photo covers). Add new names at the end.
 - `treegen.py`: skeleton, bark tubes, leaf cards, the check against the shape (plain numpy; runs outside Blender too).
 - `leaves.py`: models and renders the leaf atlas.
 - `impostor.py`: bakes the far-off pictures.
