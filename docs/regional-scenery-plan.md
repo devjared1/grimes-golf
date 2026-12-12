@@ -30,8 +30,12 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   in any region, right up to the fairway's edge. `fetch-osm-course.ps1` now keeps sand and wetland; courses fetched
   before it have none until they are made again.
 - **Not yet in R2:** rock and brush standing on the desert floor, and marram or wiregrass on the sand; a texture of
-  its own for each (they borrow the sand and grass photos); the flat ground of a course without elevation data and
-  the iPad still draw every native ground as grass.
+  its own for each (they borrow the sand and grass photos).
+- **Done: native ground on flat courses** (R2). A course without elevation data paints its one flat sheet with the
+  terrain's own shader and coverage (`TerrainGround.FlatMaterial`), so the desert, needles, sand and marsh lie where
+  they do with heights. The Low preset and the iPad draw the ground with that same shader (they drop only the ragged
+  close-up edges, the grass tufts and, on the iPad, the land around), so native ground shows there too: seen on Low,
+  not yet looked at on an iPad.
 - **Not yet:** tree packs in their own folders and `make-course.ps1` writing `scenery` (the rest of R0: it changes
   nothing until a second pack exists, so it goes with R4), and everything from R3 on.
 

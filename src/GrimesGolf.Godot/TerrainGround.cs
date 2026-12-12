@@ -195,9 +195,38 @@ public static class TerrainGround
         });
         Scenery.SetGroundShade(GroundShade.Bake(terrain.HeightAt, crowns, area.Min, area.Max));
         var (mask, cut) = BuildMask(course, terrain);
+        Dress(material, mask, cut, NativeMask(course.Holes[0], course.Holes, area), area);
+
+        for (int i0 = 0; i0 < terrain.CountX - 1; i0 += Chunk)
+            for (int j0 = 0; j0 < terrain.CountZ - 1; j0 += Chunk)
+                parent.AddChild(new MeshInstance3D
+                {
+                    Mesh = BuildChunk(terrain, i0, j0, Math.Min(Chunk, terrain.CountX - 1 - i0), Math.Min(Chunk, terrain.CountZ - 1 - j0)),
+                    MaterialOverride = material,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+        // Beyond the modeled ground: the land around the course if it came with it, else the flat apron. (The iPad keeps the apron.)
+        bool horizon = false;
+#if !GG_IOS
+        horizon = HorizonGround.Build(parent, course, terrain);
+#endif
+        if (!horizon) parent.AddChild(new MeshInstance3D { Mesh = BuildApron(terrain), MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+
+        // Ponds: a level water surface over the carved bed.
+        var water = Scenery.Water(seeThrough: true);
+        foreach (var w in course.Holes[0].Water)
+            if (terrain.WaterLevel(w) is { } level && Outline(w) is { } outline)
+                foreach (var piece in AroundIslands(outline, w))
+                    parent.AddChild(Scenery.Flat(piece, (float)level, water));
+        return material;
+    }
+
+    /// <summary>Gives the ground's material its coverage textures (<paramref name="wild"/>: the native ground's, if any), where they lie, and the region's colors.</summary>
+    private static void Dress(ShaderMaterial material, ImageTexture mask, ImageTexture cut, ImageTexture? wild, Bounds area)
+    {
         material.SetShaderParameter("mask", mask);
         material.SetShaderParameter("cut", cut);
-        if (NativeMask(course, terrain) is { } wild)
+        if (wild != null)
         {
             material.SetShaderParameter("native_mask", wild);
             material.SetShaderParameter("native_on", 1f);
@@ -224,29 +253,36 @@ public static class TerrainGround
         Scenery.SetTurfTextures(material);
         material.SetShaderParameter("water", Scenery.WaterDeep);
         material.SetShaderParameter("pond_bed", new Color(0.16f, 0.17f, 0.11f));
+    }
 
-        for (int i0 = 0; i0 < terrain.CountX - 1; i0 += Chunk)
-            for (int j0 = 0; j0 < terrain.CountZ - 1; j0 += Chunk)
-                parent.AddChild(new MeshInstance3D
-                {
-                    Mesh = BuildChunk(terrain, i0, j0, Math.Min(Chunk, terrain.CountX - 1 - i0), Math.Min(Chunk, terrain.CountZ - 1 - j0)),
-                    MaterialOverride = material,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                });
-        // Beyond the modeled ground: the land around the course if it came with it, else the flat apron. (The iPad keeps the apron.)
-        bool horizon = false;
-#if !GG_IOS
-        horizon = HorizonGround.Build(parent, course, terrain);
-#endif
-        if (!horizon) parent.AddChild(new MeshInstance3D { Mesh = BuildApron(terrain), MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-
-        // Ponds: a level water surface over the carved bed.
-        var water = Scenery.Water(seeThrough: true);
-        foreach (var w in course.Holes[0].Water)
-            if (terrain.WaterLevel(w) is { } level && Outline(w) is { } outline)
-                foreach (var piece in AroundIslands(outline, w))
-                    parent.AddChild(Scenery.Flat(piece, (float)level, water));
+    /// <summary>
+    /// The ground's material for a course without heights (see <c>CourseWorld.BuildFlatGround</c>), where some of its
+    /// ground isn't grass; null on a course that is grass throughout, which needs none. It paints one flat sheet with
+    /// the deep rough, the first cut and the native ground, by the same coverage and in the same colors as the ground
+    /// with heights, so the desert, the needles, the sand and the marsh begin where <see cref="Hole.LieAt"/> has
+    /// them. The playing areas are the flat course's own layers, lying over the sheet.
+    /// </summary>
+    /// <param name="holes">The holes drawn (their tees have a first cut, and turf round them).</param>
+    /// <param name="area">What is drawn: beyond it the sheet carries on as the ground is at its edge.</param>
+    public static ShaderMaterial? FlatMaterial(Hole hole, IReadOnlyList<Hole> holes, Bounds area)
+    {
+        // (A little room past the last shape, so that it's the open ground that carries on to the horizon, not a shape cut off at the edge.)
+        area = area.Expand(8 * Texel);
+        if (NativeMask(hole, holes, area) is not { } wild) return null;
+        int w = (int)Math.Ceiling((area.Max.Z - area.Min.Z) / Texel), h = (int)Math.Ceiling((area.Max.X - area.Min.X) / Texel);
+        var cut = new byte[w * h * 4];
+        foreach (var s in Scenery.FirstCut(hole).Concat(holes.Select(Scenery.TeeCut))) Rasterize(s, area, w, h, cut, 0);
+        var material = new ShaderMaterial { Shader = new Shader { Code = Shader } };
+        // No fairway, green, sand or water in the sheet itself: an empty texture, where a missing one would read as all four.
+        Dress(material, Texture(new byte[4], 1, 1), Texture(cut, w, h), wild, area);
         return material;
+    }
+
+    private static ImageTexture Texture(byte[] rgba, int w, int h)
+    {
+        var image = Image.CreateFromData(w, h, false, Image.Format.Rgba8, rgba);
+        image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
     }
 
     /// <summary>
@@ -436,11 +472,11 @@ public static class TerrainGround
     /// marks out, or failing that the ground near the fairways, tees and greens). Green, blue and alpha: the woods'
     /// pine straw (not where the map marks grass), sand and marsh the map marks.
     /// </summary>
-    private static ImageTexture? NativeMask(Course course, Terrain terrain)
+    /// <param name="hole">A mapped course's holes share their feature lists: any one of them.</param>
+    /// <param name="holes">Every hole drawn, for the turf round each tee.</param>
+    private static ImageTexture? NativeMask(Hole hole, IReadOnlyList<Hole> holes, Bounds area)
     {
-        var hole = course.Holes[0];
         if (hole.Native == NativeGround.Grass && hole.NativeAreas.Count == 0) return null;
-        var area = terrain.Area;
         int w = (int)Math.Ceiling((area.Max.Z - area.Min.Z) / Texel), h = (int)Math.Ceiling((area.Max.X - area.Min.X) / Texel);
         var data = new byte[w * h * 4];
         foreach (var patch in hole.NativeAreas)
@@ -451,7 +487,7 @@ public static class TerrainGround
             var turf = hole.Turf.Count > 0
                 ? hole.Turf
                 : hole.Fairways.Concat(hole.Tees).Concat(hole.Greens).Select(s => Scenery.Grown(s, Hole.NativeFrom))
-                    .Concat(course.Holes.Select(x => (Shape)new Ellipse(x.Tee, Hole.TeeBoxRadius + Hole.NativeFrom, Hole.TeeBoxRadius + Hole.NativeFrom)));
+                    .Concat(holes.Select(x => (Shape)new Ellipse(x.Tee, Hole.TeeBoxRadius + Hole.NativeFrom, Hole.TeeBoxRadius + Hole.NativeFrom)));
             foreach (var s in turf) Rasterize(s, area, w, h, data, 0);
             bool desert = hole.Native != NativeGround.Grass;
             for (int k = 0; k < data.Length; k += 4)
@@ -461,9 +497,7 @@ public static class TerrainGround
                 if (hole.Turf.Count > 0) data[k + 1] = Math.Min(data[k + 1], beyond);   // grass the map marks isn't the woods' floor
             }
         }
-        var image = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
-        image.GenerateMipmaps();
-        return ImageTexture.CreateFromImage(image);
+        return Texture(data, w, h);
     }
 
     /// <summary>Adds a shape's coverage (0-255, anti-aliased) to one channel, keeping the larger value.</summary>

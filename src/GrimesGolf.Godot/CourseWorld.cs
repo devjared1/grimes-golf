@@ -86,23 +86,35 @@ public partial class CourseWorld : Node3D
         AddChild(_aim);
     }
 
-    /// <summary>Flat ground: deep rough everywhere, with the playing areas as flat shapes layered about an inch apart.</summary>
+    /// <summary>
+    /// Flat ground: deep rough everywhere, with the playing areas as flat shapes layered about an inch apart. Where
+    /// some of the ground isn't grass (the desert, pine straw, waste sand, marsh) the sheet underneath is painted as
+    /// the ground with heights is (<see cref="TerrainGround.FlatMaterial"/>), first cut and all.
+    /// </summary>
     private void BuildFlatGround(Hole h)
     {
         var area = Shared ? _courseDef.Extent : h.Bounds;
         float size = (float)Math.Max(area.Max.X - area.Min.X, area.Max.Z - area.Min.Z) + 3000;
+        var holes = Shared ? _courseDef.Holes : new[] { h };
+        // (No hollows or trees' shade baked for flat ground: not the last course's either.)
+        Scenery.SetGroundShade(null);
+        var native = TerrainGround.FlatMaterial(h, holes, area);
         AddChild(new MeshInstance3D
         {
             Mesh = new PlaneMesh { Size = new Vector2(size, size) },
             Position = Scenery.ToGodot(area.Center),
-            MaterialOverride = Scenery.Grass(Scenery.DeepRough, Scenery.DeepRoughAlt, 0),
+            MaterialOverride = native ?? (Material)Scenery.Grass(Scenery.DeepRough, Scenery.DeepRoughAlt, 0),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
 
         // Layers are about an inch apart so they never z-fight: first cut < fairway < tee < cart path < fringe < green < bunker < water.
-        var firstCut = Scenery.Grass(Scenery.Rough, Scenery.RoughAlt, 0);
-        var tees = (Shared ? _courseDef.Holes : new[] { h }).Select(Scenery.TeeCut);
-        foreach (var c in Scenery.FirstCut(h).Concat(tees)) Scenery.AddShape(this, c, 0.015f, firstCut);
+        // (With native ground the first cut is painted in the sheet: mapped sand and marsh show through it, as they lie.)
+        _firstCutTop = native == null ? 0.015f : 0;
+        if (native == null)
+        {
+            var firstCut = Scenery.Grass(Scenery.Rough, Scenery.RoughAlt, 0);
+            foreach (var c in Scenery.FirstCut(h).Concat(holes.Select(Scenery.TeeCut))) Scenery.AddShape(this, c, 0.015f, firstCut);
+        }
         var fairway = Scenery.Grass(Scenery.Fairway, Scenery.FairwayAlt, 6, Scenery.Turf.Fairway);
         foreach (var f in h.Fairways) Scenery.AddShape(this, f, 0.03f, fairway);
         var tee = Scenery.Grass(new Color(0.40f, 0.66f, 0.29f), new Color(0.44f, 0.70f, 0.31f), 1.0f, Scenery.Turf.Fairway);
@@ -118,6 +130,9 @@ public partial class CourseWorld : Node3D
         foreach (var w in h.Water) Scenery.AddShape(this, w, 0.15f, water);
         foreach (var b in h.Bridges) Scenery.AddShape(this, b, 0.165f, concrete);
     }
+
+    /// <summary>Height of a flat course's first cut: its own layer, or the ground's sheet where that paints it (<see cref="BuildFlatGround"/>).</summary>
+    private float _firstCutTop = 0.015f;
 
     /// <summary>Grows grass blades around the ball where it rests (nothing happens if it hasn't moved).</summary>
     public void ShowGrassAround(P2 ball)
@@ -142,7 +157,7 @@ public partial class CourseWorld : Node3D
     /// </summary>
     private float SurfaceAt(P2 p, Lie lie) => Ground != null ? TerrainGround.MeshHeightAt(Ground, p) : lie switch
     {
-        Lie.Rough => 0.015f,
+        Lie.Rough => _firstCutTop,
         Lie.Fairway => 0.03f,
         Lie.Tee => _hole.Tees.Count > 0 ? 0.045f : 0.09f,
         Lie.CartPath => 0.052f,
