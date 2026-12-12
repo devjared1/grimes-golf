@@ -604,7 +604,7 @@ public partial class CourseWorld : Node3D
         if (_courseDef.StandingTrees is { } standing)
         {
             var measured = standing.Select(t => (Scenery.ToGodot(t.At, GroundAt(t.At)), t)).ToList();
-            TreeFactory.AddMeasured(this, measured, 7);
+            TreeFactory.AddMeasured(this, measured, _courseDef.Region, 7);
             return;
         }
         var area = Shared ? _courseDef.Extent : h.Bounds;

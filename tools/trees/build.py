@@ -142,7 +142,8 @@ def preview(path, mesh, frame, sp, leaf_path, mean):
             tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = bpy.data.images.load(leaf_path)
             rel = nt.nodes.new("ShaderNodeVectorMath"); rel.operation = 'MULTIPLY'
             rel.inputs[1].default_value = [color[k] / max(lin_mean[k], 1e-3) for k in range(3)]
-            nt.links.new(tex.outputs["Color"], rel.inputs[0]); nt.links.new(rel.outputs[0], mul.inputs[0])
+            nt.links.new(tex.outputs["Color"], rel.inputs[0])
+            nt.links.new(impostor.own_colors(nt, tex.outputs["Color"], rel.outputs[0], impostor.load_own(leaf_path)), mul.inputs[0])
             cut = nt.nodes.new("ShaderNodeMath"); cut.operation = 'GREATER_THAN'; cut.inputs[1].default_value = 0.5
             nt.links.new(tex.outputs["Alpha"], cut.inputs[0]); nt.links.new(cut.outputs[0], bsdf.inputs["Alpha"])
         else:
@@ -210,15 +211,16 @@ def main():
         entry = {"id": sp["id"], "name": sp["name"], "kind": sp["kind"], "stands": sp.get("stands", False), "share": sp.get("share", 1.0),
                  "leafColor": sp["foliage"]["color"], "leafMean": mean, "barkColor": sp["bark"]["color"], "bark": sp["bark"]["texture"],
                  "barkTile": sp["bark"]["tile"], "variants": []}
+        if sp.get("tallest"):
+            entry["tallest"] = sp["tallest"]
         leaf_path = os.path.join(out, f"{sp['id']}_leaf_c.png")
         leaves.new_scene(2048, 16)
         for k, variant in enumerate(sp["variants"]):
             vid = f"{sp['id']}-{k + 1}"
             frame, lod0, lod1 = treegen.build_variant(sp, variant["aspect"], variant["seed"])
-            conifer = sp["kind"] == "conifer"
             try:
-                worst, share, levels, profile = treegen.check_envelope(lod0["leaves"][0], lod0["bark"][0], conifer, TOLERANCE)
-                treegen.check_envelope(lod1["leaves"][0], lod1["bark"][0], conifer, TOLERANCE * 1.6)
+                worst, share, levels, profile = treegen.check_envelope(lod0["leaves"][0], lod0["bark"][0], sp["kind"], TOLERANCE)
+                treegen.check_envelope(lod1["leaves"][0], lod1["bark"][0], sp["kind"], TOLERANCE * 1.6)
             except ValueError as ex:
                 raise SystemExit(f"{vid}: {ex}")
             m0, m1 = to_mesh("lod0", lod0), to_mesh("lod1", lod1)
@@ -235,6 +237,9 @@ def main():
         manifest["species"].append(entry)
         print(f"{sp['id']} done in {time.time() - t0:.0f} s")
     manifest["species"].sort(key=lambda s: s["id"])
+    # A list with a palm (any form but conifer and broadleaf) is format 2, which versions of the game from before palms
+    # don't read (they'd draw a palm as a broadleaf); one without is still 1, which every version reads (TreeCatalog).
+    manifest["format"] = 2 if any(s["kind"] not in ("conifer", "broadleaf") for s in manifest["species"]) else 1
     json.dump(manifest, open(manifest_path, "w"), indent=1)
     write_imports(out)
     print(f"Wrote {manifest_path}")

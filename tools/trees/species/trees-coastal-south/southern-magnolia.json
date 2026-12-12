@@ -1,0 +1,69 @@
+{
+  "id": "southern-magnolia",
+  "name": "Southern magnolia",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 0.8,
+  "height": 16,
+  "tallest": 30,
+  "variants": [
+    { "aspect": 0.52, "seed": 331 },
+    { "aspect": 0.7, "seed": 332 },
+    { "aspect": 0.9, "seed": 333 }
+  ],
+  "grow": {
+    "points": 2600,
+    "shell": 0.78,
+    "step": 0.4,
+    "influence": 4.0,
+    "kill": 1.25,
+    "trunk": 0.7,
+    "lift": 0.02,
+    "shape": "pyramid",
+    "clumps": 16,
+    "clump_size": 0.34,
+    "stray": 0.1,
+    "dents": 3,
+    "dent": 0.3
+  },
+  "bark": {
+    "texture": "smooth",
+    "color": [0.16, 0.15, 0.13],
+    "trunk": 0.022,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.6
+  },
+  "foliage": {
+    "color": [0.04, 0.1, 0.03],
+    "atlas": [2, 2],
+    "size": 1.5,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.2,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.14,
+    "lod0_cards": 2800,
+    "lod1_cards": 560,
+    "lod1_scale": 1.9
+  },
+  "leaf": {
+    "spray_kind": "broadleaf",
+    "spray": 1.1,
+    "length": 0.22,
+    "gap": 0.35,
+    "shape": { "kind": "oval", "width": 0.42, "widest": 0.95, "point": 0.6 },
+    "color": [0.08, 0.19, 0.05],
+    "rib": [0.3, 0.36, 0.16],
+    "twig": [0.24, 0.18, 0.12],
+    "vary": 0.08,
+    "fold": 0.18,
+    "curl": 0.1
+  },
+  "leaf_seed": 27
+}

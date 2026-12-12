@@ -92,6 +92,7 @@ public sealed class TreeCatalogTests
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "tools", "trees", "envelope.json")));
         var conifer = doc.RootElement.GetProperty("conifer");
         var broadleaf = doc.RootElement.GetProperty("broadleaf");
+        var palm = doc.RootElement.GetProperty("palm");
         double D(JsonElement e, string name) => e.GetProperty(name).GetDouble();
 
         Assert.Equal(TreeShape.ConiferReach, D(conifer, "reach"));
@@ -113,6 +114,78 @@ public sealed class TreeCatalogTests
             double v = (y - D(broadleaf, "middle")) / D(broadleaf, "halfHeight");
             double egg = Math.Abs(v) >= 1 ? 0 : D(broadleaf, "reach") * Math.Sqrt(1 - v * v);
             Assert.Equal(TreeShape.CrownRadiusAt(tree, false, width, y * 20), egg * width, 9);
+
+            double w = (y - D(palm, "middle")) / D(palm, "halfHeight");
+            double ball = Math.Abs(w) >= 1 ? 0 : D(palm, "reach") * Math.Sqrt(1 - w * w);
+            Assert.Equal(TreeShape.CrownRadiusAt(tree, TreeForm.Palm, width, y * 20), ball * width, 9);
         }
+        Assert.Equal(TreeShape.PalmReach, D(palm, "reach"));
     }
+
+    private const string Palms = """
+        { "format": 2, "impostor": { "frames": 8, "span": 1.36, "center": [0, 0.5, 0] }, "species": [
+          { "id": "oak", "name": "Oak", "kind": "broadleaf", "stands": false, "share": 1, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "furrowed", "barkTile": 1.5, "variants": [ { "id": "oak-1", "aspect": 0.9 } ] },
+          { "id": "myrtle", "name": "Myrtle", "kind": "broadleaf", "stands": false, "share": 3, "tallest": 9, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "smooth", "barkTile": 1, "variants": [ { "id": "myrtle-1", "aspect": 0.9 } ] },
+          { "id": "sabal", "name": "Sabal", "kind": "palm", "stands": true, "share": 1, "tallest": 25, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "smooth", "barkTile": 1.2, "variants": [ { "id": "sabal-1", "aspect": 0.42 }, { "id": "sabal-2", "aspect": 0.74 } ] },
+          { "id": "saguaro", "name": "Saguaro", "kind": "column", "stands": false, "share": 1, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "smooth", "barkTile": 1, "variants": [ { "id": "saguaro-1", "aspect": 0.3 } ] }
+        ] }
+        """;
+
+    [Fact]
+    public void A_list_says_which_species_play_as_palms()
+    {
+        var c = TreeCatalog.Parse(Palms)!;
+        // (A form this version doesn't know is left out: its models fit no shape a ball meets here.)
+        Assert.Equal(new[] { "oak", "myrtle", "sabal" }, c.Species.Select(s => s.Id));
+        Assert.Equal(TreeForm.Palm, c.Species[2].Form);
+        Assert.Equal(25, c.Species[2].Tallest);
+        Assert.Null(c.Species[0].Tallest);
+        Assert.True(c.Has(TreeForm.Palm));
+        Assert.False(c.Has(TreeForm.Conifer));
+        Assert.False(TreeCatalog.Parse(Json)!.Has(TreeForm.Palm));
+    }
+
+    [Fact]
+    public void A_palm_gets_a_palm_and_nothing_else_does()
+    {
+        var c = TreeCatalog.Parse(Palms)!;
+        for (int i = 0; i < 500; i++)
+        {
+            double x = i * 13.7 - 900, z = i * 7.3 - 400;
+            var palm = c.Choose(x, z, TreeForm.Palm, 0.7, 12)!.Value;
+            Assert.Equal("sabal", c.Species[palm.Species].Id);
+            Assert.Equal(1, palm.Variant);   // the wider build for a wide palm
+            Assert.NotEqual(TreeForm.Palm, c.Species[c.Choose(x, z, TreeForm.Broadleaf, 0.9, 12)!.Value.Species].Form);
+        }
+        // A pack without palms has nothing for one: TreeFactory draws it (as a palm).
+        Assert.Null(TreeCatalog.Parse(Json)!.Choose(1, 2, TreeForm.Palm, 0.5, 12));
+    }
+
+    [Fact]
+    public void No_species_is_drawn_taller_than_it_grows()
+    {
+        var c = TreeCatalog.Parse(Palms)!;
+        int myrtles = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            double x = i % 50 * 31.0, z = i / 50 * 29.0;
+            Assert.Equal("oak", c.Species[c.Choose(x, z, TreeForm.Broadleaf, 0.9, 20)!.Value.Species].Id);
+            if (c.Species[c.Choose(x, z, TreeForm.Broadleaf, 0.9, 7)!.Value.Species].Id == "myrtle") myrtles++;
+        }
+        Assert.True(myrtles > 1000, $"{myrtles} of 2000 small trees are myrtles");
+        // Where every species of the form is too small, the tree still gets one.
+        var onlySmall = TreeCatalog.Parse(Palms.Replace("\"tallest\": 25", "\"tallest\": 10"))!;
+        Assert.NotNull(onlySmall.Choose(5, 5, TreeForm.Palm, 0.5, 20));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void A_newer_list_than_this_version_reads_is_no_list(int format, bool reads) =>
+        Assert.Equal(reads, TreeCatalog.Parse(Json.Replace("\"format\": 1", $"\"format\": {format}")) != null);
 }

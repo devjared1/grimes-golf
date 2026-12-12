@@ -62,7 +62,7 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
         Trees == null ? null : _standing ??= Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At))).ToList();
 
     /// <summary>The standing trees as things a ball can hit (null when they weren't surveyed: planted scenery isn't in play).</summary>
-    public TreeField? Obstacles => StandingTrees is { } trees ? _obstacles ??= new TreeField(trees, Terrain) : null;
+    public TreeField? Obstacles => StandingTrees is { } trees ? _obstacles ??= new TreeField(trees, Terrain, Region) : null;
 
     /// <summary>Near the tee or just behind it, where the camera sits: no surveyed tree is kept here.</summary>
     public static bool ClearedAroundTee(Hole hole, P2 p)

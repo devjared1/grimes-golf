@@ -41,7 +41,34 @@ def _blender(v):
     return Vector((v[0], -v[2], v[1]))
 
 
-def _emit(name, kind, texture=None, mean=None, color=None):
+def own_colors(nt, tex_color, rel, own):
+    """
+    The leaf picture's color in a material: `rel` (the species' green, varied by the picture) where the leaf normal
+    texture `own` (an image) has alpha 1, and the picture's own color (moss, dead fronds) where it has 0. As the game's
+    leaf shader does (ModelTrees). Returns the socket to use.
+    """
+    if own is None:
+        return rel
+    n = nt.nodes.new("ShaderNodeTexImage")
+    n.image = own
+    diff = nt.nodes.new("ShaderNodeVectorMath"); diff.operation = 'SUBTRACT'
+    nt.links.new(rel, diff.inputs[0]); nt.links.new(tex_color, diff.inputs[1])
+    scale = nt.nodes.new("ShaderNodeVectorMath"); scale.operation = 'SCALE'
+    nt.links.new(diff.outputs[0], scale.inputs[0]); nt.links.new(n.outputs["Alpha"], scale.inputs["Scale"])
+    add = nt.nodes.new("ShaderNodeVectorMath"); add.operation = 'ADD'
+    nt.links.new(tex_color, add.inputs[0]); nt.links.new(scale.outputs[0], add.inputs[1])
+    return add.outputs[0]
+
+
+def load_own(leaf_texture_path):
+    """The leaf normal texture beside a leaf color texture, whose alpha says where the picture keeps its own colors."""
+    img = bpy.data.images.load(leaf_texture_path.replace("_leaf_c.png", "_leaf_n.png"))
+    img.colorspace_settings.name = 'Non-Color'
+    img.alpha_mode = 'STRAIGHT'
+    return img
+
+
+def _emit(name, kind, texture=None, mean=None, color=None, own=None):
     """An unlit material: the tree's own color, or its normal, with the leaf texture's cut-out."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -87,7 +114,7 @@ def _emit(name, kind, texture=None, mean=None, color=None):
             rel.operation = 'MULTIPLY'
             rel.inputs[1].default_value = [color[k] / max(mean[k], 1e-3) for k in range(3)]
             nt.links.new(tex.outputs["Color"], rel.inputs[0])
-            nt.links.new(rel.outputs[0], mul.inputs[0])
+            nt.links.new(own_colors(nt, tex.outputs["Color"], rel.outputs[0], own), mul.inputs[0])
         nt.links.new(mul.outputs[0], em.inputs["Color"])
     if texture is not None:
         tex = nt.nodes.new("ShaderNodeTexImage")
@@ -151,7 +178,7 @@ def bake(mesh, sp, leaf_mean_srgb, leaf_texture_path, out_dir, variant_id, tmp, 
     # (Assigned into the slots: clearing them would put every face back on slot 0.)
     saved = list(mesh.materials)
     mesh.materials[0] = _emit("bark_c", "color", color=sp["bark"]["color"])
-    mesh.materials[1] = _emit("leaf_c", "color", texture, mean, sp["foliage"]["color"])
+    mesh.materials[1] = _emit("leaf_c", "color", texture, mean, sp["foliage"]["color"], own=load_own(leaf_texture_path))
     color = leaves.render(scene, f"{tmp}/{variant_id}_imp_c.png", raw=False)
     mesh.materials[0] = _emit("bark_n", "normal")
     mesh.materials[1] = _emit("leaf_n", "normal", texture)

@@ -75,7 +75,30 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   and surf where `Sea` finds open water beside the course), mixed by region; `AmbienceSound` plays it under the
   effects, with the sound effects setting. `CourseTool ambience <folder>` writes them all as `.wav` to listen to.
   The surf is as loud wherever the water is: it doesn't yet fade with how far off the shore lies.
-- **Not yet:** R4 (the tree packs themselves), the landmarks (L1, L2), and R6.
+- **Done: the coastal south's and the Pacific's trees** (R4, the first two packs). `trees-coastal-south` (live oak
+  hung with Spanish moss, sabal palmetto, slash pine, southern magnolia, bald cypress, wax myrtle) and `trees-pacific`
+  (Monterey cypress, flat-topped and leaning from the wind; Monterey pine, coast live oak, eucalyptus, redwood, Sitka
+  spruce), built with `build.ps1 -Pack` and looked at on Harbour Town and Cypress Point. Neither is published yet.
+  - **Palms play as palms.** `TreeShape` has a third form, `TreeForm.Palm`: a bare trunk under a small ball of fronds
+    (`PalmMiddle`, `PalmHalfHeight`, `PalmReach`), so a ball passes where an oak's crown would be. `TreeShape.FormOf`
+    makes a tree a palm from its region (`PalmShare`: 45% of the palm-sized trees in the Lowcountry, 55% in the
+    tropics, 50% in Hawaii, none elsewhere) and its size (`CouldBePalm`: 4 to 26 m, a crown no wider than 5.5 m nor
+    0.36 of its height), never from which pack is loaded, so every copy plays it the same. Outside those regions no
+    tree changed shape. Where the pack has no palm (the Low preset, the iPad, a pack not downloaded) `TreeFactory`
+    draws a palm of its own from needle cards, so a palm is never drawn as another form.
+  - **The catalog says each species' form** (`"kind": "palm"`, `TreeSpecies.Form`) and how tall it grows
+    (`"tallest"`): a wax myrtle isn't drawn on a 20 m tree. A pack with a palm is `trees.json` format 2, which versions
+    of the game from before this don't read (they draw the first pack); one without stays format 1.
+  - **`treegen.py` grows palms** from numbers alone: trunk height, bow and lean, flare, leaf-scar rings, old leaf
+    bases; frond count, rise, droop, width, fold and twist; fan or feather fronds (`leaves.py` `fan`, `frond`), and
+    dead ones. A coconut, royal or fan palm should need only a species file. Moss hangs as cards from the limbs, and
+    a broadleaf can be flat-topped, layered and thinned on the windward side. `trees-southeast` builds exactly as
+    before (its geometry compared array for array).
+  - **Not yet:** palms are as many as the share makes them, which looks thin for Hilton Head, where the lidar misses
+    most palmettos under the canopy; wet ground choosing the bald cypress and the land cover's evergreen or deciduous
+    (1.2 item 4); the desert's fan palms (`PalmShare` is 0 there until `trees-desert` has one); the lone cypress
+    itself (L1). The palm `TreeFactory` draws is plain, and was looked at only on the Low preset.
+- **Not yet:** R4's other packs (mountain, northeast, desert, boreal, tropical), the landmarks (L1, L2), and R6.
 
 ## Where things stand
 

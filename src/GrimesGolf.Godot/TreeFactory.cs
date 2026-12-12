@@ -4,8 +4,9 @@ using GrimesGolf.Core.Course;
 namespace GrimesGolf.Game;
 
 /// <summary>
-/// Trees built in code: conifers (a trunk with drooping, jagged tiers of needles) and broadleaf trees (trunk and
-/// branches under a crown of lumpy leaf clumps), mixed about half and half, with per-tree size, lean, turn and color.
+/// Trees built in code: conifers (a trunk with drooping, jagged tiers of needles), broadleaf trees (trunk and
+/// branches under a crown of lumpy leaf clumps) and, where the region grows them, palms (a bare trunk under a crown of
+/// arching fronds), with per-tree size, lean, turn and color.
 /// <para>
 /// Each kind has a detailed mesh for nearby trees and a very cheap one for distant ones. Trees are grouped into
 /// <see cref="ChunkSize"/> patches, each drawn with one MultiMesh per mesh, so whole patches switch detail with
@@ -115,6 +116,7 @@ public static class TreeFactory
 
     private static ShaderMaterial? _foliage, _foliageUnderCards, _bark;
     private static Mesh? _coniferNear, _coniferFar, _broadleafNear, _broadleafFar, _trunkNear, _trunkFar, _coniferCards, _broadleafCards;
+    private static Mesh? _palmTrunk, _palmFronds;
 
     private static ShaderMaterial Foliage => _foliage ??= new ShaderMaterial { Shader = new Shader { Code = FoliageShader } };
     private static ShaderMaterial FoliageUnderCards => _foliageUnderCards ??= UnderCards();
@@ -149,35 +151,35 @@ public static class TreeFactory
     public static void AddForest(Node3D parent, IReadOnlyList<Vector3> spots, ulong seed)
     {
         var rng = new RandomNumberGenerator { Seed = seed };
-        var plants = new List<(Vector3 At, float Height, float Width, bool Conifer)>(spots.Count);
+        var plants = new List<(Vector3 At, float Height, float Width, TreeForm Form)>(spots.Count);
         foreach (var at in spots)
         {
             bool conifer = rng.Randf() < 0.55f;
             float height = conifer ? rng.RandfRange(12, 21) : rng.RandfRange(9, 15);
             float width = height * rng.RandfRange(0.85f, 1.2f) * (conifer ? 0.95f : 1.1f);
-            plants.Add((at, height, width, conifer));
+            plants.Add((at, height, width, TreeShape.Form(conifer)));
         }
         Plant(parent, plants, rng);
     }
 
     /// <summary>
-    /// Plants surveyed trees, each at its spot (ground level). Its kind and size come from <see cref="TreeShape"/>,
-    /// which the ball's flight past trees uses too, so a ball meets a tree only where one is drawn. The turn, lean and
-    /// color are the same every time for <paramref name="seed"/>.
+    /// Plants surveyed trees, each at its spot (ground level). Its form and size come from <see cref="TreeShape"/>
+    /// (for the course's <paramref name="region"/>), which the ball's flight past trees uses too, so a ball meets a tree
+    /// only where one is drawn. The turn, lean and color are the same every time for <paramref name="seed"/>.
     /// </summary>
-    public static void AddMeasured(Node3D parent, IReadOnlyList<(Vector3 At, CourseTree Tree)> trees, ulong seed)
+    public static void AddMeasured(Node3D parent, IReadOnlyList<(Vector3 At, CourseTree Tree)> trees, Region region, ulong seed)
     {
         var rng = new RandomNumberGenerator { Seed = seed };
-        var plants = new List<(Vector3 At, float Height, float Width, bool Conifer)>(trees.Count);
+        var plants = new List<(Vector3 At, float Height, float Width, TreeForm Form)>(trees.Count);
         foreach (var (at, tree) in trees)
         {
-            bool conifer = TreeShape.IsConifer(tree);
-            plants.Add((at, (float)tree.Height, (float)TreeShape.Width(tree, conifer), conifer));
+            var form = TreeShape.FormOf(tree, region);
+            plants.Add((at, (float)tree.Height, (float)TreeShape.Width(tree, form), form));
         }
         Plant(parent, plants, rng);
     }
 
-    private static void Plant(Node3D parent, List<(Vector3 At, float Height, float Width, bool Conifer)> plants, RandomNumberGenerator rng)
+    private static void Plant(Node3D parent, List<(Vector3 At, float Height, float Width, TreeForm Form)> plants, RandomNumberGenerator rng)
     {
         if (plants.Count == 0) return;
         // Turned at random and leaning up to about 3° (about a horizontal axis at a random bearing).
@@ -187,7 +189,7 @@ public static class TreeFactory
             var leanAxis = new Vector3(Mathf.Cos(bearing), 0, Mathf.Sin(bearing));
             var basis = new Basis(Vector3.Up, rng.RandfRange(0, Mathf.Tau)) * new Basis(leanAxis, rng.RandfRange(0, 0.05f))
                         * Basis.FromScale(new Vector3(p.Width, p.Height, p.Width));
-            return (Xform: new Transform3D(basis, p.At - new Vector3(0, (float)TreeShape.Sunk, 0)), p.Height, p.Width, p.Conifer, Shade: rng.RandfRange(-1, 1));
+            return (Xform: new Transform3D(basis, p.At - new Vector3(0, (float)TreeShape.Sunk, 0)), p.Height, p.Width, p.Form, Shade: rng.RandfRange(-1, 1));
         }).ToList();
         // The trees there are Blender-made models for; the rest (all of them without the models) are built here.
         placed = ModelTrees.Plant(parent, placed, p => p);
@@ -208,23 +210,37 @@ public static class TreeFactory
         _broadleafFar ??= BroadleafFar();
         _trunkNear ??= Trunk(sides: 7, branches: true);
         _trunkFar ??= Trunk(sides: 6, branches: false);
+        if (placed.Any(p => p.Form == TreeForm.Palm))
+        {
+            _palmTrunk ??= PalmTrunk();
+            _palmFronds ??= PalmFronds();
+        }
 
-        var chunks = new Dictionary<(int, int), List<(Transform3D Xform, Color Tint, bool Conifer)>>();
-        foreach (var (xform, _, _, conifer, shade) in placed)
+        var chunks = new Dictionary<(int, int), List<(Transform3D Xform, Color Tint, TreeForm Form)>>();
+        foreach (var (xform, _, _, form, shade) in placed)
         {
             var at = xform.Origin;
-            var tint = conifer
-                ? new Color(0.11f + 0.02f * shade, 0.21f + 0.04f * shade, 0.10f + 0.015f * shade)
-                : new Color(0.15f + 0.04f * shade, 0.26f + 0.05f * shade, 0.07f + 0.02f * shade);
+            var tint = form switch
+            {
+                TreeForm.Conifer => new Color(0.11f + 0.02f * shade, 0.21f + 0.04f * shade, 0.10f + 0.015f * shade),
+                TreeForm.Palm => new Color(0.17f + 0.03f * shade, 0.27f + 0.04f * shade, 0.09f + 0.02f * shade),
+                _ => new Color(0.15f + 0.04f * shade, 0.26f + 0.05f * shade, 0.07f + 0.02f * shade),
+            };
             var key = ((int)Mathf.Floor(at.X / ChunkSize), (int)Mathf.Floor(at.Z / ChunkSize));
             if (!chunks.TryGetValue(key, out var list)) chunks[key] = list = new();
-            list.Add((xform, tint, conifer));
+            list.Add((xform, tint, form));
         }
 
         foreach (var trees in chunks.Values)
         {
-            var conifers = trees.Where(t => t.Conifer).ToList();
-            var broadleaves = trees.Where(t => !t.Conifer).ToList();
+            var conifers = trees.Where(t => t.Form == TreeForm.Conifer).ToList();
+            var broadleaves = trees.Where(t => t.Form == TreeForm.Broadleaf).ToList();
+            var palms = trees.Where(t => t.Form == TreeForm.Palm).ToList();
+            // A palm is the same few cards near and far: fronds of needle cards on a bare trunk.
+            Add(parent, _palmFronds!, LeafCards.Conifer, palms, near: true);
+            Add(parent, _palmFronds!, LeafCards.Conifer, palms, near: false);
+            Add(parent, _palmTrunk!, Bark, palms, near: true, tinted: false);
+            Add(parent, _palmTrunk!, Bark, palms, near: false, tinted: false);
             // Near: detailed crowns and trunks with branches, casting shadows. Far: simple crowns and trunks, no shadows.
             Add(parent, _coniferNear, FoliageUnderCards, conifers, near: true);
             Add(parent, _broadleafNear, FoliageUnderCards, broadleaves, near: true);
@@ -235,11 +251,11 @@ public static class TreeFactory
             Add(parent, _trunkNear, Bark, broadleaves, near: true, tinted: false);
             Add(parent, _coniferFar, Foliage, conifers, near: false);
             Add(parent, _broadleafFar, Foliage, broadleaves, near: false);
-            Add(parent, _trunkFar, Bark, trees, near: false, tinted: false);
+            Add(parent, _trunkFar, Bark, conifers.Concat(broadleaves).ToList(), near: false, tinted: false);
         }
     }
 
-    private static void Add(Node3D parent, Mesh mesh, Material material, List<(Transform3D Xform, Color Tint, bool Conifer)> trees, bool near, bool tinted = true, bool shadows = true)
+    private static void Add(Node3D parent, Mesh mesh, Material material, List<(Transform3D Xform, Color Tint, TreeForm Form)> trees, bool near, bool tinted = true, bool shadows = true)
     {
         if (trees.Count == 0) return;
         var mm = new MultiMesh
@@ -423,6 +439,67 @@ public static class TreeFactory
                 b.Limb(from, from + new Vector3(Mathf.Cos(a) * 0.2f, 0.22f, Mathf.Sin(a) * 0.2f), 0.012f, 0.004f, 5);
             }
         return b.Build();
+    }
+
+    /// <summary>Where a palm's fronds spring from (a share of its height).</summary>
+    private const float PalmHeart = 0.84f;
+
+    /// <summary>A palm's bare trunk, up to where its fronds spring from (TreeShape's palm crown is around it).</summary>
+    private static ArrayMesh PalmTrunk()
+    {
+        var b = new MeshBuilder();
+        b.Limb(Vector3.Zero, new Vector3(0, 0.45f, 0), 0.034f, 0.028f, 7);
+        b.Limb(new Vector3(0, 0.45f, 0), new Vector3(0.008f, PalmHeart, 0), 0.028f, 0.03f, 7);
+        return b.Build();
+    }
+
+    /// <summary>
+    /// A palm's crown: fronds arching out from the top of the trunk all round, the high ones reaching up, the low ones
+    /// drooping, each two needle cards (a midrib with leaflets either side) bending along its length, and no frond
+    /// past <see cref="TreeShape"/>'s palm crown.
+    /// </summary>
+    private static ArrayMesh PalmFronds()
+    {
+        var cards = new LeafCards.Builder();
+        var rng = new RandomNumberGenerator { Seed = 5 };
+        float reach = (float)TreeShape.PalmReach, middle = (float)TreeShape.PalmMiddle, half = (float)TreeShape.PalmHalfHeight;
+        var heart = new Vector3(0, PalmHeart, 0);
+        const int fronds = 18;
+        for (int f = 0; f < fronds; f++)
+        {
+            float k = f / (float)(fronds - 1);                       // 0 the youngest, at the top ... 1 the oldest, low
+            float az = f * 2.4f + rng.RandfRange(-0.2f, 0.2f);
+            var dir = new Vector3(Mathf.Cos(az), 0, Mathf.Sin(az));
+            float rise = Mathf.Lerp(0.75f, -0.35f, k);                // how it sets off: up, out, or a little down
+            float droop = Mathf.Lerp(0.15f, 0.55f, k);
+            // Out along an arch, shortened until its tip is inside the crown (an ellipse, `reach` wide and `half` tall).
+            var pts = new Vector3[3];
+            for (float length = reach * 0.95f; ; length *= 0.92f)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    float t = (i + 1) / 3f;
+                    float outward = length * t * Mathf.Cos(rise * 0.8f);
+                    float up = length * 0.5f * (t * Mathf.Sin(rise) - droop * t * t);
+                    pts[i] = heart + dir * outward + new Vector3(0, up, 0);
+                }
+                var tip = pts[2];
+                float r = new Vector2(tip.X, tip.Z).Length() / reach, v = (tip.Y - middle) / half;
+                if (r * r + v * v <= 0.92f || length < 0.05f) break;
+            }
+            var across = dir.Cross(Vector3.Up).Normalized() * reach * 0.13f;
+            var shade = Shade(Mathf.Lerp(1.0f, 0.7f, k));
+            var from = heart;
+            foreach (var to in new[] { pts[1], pts[2] })
+            {
+                var along = (to - from).Normalized();
+                var normal = across.Cross(along).Normalized();
+                if (normal.Y < 0) normal = -normal;
+                cards.Card(from, to, across, (normal + dir * 0.4f).Normalized(), shade);
+                from = to;
+            }
+        }
+        return cards.Build();
     }
 
     private static Color Shade(float v) => new(v, v, v);

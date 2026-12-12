@@ -190,8 +190,8 @@ public static class TerrainGround
         // The soft shade of hollows and of the ground under the trees, baked once for every ground shader.
         var crowns = (course.StandingTrees ?? []).Select(tree =>
         {
-            bool conifer = TreeShape.IsConifer(tree);
-            return (tree.At, TreeShape.Width(tree, conifer) * (conifer ? TreeShape.ConiferReach : TreeShape.BroadleafReach));
+            var form = TreeShape.FormOf(tree, course.Region);
+            return (tree.At, TreeShape.Width(tree, form) * TreeShape.Reach(form));
         });
         Scenery.SetGroundShade(GroundShade.Bake(terrain.HeightAt, crowns, area.Min, area.Max));
         var (mask, cut) = BuildMask(course, terrain);
