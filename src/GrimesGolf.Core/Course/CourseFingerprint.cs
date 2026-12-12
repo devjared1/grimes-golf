@@ -77,7 +77,10 @@ public static class CourseFingerprint
         }
         if (trees != null)
         {
-            foreach (var t in trees) sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)}\n");
+            // A tree its survey says is a conifer or not is marked so (it's the shape a ball meets); the rest, and so every
+            // course whose survey says nothing of it, hash as they always did.
+            foreach (var t in trees)
+                sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)}{t.Conifer switch { true => " c", false => " b", null => "" }}\n");
             Flush();
         }
         if (landmarked != null)

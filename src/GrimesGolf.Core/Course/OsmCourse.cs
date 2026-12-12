@@ -305,7 +305,7 @@ public static class OsmCourse
         {
             var keep = extent.Expand(TreeMargin);
             // (Nor does one stand in water: the survey sees branches hanging over a pond, and puts a trunk under them.)
-            trees = survey.AsParallel().AsOrdered().Select(t => new CourseTree(new P2((t.Lat - lat0) * k, (t.Lon - lon0) * kLon), t.Height, t.Crown, t.Kind))
+            trees = survey.AsParallel().AsOrdered().Select(t => new CourseTree(new P2((t.Lat - lat0) * k, (t.Lon - lon0) * kLon), t.Height, t.Crown, t.Kind, Conifer: t.Conifer))
                 .Where(t => keep.Contains(t.At) && !allWater.Any(w => w.Box.Contains(t.At) && w.Contains(t.At)))
                 .ToList();
             if (trees.Count == 0) { notes.Add("The tree survey doesn't cover the course; planting trees instead."); trees = null; }

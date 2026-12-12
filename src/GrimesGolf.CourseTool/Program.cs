@@ -6,6 +6,7 @@ using GrimesGolf.Core.Course;
 //   layouts <folder of courses>
 //   regions <folder of courses>
 //   needs <course folder>
+//   trees-kind <course folder>
 //   ambience <out folder>
 //   crowd <out folder>
 //   publish <out folder> <folder of courses>...
@@ -24,6 +25,8 @@ switch (args)
         return RegionsOf(root);
     case ["needs", var folder]:
         return Needs(folder);
+    case ["trees-kind", var folder]:
+        return TreesKind(folder);
     case ["ambience", var outFolder]:
         return AmbienceTo(outFolder);
     case ["crowd", var outFolder]:
@@ -37,7 +40,7 @@ switch (args)
     case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
         return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  needs <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
+        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  needs <course folder>  |  trees-kind <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
         return 2;
 }
 
@@ -236,6 +239,58 @@ static int Needs(string folder)
     {
         Console.Error.WriteLine($"{folder}: couldn't work out this course's scenery. {ex.Message}");
         return 1;
+    }
+}
+
+// Fills in the course's tree survey with which trees are conifers, from the land cover around it (horizon.cover) and
+// each crown's shape (TreeSurvey.MarkConifers). Done when the course is made, so how it plays comes from its own trees
+// file: the app never reads the cover to decide it. A course without both files, or whose cover can't tell evergreen
+// from deciduous there, is left as it is. Prints the course's conifers and broadleaves before and after.
+static int TreesKind(string folder)
+{
+    string trees = Path.Combine(folder, CoursePack.TreesFile), coverFile = Path.Combine(folder, CoursePack.HorizonCoverFile);
+    string part = trees + ".part";
+    try
+    {
+        var pack = CoursePack.Read(folder);
+        if (!File.Exists(trees) || !File.Exists(coverFile))
+        {
+            Console.WriteLine($"{pack.Id}: needs both {CoursePack.TreesFile} and {CoursePack.HorizonCoverFile}; left as it is.");
+            return 0;
+        }
+        LandCoverGrid cover;
+        using (var s = File.OpenRead(coverFile)) cover = LandCoverGrid.Load(s);
+        var before = pack.Load(ground: true, trees: true, shapeWater: false);
+        if (TreeSurvey.WhyNotFromCover(cover, before.Region) is { } why)
+        {
+            Console.WriteLine($"{pack.Id}: {why}; trees left to their shape.");
+            return 0;
+        }
+        TreeSurvey.ConiferCount count;
+        using (var input = File.OpenRead(trees))
+        using (var output = File.Create(part))
+            count = TreeSurvey.MarkConifers(input, output, cover);
+        using (var check = File.OpenRead(part)) TreeSurvey.Load(check);   // (proves it reads before it replaces anything)
+        File.Move(part, trees, overwrite: true);
+        var after = pack.Load(ground: true, trees: true, shapeWater: false);
+        string Forms(Course c)
+        {
+            var forms = (c.Trees ?? []).Select(t => TreeShape.FormOf(t, c.Region)).ToList();
+            int palms = forms.Count(f => f == TreeForm.Palm);
+            return $"{forms.Count(f => f == TreeForm.Conifer):#,0} conifers, {forms.Count(f => f == TreeForm.Broadleaf):#,0} broadleaves{(palms > 0 ? $", {palms:#,0} palms" : "")}";
+        }
+        Console.WriteLine($"{pack.Id} ({Regions.Look(before.Region).Name}): survey {count.Conifers:#,0} conifers, {count.Broadleaves:#,0} broadleaves, {count.Undecided:#,0} by shape; " +
+            $"on the course before {Forms(before)}; after {Forms(after)}");
+        return 0;
+    }
+    catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or EndOfStreamException or FormatException or System.Xml.XmlException)
+    {
+        Console.Error.WriteLine($"{folder}: couldn't mark the trees' kinds. {ex.Message}");
+        return 1;
+    }
+    finally
+    {
+        if (File.Exists(part)) File.Delete(part);
     }
 }
 
