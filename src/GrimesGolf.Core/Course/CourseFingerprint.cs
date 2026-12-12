@@ -51,6 +51,10 @@ public static class CourseFingerprint
             Shapes("W", h.Water);
             Shapes("C", h.CartPaths);
             Shapes("R", h.Bridges);
+            // (Only where the ground beyond the turf is a lie of its own, so every other course keeps the fingerprint it had.)
+            if (h.Native != NativeGround.Grass) { sb.Append($"N|{h.Native}\n"); Shapes("T", h.Turf); }
+            foreach (var kind in h.NativeAreas.Select(a => a.Kind).Distinct())
+                Shapes($"N{kind}", h.NativeAreas.Where(a => a.Kind == kind).Select(a => a.Shape).ToList());
             Flush();
         }
         if (terrain != null)

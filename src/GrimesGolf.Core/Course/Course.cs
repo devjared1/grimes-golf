@@ -21,6 +21,15 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
 
     public bool SharedLayout { get; init; }
 
+    /// <summary>
+    /// The 18-hole courses the map this came from holds, by name ("Holes 1-18", "Holes 19-36"), where its holes make
+    /// more than one: <see cref="OsmCourse.Load"/> plays any one of them. Empty for a map of one course.
+    /// </summary>
+    public IReadOnlyList<string> Layouts { get; init; } = Array.Empty<string>();
+
+    /// <summary>The part of the world the course is in, for how it looks (<see cref="Regions"/>).</summary>
+    public Region Region { get; init; }
+
     /// <summary>Area covered by the course (shared layouts), for the ground and scenery.</summary>
     public Bounds Extent { get; init; }
 

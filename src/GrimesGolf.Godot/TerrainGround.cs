@@ -18,6 +18,14 @@ public static class TerrainGround
         uniform sampler2D mask : filter_linear_mipmap, repeat_disable;
         uniform sampler2D cut : filter_linear_mipmap, repeat_disable;   // first cut of rough (R; deep rough elsewhere), ponds with a level surface (G), cart paths (B), bridges (A)
         uniform vec3 deep_a : source_color; uniform vec3 deep_b : source_color;
+        // Ground that isn't grass and isn't golf's: the desert floor beyond a desert course's grass (R: Hole.Native),
+        // and what the map marks (Hole.NativeAreas): pine straw under the woods (G), sand (B), marsh (A). Two colors each.
+        uniform sampler2D native_mask : filter_linear_mipmap, repeat_disable;
+        uniform float native_on = 0.0;
+        uniform vec3 native_a : source_color; uniform vec3 native_b : source_color;
+        uniform vec3 straw_a : source_color; uniform vec3 straw_b : source_color;
+        uniform vec3 waste_a : source_color; uniform vec3 waste_b : source_color;
+        uniform vec3 marsh_a : source_color; uniform vec3 marsh_b : source_color;
         uniform vec2 mask_origin;   // course coords (X north, Z east) of the texture's corner
         uniform vec2 mask_size;     // world units covered along X and Z
         uniform vec3 rough_a : source_color; uniform vec3 rough_b : source_color;
@@ -94,7 +102,29 @@ public static class TerrainGround
             // Each area's color times its photo detail; the rough's look also serves the deep rough.
             float mown = max(f, g), bare = max(max(s, w), path);
             vec3 c = mix(mix(deep_a, deep_b, n), mix(rough_a, rough_b, n), edge(cutm.r));
-            if (mown < 0.999 && bare < 0.999) c *= photo_detail(grass_albedo, p, rough_look.x, rough_look.y);
+            float wild = 0.0, straw = 0.0, waste = 0.0, marsh = 0.0;
+            if (native_on > 0.5) {
+                vec4 nm = coverage(native_mask, uv);
+                // Sand and marsh are as mapped; the first cut is grass before the woods' floor or the desert begins.
+                waste = edge(nm.b - tall * 0.3);
+                marsh = edge(nm.a) * (1.0 - waste);
+                float beyond = (1.0 - edge(cutm.r)) * (1.0 - waste) * (1.0 - marsh);
+                straw = edge(nm.g - tall * 0.3) * beyond;
+                wild = edge(nm.r - tall * 0.3) * beyond * (1.0 - straw);
+                // Marsh grass: the long grass's photo, in its own colors.
+                c = mix(c, mix(marsh_a, marsh_b, n), marsh);
+            }
+            float grit = max(wild, waste);
+            if (mown < 0.999 && bare < 0.999 && grit < 0.999) c *= photo_detail(grass_albedo, p, rough_look.x, rough_look.y);
+            if (max(grit, straw) > 0.001) {
+                float patches = noise(p * 0.035) * 0.55 + noise(p * 0.21) * 0.3 + noise(p * 1.9) * 0.15;
+                // Fallen needles: the grass photo's fine strands in the needles' rust, thinner and paler in patches.
+                if (straw > 0.001) c = mix(c, mix(straw_a, straw_b, patches) * (0.85 + 0.3 * noise(p * 9.0)) * photo_detail(grass_albedo, p, rough_look.x * 0.7, 1.0), straw);
+                // Bare ground: broad patches of lighter and darker grit, washes running through it, a speckle of stones.
+                if (wild > 0.001) c = mix(c, mix(native_a, native_b, patches) * (0.9 + 0.2 * noise(p * 11.0)) * photo_detail(sand_albedo, p, 6.0, 1.0), wild);
+                // Sand nobody rakes: windblown, lighter on the rises of its ripples.
+                if (waste > 0.001) c = mix(c, mix(waste_a, waste_b, patches) * (0.93 + 0.14 * noise(p * 5.0)) * photo_detail(sand_albedo, p, sand_tile * 1.6, 1.0), waste);
+            }
             vec3 look = normalize(world_pos - CAMERA_POSITION_WORLD);
             // The collar: the fringe's band round each green (painted with the fairway), mown as one ring between the two.
             float collar = f * (1.0 - g) * smoothstep(0.03, 0.2, textureLod(mask, uv, 1.5).g);
@@ -135,7 +165,7 @@ public static class TerrainGround
             // Only the finest grass that's showing is sampled for bumps: rough, then fairway, then green, then sand.
             vec3 bump = vec3(0.5, 0.5, 1.0);
             if (s > 0.5) { if (slid > 0.5) bump = photo_bump(face_normal, p, 2.3); else bump = photo_bump(sand_normal, p, sand_tile); }
-            else if (bare < 0.999) { if (mown > 0.5) bump = photo_bump(fine_normal, p, mix(fair_look.x, green_look.x, g)); else bump = photo_bump(grass_normal, p, rough_look.x); }
+            else if (bare < 0.999) { if (mown > 0.5) bump = photo_bump(fine_normal, p, mix(fair_look.x, green_look.x, g)); else if (grit > 0.5) bump = photo_bump(sand_normal, p, 6.0); else bump = photo_bump(grass_normal, p, rough_look.x); }
             float open_water = w * (1.0 - pond);
             NORMAL_MAP = mix(bump, water_normal(p, TIME), open_water);
             NORMAL_MAP_DEPTH = mix(mix(mix(mix(rough_look.z, fair_look.z, f), green_look.z, g), 0.8, s), 1.0, w) * (1.0 - w * pond) * (1.0 - 0.85 * path);
@@ -167,6 +197,17 @@ public static class TerrainGround
         var (mask, cut) = BuildMask(course, terrain);
         material.SetShaderParameter("mask", mask);
         material.SetShaderParameter("cut", cut);
+        if (NativeMask(course, terrain) is { } wild)
+        {
+            material.SetShaderParameter("native_mask", wild);
+            material.SetShaderParameter("native_on", 1f);
+            foreach (var (name, kind) in new[] { ("native", NativeGround.Desert), ("straw", NativeGround.PineStraw), ("waste", NativeGround.Sand), ("marsh", NativeGround.Marsh) })
+            {
+                var (a, b) = Scenery.Look.Ground(kind);
+                material.SetShaderParameter(name + "_a", Scenery.ColorOf(a));
+                material.SetShaderParameter(name + "_b", Scenery.ColorOf(b));
+            }
+        }
         material.SetShaderParameter("deep_a", Scenery.DeepRough); material.SetShaderParameter("deep_b", Scenery.DeepRoughAlt);
         material.SetShaderParameter("mask_origin", new Vector2((float)area.Min.X, (float)area.Min.Z));
         material.SetShaderParameter("mask_size", new Vector2((float)(area.Max.X - area.Min.X), (float)(area.Max.Z - area.Min.Z)));
@@ -387,6 +428,42 @@ public static class TerrainGround
             return ImageTexture.CreateFromImage(image);
         }
         return (Texture(data), Texture(cut));
+    }
+
+    /// <summary>
+    /// Where the ground is neither grass nor golf's (null on a course that is grass throughout), as
+    /// <see cref="Hole.LieAt"/> has it. Red: the desert floor, which is everywhere but the turf (the grass the map
+    /// marks out, or failing that the ground near the fairways, tees and greens). Green, blue and alpha: the woods'
+    /// pine straw (not where the map marks grass), sand and marsh the map marks.
+    /// </summary>
+    private static ImageTexture? NativeMask(Course course, Terrain terrain)
+    {
+        var hole = course.Holes[0];
+        if (hole.Native == NativeGround.Grass && hole.NativeAreas.Count == 0) return null;
+        var area = terrain.Area;
+        int w = (int)Math.Ceiling((area.Max.Z - area.Min.Z) / Texel), h = (int)Math.Ceiling((area.Max.X - area.Min.X) / Texel);
+        var data = new byte[w * h * 4];
+        foreach (var patch in hole.NativeAreas)
+            if (patch.Kind is NativeGround.PineStraw or NativeGround.Sand or NativeGround.Marsh)
+                Rasterize(patch.Shape, area, w, h, data, patch.Kind == NativeGround.PineStraw ? 1 : patch.Kind == NativeGround.Sand ? 2 : 3);
+        if (hole.Native != NativeGround.Grass || hole.Turf.Count > 0)
+        {
+            var turf = hole.Turf.Count > 0
+                ? hole.Turf
+                : hole.Fairways.Concat(hole.Tees).Concat(hole.Greens).Select(s => Scenery.Grown(s, Hole.NativeFrom))
+                    .Concat(course.Holes.Select(x => (Shape)new Ellipse(x.Tee, Hole.TeeBoxRadius + Hole.NativeFrom, Hole.TeeBoxRadius + Hole.NativeFrom)));
+            foreach (var s in turf) Rasterize(s, area, w, h, data, 0);
+            bool desert = hole.Native != NativeGround.Grass;
+            for (int k = 0; k < data.Length; k += 4)
+            {
+                byte beyond = (byte)(255 - data[k]);
+                data[k] = desert ? beyond : (byte)0;
+                if (hole.Turf.Count > 0) data[k + 1] = Math.Min(data[k + 1], beyond);   // grass the map marks isn't the woods' floor
+            }
+        }
+        var image = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
+        image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
     }
 
     /// <summary>Adds a shape's coverage (0-255, anti-aliased) to one channel, keeping the larger value.</summary>

@@ -44,14 +44,18 @@ public static class OsmCourse
 
     private sealed record Relation(long Id, List<(long Ref, string Role)> Members, Dictionary<string, string> Tags);
 
-    private sealed record HoleLine(long WayId, int? Ref, int? Par, string Name, List<P2> Route);
+    private sealed record HoleLine(long WayId, int? Ref, int? Par, string Name, List<P2> Route, string Course = "");
 
     /// <param name="trees">Surveyed trees (any that are far outside the course are left out).</param>
-    public static Course Load(Stream osm, string? name = null, ElevationGrid? elevation = null, IReadOnlyList<TreeSurvey.Tree>? trees = null) =>
-        Load(osm, name, elevation, shapeWater: true, trees);
+    /// <param name="part">
+    /// Which of the map's 18-hole courses to play, from 1, where its holes make more than one
+    /// (<see cref="Course.Layouts"/>); 0 plays the map's holes as one course.
+    /// </param>
+    public static Course Load(Stream osm, string? name = null, ElevationGrid? elevation = null, IReadOnlyList<TreeSurvey.Tree>? trees = null, int part = 0) =>
+        Load(osm, name, elevation, shapeWater: true, trees, part);
 
     /// <param name="shapeWater">False leaves ponds as the elevation data has them (tests check the map against them).</param>
-    internal static Course Load(Stream osm, string? name, ElevationGrid? elevation, bool shapeWater, IReadOnlyList<TreeSurvey.Tree>? survey)
+    internal static Course Load(Stream osm, string? name, ElevationGrid? elevation, bool shapeWater, IReadOnlyList<TreeSurvey.Tree>? survey, int part = 0)
     {
         XDocument doc;
         using (var reader = XmlReader.Create(osm, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
@@ -106,7 +110,8 @@ public static class OsmCourse
 
         var notes = new List<string>();
         var lines = holeWays.Select(w => new HoleLine(
-            w.Id, Int(w.Tag("ref")), Int(w.Tag("par")), w.Tag("name") ?? "", w.Nodes.Select(Project).ToList())).ToList();
+            w.Id, Int(w.Tag("ref")), Int(w.Tag("par")), w.Tag("name") ?? "", w.Nodes.Select(Project).ToList(),
+            w.Tag("golf:course:name") ?? w.Tag("golf:course") ?? w.Tag("course") ?? "")).ToList();
 
         var boundary = outlines.Select(a => Poly(a.Ring)).Where(p => p.Points.Count >= 3).ToList();
         // Courses often sit side by side, and a box round one catches its neighbors' holes: only the named course's count.
@@ -151,6 +156,29 @@ public static class OsmCourse
                 return built.Count == 0 ? p : p with { Holes = p.Holes.Concat(built).ToList() };
             })
             .ToList();
+        // The grass a course maps besides its fairways (for a desert course, where the grass ends: see Hole.Turf). A
+        // few patches of it aren't the course's grass mapped; most courses map none.
+        var turf = AreasWhere(t => t.GetValueOrDefault("golf") == "rough" || t.GetValueOrDefault("landuse") == "grass");
+        if (turf.Count < MappedTurfAtLeast) turf.Clear();
+        // Ground the map marks as something other than grass, and golf has no word for: sand that isn't a bunker
+        // (dunes, beaches, washes, waste areas) and marsh. Each keeps the clearings mapped inside it.
+        static NativeGround? NativeKind(Dictionary<string, string> t) => t.ContainsKey("golf") ? null : t.GetValueOrDefault("natural") switch
+        {
+            "sand" or "beach" or "dune" => NativeGround.Sand,
+            "wetland" when t.GetValueOrDefault("wetland") is not ("swamp" or "mangrove") => NativeGround.Marsh,
+            _ => null,
+        };
+        var native = areas
+            .Where(a => NativeKind(a.Tags) != null)
+            .Select(a =>
+            {
+                var outer = Poly(a.Ring);
+                if (outer.Points.Count >= 3 && innerRings.TryGetValue(a.Ring, out var inner))
+                    outer = outer with { Holes = inner.Select(Poly).Where(i => i.Points.Count >= 3 && outer.Contains(i.Points[0])).ToList() };
+                return new NativeArea(NativeKind(a.Tags)!.Value, outer);
+            })
+            .Where(n => n.Shape is Polygon { Points.Count: >= 3 } p && Near(p))
+            .ToList();
         var woods = AreasWhere(t => t.GetValueOrDefault("natural") == "wood" || t.GetValueOrDefault("landuse") == "forest");
         // Buildings (scenery only): the clubhouse and its like, not sheds too small to make out.
         var buildings = AreasWhere(t => t.GetValueOrDefault("building") is { } kind && kind != "no")
@@ -184,6 +212,16 @@ public static class OsmCourse
             if (backwards) notes.Add($"Hole line {l.WayId} was drawn green-to-tee; reversed.");
             return backwards ? l with { Route = Enumerable.Reverse(l.Route).ToList() } : l;
         }).ToList();
+
+        // Two courses mapped as one (36 holes or more): one of them is played, with the other's holes still on the ground.
+        var layouts = Layouts(lines, name);
+        if (part != 0)
+        {
+            if (part < 1 || part > layouts.Count)
+                throw new InvalidDataException(layouts.Count == 0 ? $"The map's holes don't split into courses, so there is no course {part} of them."
+                                                                  : $"The map's holes make {layouts.Count} courses: there is no course {part}.");
+            lines = layouts[part - 1].Lines;
+        }
 
         lines = WithoutSecondCourse(lines, notes);
         var numbered = Renumber(lines, notes);
@@ -248,7 +286,7 @@ public static class OsmCourse
             var frame = Bounds.Of(route.Concat(greens.Where(g => g.Contains(pin)).SelectMany(g => g.Points))).Expand(35);
             return new Hole(n, l.Name, par, tee, pin, aim, fairways, greens, bunkers, allWater, frame)
             {
-                Tees = tees, CartPaths = cartPaths, Bridges = bridges, Boundary = boundary, Route = route,
+                Tees = tees, CartPaths = cartPaths, Bridges = bridges, Boundary = boundary, Route = route, Turf = turf, NativeAreas = native,
             };
         }).ToList();
 
@@ -277,6 +315,7 @@ public static class OsmCourse
         return new Course(courseName, holes)
         {
             SharedLayout = true,
+            Layouts = layouts.Select(l => l.Name).ToList(),
             Extent = extent,
             Woods = woods,
             Buildings = buildings,
@@ -289,9 +328,155 @@ public static class OsmCourse
     }
 
     /// <summary>
-    /// Keeps unique hole numbers; holes with a duplicate or missing number fill the gaps in routing order (the hole
-    /// whose tee is nearest the previous hole's green comes next).
+    /// The 18-hole courses a map's hole lines make, where it has 36 or more (a club with two courses or more, mapped
+    /// under one outline); none if they are one course, or don't make two whole ones. Two ways of numbering are known:
+    /// <list type="bullet">
+    /// <item>1 to 36 (or 54…), each number once: every 18 in turn is a course, numbered from 1. What's left over
+    /// at the end is a course too if it's nine holes or more.</item>
+    /// <item>1 to 18 over again for each course: golfers walk from each green to the next tee, so each course is a
+    /// way round from a hole 1 to a hole 18, and together they are the ways round with the least walking between
+    /// holes. Where the map says which course a hole is of (see <see cref="CourseOf"/>), a way round keeps to one
+    /// course. Lines that are in no whole way round (a par-3 course, a practice hole numbered 19) are in none.</item>
+    /// </list>
+    /// A course is named as the map names it, where its holes say; "Course 2" or "Holes 19-36" where they don't.
     /// </summary>
+    private static List<(string Name, List<HoleLine> Lines)> Layouts(List<HoleLine> lines, string? club = null)
+    {
+        var none = new List<(string, List<HoleLine>)>();
+        if (lines.Count < 36) return none;
+        var byRef = lines.Where(l => l.Ref is >= 1).GroupBy(l => l.Ref!.Value).ToDictionary(g => g.Key, g => g.OrderBy(l => l.WayId).ToList());
+        var courseOf = CourseOf(lines);
+        string Key(HoleLine l) => courseOf.TryGetValue(l.WayId, out var c) ? c.ToLowerInvariant() : "";
+
+        var courses = new List<List<HoleLine>>();
+        var fallback = new List<string>();
+        if (byRef.Count == lines.Count && byRef.Keys.Max() == lines.Count)
+        {
+            for (int from = 1; from <= lines.Count; from += 18)
+            {
+                int to = Math.Min(from + 17, lines.Count), before = from - 1;
+                if (to - before < 9) break;   // (a few odd holes at the end: practice ones, most likely)
+                courses.Add(Enumerable.Range(from, to - before).Select(n => byRef[n][0] with { Ref = n - before }).ToList());
+                fallback.Add($"Holes {from}-{to}");
+            }
+        }
+        else
+        {
+            // Ways round: each hole 1 starts one, and each is carried on from hole to hole. Which of the next number's
+            // lines follows which of this number's is the pairing with the least walking in all, and since that can be
+            // chosen for every pair of numbers apart from the others, the whole is the least walking there can be.
+            // Going from a hole of one named course to a hole of another counts as a walk nobody would make.
+            if (!byRef.TryGetValue(1, out var starts) || starts.Count < 2 || starts.Count > MaxCoursesInAMap) return none;
+            var rounds = starts.Select(l => new List<HoleLine> { l }).ToList();
+            for (int n = 2; n <= 18; n++)
+            {
+                if (!byRef.TryGetValue(n, out var next) || next.Count > MaxCoursesInAMap) return none;
+                var going = rounds.Where(r => r.Count == n - 1).ToList();
+                var named = going.Select(r => r.Select(Key).FirstOrDefault(k => k != "") ?? "").ToList();
+                var follows = LeastWalking(going.Select(r => r[^1]).ToList(), next,
+                    (i, j) => named[i] == Key(next[j]) ? 0 : named[i] == "" || Key(next[j]) == "" ? UnnamedHole : AnotherCourse);
+                for (int i = 0; i < going.Count; i++)
+                    if (follows[i] >= 0) going[i].Add(next[follows[i]]);
+            }
+            // (A way round that had to cross from one named course to another isn't a course.)
+            courses = rounds.Where(r => r.Count == 18 && r.Select(Key).Where(k => k != "").Distinct().Count() <= 1).ToList();
+            fallback = courses.Select((_, i) => $"Course {i + 1}").ToList();
+        }
+        if (courses.Count < 2) return none;
+
+        // Its name: the one its holes agree on, without the club's name in front, unless two courses would share it.
+        var names = courses.Select((c, i) =>
+        {
+            var said = c.Where(l => Key(l) != "").Select(l => courseOf[l.WayId]).ToList();
+            if (said.Count < 3 || said.Select(s => s.ToLowerInvariant()).Distinct().Count() > 1) return fallback[i];
+            string name = said.GroupBy(s => s).OrderByDescending(g => g.Count()).First().Key;
+            if (!string.IsNullOrWhiteSpace(club) && name.Length > club.Length && name.StartsWith(club, StringComparison.OrdinalIgnoreCase))
+                name = name[club.Length..];
+            name = name.Trim(' ', '-', '(', ')', ':', ',');
+            if (name.Length == 0) return fallback[i];
+            return name == name.ToLowerInvariant() ? char.ToUpperInvariant(name[0]) + name[1..] : name;
+        }).ToList();
+        for (int i = 0; i < names.Count; i++)
+            if (names.Count(n => string.Equals(n, names[i], StringComparison.OrdinalIgnoreCase)) > 1) names[i] = fallback[i];
+        return courses.Select((c, i) => (names[i], c)).ToList();
+    }
+
+    /// <summary>
+    /// Added to the walk between a named course's hole and one the map names no course for: a nine-hole short course
+    /// whose holes are all named shouldn't carry on round the back nine of the course beside it, nor that course's front
+    /// nine carry on into the short course.
+    /// </summary>
+    private const double UnnamedHole = 500;
+
+    /// <summary>Added to the walk from a hole of one named course to a hole of another, in world units: further than any course is across.</summary>
+    private const double AnotherCourse = 1e7;
+
+    /// <summary>
+    /// Which course of the club each hole line is of, by its way's id, where the map says. Mappers say it three ways:
+    /// a tag for it (golf:course:name, course), the course's name as the hole's own name on every hole of it
+    /// ("Old Macdonald"), or in front of the hole's number ("Pacific Dunes Hole 5", "Stadium 5", "Sand Valley - 5").
+    /// A hole's own name ("Gotcha") says nothing.
+    /// </summary>
+    private static Dictionary<long, string> CourseOf(List<HoleLine> lines)
+    {
+        static string Tidy(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+        var shared = lines.Where(l => l.Name != "").GroupBy(l => Tidy(l.Name).ToLowerInvariant()).Where(g => g.Count() >= 9).Select(g => g.Key).ToHashSet();
+        var found = new Dictionary<long, string>();
+        foreach (var l in lines)
+        {
+            string name = Tidy(l.Name), course = "";
+            if (l.Course.Trim() != "") course = Tidy(l.Course);
+            else if (shared.Contains(name.ToLowerInvariant())) course = name;
+            else if (l.Ref != null)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(name, @"^(.*?)[\s\-–:,]*(?:\bhole\b)?[\s#]*(\d+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (m.Success && int.TryParse(m.Groups[2].Value, out int n) && n == l.Ref) course = m.Groups[1].Value.Trim();
+            }
+            if (course != "") found[l.WayId] = course;
+        }
+        // (One hole called "Lucky 7" isn't a course: a name counts when a few holes carry it.)
+        foreach (var few in found.GroupBy(f => f.Value.ToLowerInvariant()).Where(g => g.Count() < 3).SelectMany(g => g).ToList())
+            found.Remove(few.Key);
+        return found;
+    }
+
+    /// <summary>Fewer mapped areas of rough and grass than this aren't a course's grass mapped.</summary>
+    private const int MappedTurfAtLeast = 9;
+
+    /// <summary>More courses than this under one outline isn't a club: it's a map that can't be made sense of this way.</summary>
+    private const int MaxCoursesInAMap = 6;
+
+    /// <summary>
+    /// Which of <paramref name="to"/> each of <paramref name="from"/> is followed by (-1 = none: there are fewer to go
+    /// to), each of <paramref name="to"/> following one at most, with the least walking from green to tee in all.
+    /// </summary>
+    private static int[] LeastWalking(List<HoleLine> from, List<HoleLine> to, Func<int, int, double>? more = null)
+    {
+        var best = new int[from.Count];
+        var trial = new int[from.Count];
+        Array.Fill(best, -1);
+        double least = double.MaxValue;
+        int pairs = Math.Min(from.Count, to.Count);
+        void Try(int i, int paired, double walked)
+        {
+            if (walked >= least) return;
+            if (i == from.Count)
+            {
+                if (paired == pairs) { least = walked; trial.CopyTo(best, 0); }
+                return;
+            }
+            for (int j = 0; j < to.Count; j++)
+            {
+                if (Array.IndexOf(trial, j, 0, i) >= 0) continue;
+                trial[i] = j;
+                Try(i + 1, paired + 1, walked + from[i].Route[^1].DistanceTo(to[j].Route[0]) + (more?.Invoke(i, j) ?? 0));
+            }
+            if (from.Count - i > pairs - paired) { trial[i] = -1; Try(i + 1, paired, walked); }
+        }
+        Try(0, 0, 0);
+        return best;
+    }
+
     /// <summary>
     /// Sometimes a second course is inside the same outline (a par-3 course at a resort), so with more than 18 lines some
     /// numbers are there twice. Golfers walk from each green to the next tee: starting from the highest number there's

@@ -8,6 +8,14 @@
   makes them downloadable. Use find-course.ps1 to get the box. Making a course again raises its version, which is how
   players get offered the update.
 
+  A club's two courses mapped as one (36 holes or more) are made as two: courses/<Id> plays the first 18 and
+  courses/<Id>-2 the second, each with the whole map on the ground.
+
+  A course is drawn as the part of the world it's in (its turf, the land around it, its light), worked out from where
+  it is. -Region names another for the course on a boundary, or one known for looking unlike its surroundings:
+  southeast, lowcountry, tropical, northeast, plains, mountain, desert, california, pacific-northwest, boreal, hawaii
+  or links. A region set this way stays when the course is made again without it.
+
   Elevation and trees come from USGS surveys, so outside the United States use -NoElevation -NoTrees (the course is
   then flat, with trees planted at random that a ball passes through). Trees need Python and download several hundred
   MB of lidar; without them the course still plays, with planted trees (-NoTrees). The lidar is only needed to find the
@@ -30,6 +38,7 @@ param(
     [string]$PublicName = "",                   # the name to publish it under, if not the mapped one
     [string]$Place = "",
     [string]$Description = "",
+    [string]$Region = "",                       # only to overrule the one its place gives (see above)
     [string]$Out = "$PSScriptRoot/../courses",
     [switch]$NoElevation,
     [switch]$NoTrees,
@@ -111,12 +120,18 @@ try {
     $version = if (Test-Path $manifest) { (Get-Content -Raw $manifest | ConvertFrom-Json).version + 1 } else { 1 }
     $shownName = if ($PublicName) { $PublicName } else { $Name }
     $entries = [ordered]@{ id = $Id; name = $shownName; place = $Place; description = $Description; version = $version }
+    if (-not $Region -and (Test-Path $manifest)) { $Region = "$((Get-Content -Raw $manifest | ConvertFrom-Json).region)" }
+    if ($Region) { $entries.region = $Region.ToLowerInvariant() }
     # The course's own scenery (stone bridges, azalea beds: see CourseLandmarks.cs) is hand-made, so it's kept in
     # tools/landmarks and put into the manifest each time the course is made.
     $landmarks = "$PSScriptRoot/landmarks/$Id.json"
     if (Test-Path $landmarks) { $entries.landmarks = Get-Content -Raw $landmarks | ConvertFrom-Json }
     $text = $entries | ConvertTo-Json -Depth 8
     [System.IO.File]::WriteAllText("$work/course.json", $text)
+
+    # A map of two courses (36 holes) makes two: this folder plays the first 18, and the second goes in <Id>-2 beside it.
+    dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- split $work ([System.IO.Path]::GetFullPath($Out)) --same-version
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't split the course's holes into its two courses, so $folder hasn't been changed." }
 
     Write-Host ""
     dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- check $work

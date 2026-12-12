@@ -899,7 +899,7 @@ public sealed class HoleRound
 
     public static string LieName(Lie lie) => lie switch
     {
-        Lie.OutOfBounds => "Out of bounds", Lie.DeepRough => "Deep rough", Lie.CartPath => "Cart path", _ => lie.ToString(),
+        Lie.OutOfBounds => "Out of bounds", Lie.DeepRough => "Deep rough", Lie.CartPath => "Cart path", Lie.PineStraw => "Pine straw", Lie.Waste => "Waste area", _ => lie.ToString(),
     };
 
     public static string ScoreName(int strokes, int par) => (strokes - par) switch

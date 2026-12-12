@@ -14,8 +14,21 @@ namespace GrimesGolf.Core.Course;
 /// <param name="Place">Where it is ("Moulton, AL"), if that's known.</param>
 /// <param name="Version">Goes up each time the course is published again: the highest version on this PC is the one played.</param>
 /// <param name="SceneryList">The manifest's <c>scenery</c> list, as one text (see <see cref="Scenery"/>).</param>
-public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version, string SceneryList = "", string Landmarks = "")
+/// <param name="Part">
+/// Which of the map's 18-hole courses this is, from 1, where the map holds two (<see cref="Course.Layouts"/>); 0 = the
+/// map is one course. <c>tools/make-course.ps1</c> makes a folder for each.
+/// </param>
+/// <param name="Layout">What that part is called ("Holes 19-36"), for the name on the course list.</param>
+/// <param name="RegionName">
+/// The manifest's <c>region</c> ("lowcountry"), for a course that shouldn't look like where it is; without one the
+/// region is worked out from the course's latitude and longitude (<see cref="Regions.Of"/>).
+/// </param>
+public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version, string SceneryList = "", string Landmarks = "",
+    int Part = 0, string Layout = "", string RegionName = "")
 {
+    /// <summary>The name players see: the course's, and which of its 18s this is if it's one of two.</summary>
+    public string ShownName => Part == 0 || Layout.Length == 0 ? Name : $"{Name}: {Layout}";
+
     /// <summary>
     /// The scenery packs the course is drawn with, each at a version or newer: <c>"scenery": ["trees-southeast@1"]</c> in
     /// the manifest. They're shared by every course and downloaded apart from it (<see cref="SceneryStore"/>); without
@@ -29,7 +42,7 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     public const string HorizonFile = "horizon.dem", HorizonCoverFile = "horizon.cover";
 
     /// <summary>The name on the course list, and the one saved rounds and online lobbies know the course by.</summary>
-    public string Title => Place == null ? Name : $"{Name} ({Place})";
+    public string Title => Place == null ? ShownName : $"{ShownName} ({Place})";
 
     public static bool ValidId(string? id) => id != null && IdPattern().IsMatch(id);
 
@@ -55,7 +68,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
                 : [];
             // (The course's own scenery, as written: see CourseLandmarks.)
             string landmarks = root.TryGetProperty("landmarks", out var marks) && marks.ValueKind == JsonValueKind.Object ? marks.GetRawText() : "";
-            return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version, string.Join(",", scenery), landmarks);
+            int part = root.TryGetProperty("part", out var p) && p.TryGetInt32(out int which) && which > 0 ? which : 0;
+            return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version, string.Join(",", scenery), landmarks,
+                part, part == 0 ? "" : Text("layout") ?? $"Course {part}", Text("region") ?? "");
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -70,9 +85,22 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     internal Course Load(bool ground, bool trees, bool shapeWater)
     {
         using var map = File.OpenRead(Path.Combine(Folder, MapFile));
-        var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null);
+        var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null, Part);
+        var region = Regions.Parse(RegionName) ?? (course.Frame is { } at
+            ? Regions.Of(at.Lat0, at.Lon0, (course.Terrain?.Datum ?? 0) * Units.WorldToFeet) : Region.Southeast);
+        // Where the region's unwatered ground isn't grass, it's a lie of its own on every hole; so is the floor of
+        // the woods where that is pine straw (after the sand and marsh the map marks, which are that anywhere).
+        var look = Regions.Look(region);
+        bool straw = look.Woods != NativeGround.Grass && course.Woods.Count > 0;
+        if (look.Native != NativeGround.Grass || straw)
+        {
+            var areas = course.Holes.Count == 0 || !straw ? null
+                : course.Holes[0].NativeAreas.Concat(course.Woods.Select(w => new NativeArea(look.Woods, w))).ToList();
+            course = course with { Holes = course.Holes.Select(h => h with { Native = look.Native, NativeAreas = areas ?? h.NativeAreas }).ToList() };
+        }
         return course with
         {
+            Region = region,
             Horizon = new Lazy<Horizon?>(LoadHorizon),
             Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(Landmarks, frame) : CourseLandmarks.None,
         };

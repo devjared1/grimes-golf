@@ -251,7 +251,7 @@ public sealed class CourseStore(HttpClient http, string catalogUrl, string folde
             foreach (var file in PackFiles.Where(f => File.Exists(Path.Combine(pack.Folder, f))))
                 archive.CreateEntryFromFile(Path.Combine(pack.Folder, file), file, CompressionLevel.Optimal);
         byte[] bytes = File.ReadAllBytes(path);
-        return new CatalogCourse(pack.Id, pack.Name, pack.Place, pack.Description, pack.Version, name, bytes.Length,
+        return new CatalogCourse(pack.Id, pack.ShownName, pack.Place, pack.Description, pack.Version, name, bytes.Length,
             Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), course.Holes.Count, course.Holes.Sum(h => h.Par), (int)Math.Round(course.Holes.Sum(h => h.LengthYards)));
     }
 

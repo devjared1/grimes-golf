@@ -1,0 +1,229 @@
+# Plan: courses that look like where they are
+
+Two goals, which share most of their groundwork:
+
+1. **Regions.** A course in Alaska shouldn't look like one in Alabama: its trees, turf, the land around it, its
+   light and its sounds should come from where it is.
+2. **Signature landmarks.** The handful of things a famous hole is known for: a stone bridge and azaleas, a
+   grandstand that cheers and boos, a lone cypress over the ocean, palmettos behind a green.
+
+Regions are automatic and apply to every course. Landmarks are hand-made, a course at a time.
+
+## Progress
+
+- **Done: a region for every course** (R0, the first half). `Region` and `Regions.Of` in `Region.cs`: twelve regions,
+  chosen when a course loads from its latitude, longitude and height, so no course needed making again. In place of
+  the ecoregion grid in 1.1 it is a few straight lines and a rough southern coastline: right for most courses and
+  wrong for some near a line, which is what `"region"` in `course.json` (`make-course.ps1 -Region`) is for.
+  `CourseTool regions <folder>` lists every course's region, to find those. The grid is still the better answer if
+  the lines turn out to need many overrides.
+- **Done: region palettes** (R1): turf and rough colors, the colors of the land around, haze, and the sun's height
+  from latitude. They are numbers in `Regions.Build`, moved from the Southeast's, and want tuning by eye a region at
+  a time. The Low preset's photographed sky keeps its own sun.
+- **Done: the desert floor** (R2, the first native area). In the Desert region the ground beyond the grass is a
+  lie of its own (`Lie.Native`, "Desert"): hard-packed grit that a ball bounces and runs on, tunable like the other
+  surfaces, drawn as bare ground with no grass blades. The grass is what the map marks as rough or grass, where a
+  course maps it (most desert courses do); otherwise it runs 30 m out from fairways, tees and greens.
+- **Done: pine straw, waste sand and marsh** (R2). Three more lies, each tunable. Pine straw is the floor of the
+  woods a map marks, in the Southeast and Lowcountry, beyond the first cut and not where the map marks grass. Waste
+  sand (`natural=sand`, `beach`, `dune` that isn't a bunker) and marsh (`natural=wetland`) are what the map marks,
+  in any region, right up to the fairway's edge. `fetch-osm-course.ps1` now keeps sand and wetland; courses fetched
+  before it have none until they are made again.
+- **Not yet in R2:** rock and brush standing on the desert floor, and marram or wiregrass on the sand; a texture of
+  its own for each (they borrow the sand and grass photos); the flat ground of a course without elevation data and
+  the iPad still draw every native ground as grass.
+- **Not yet:** tree packs in their own folders and `make-course.ps1` writing `scenery` (the rest of R0: it changes
+  nothing until a second pack exists, so it goes with R4), and everything from R3 on.
+
+## Where things stand
+
+| Area | Today | What's missing |
+|---|---|---|
+| Where a course is | `CoursePack.Place` ("Moulton, AL") and `Course.Frame` (latitude, longitude) | Nothing turns that into a region |
+| Trees | Lidar survey gives each tree's place, height and crown, never its species. `TreeCatalog.Choose` picks a species by a hash of position; conifer or broadleaf is guessed from how slender the crown is | Seven species, all north Alabama (loblolly and shortleaf pine, redcedar, sweetgum, tulip poplar, water oak, white oak). No palms, cypress, spruce, aspen, saguaro |
+| Tree packs | One, `trees-southeast`. `ModelTrees` reads one fixed folder, `res://scenery/trees/` | A second pack would land in the same folder. `make-course.ps1` never writes `scenery`, so only Deer Run asks for the pack |
+| Turf | Colour constants in `Scenery.cs` and one texture set | The same green everywhere |
+| Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean |
+| Sky | `SkyDome`, changed only by the weather setting | Same sun and haze at every latitude |
+| Landmarks | `CourseLandmarks`: stone bridges and azalea beds, from `tools/landmarks/<id>.json` (Georgia Pines only) | Only those two kinds. No way to place any other object, a named tree, or a crowd |
+| Sound | Club, landing and crowd-reaction clips | No ambience at all; crowd reactions aren't tied to a place on the course |
+
+## Part 1: regions
+
+### 1.1 Decide each course's region
+
+A `region` in `course.json`, written by `make-course.ps1`, chosen from the course's latitude and longitude.
+
+- **Source:** the EPA's ecoregion map of North America (public domain, covers Alaska; Hawaii is one region by
+  itself). Its Level II areas, about 50, are grouped by a table in the repo into about a dozen *game* regions.
+  The lookup is a small grid file made once and kept in `tools/regions/`, so making a course needs no new download.
+- **Game regions to start with:** Southeast pine and hardwood · Lowcountry and Gulf coast · Florida and tropics ·
+  Northeast and Great Lakes hardwood · Prairie and plains · Rocky Mountain conifer · Desert Southwest ·
+  California coast and oak · Pacific Northwest · Boreal (Alaska, northern Maine and Minnesota) · Hawaii ·
+  Links (treeless coast, British Isles).
+- **Override:** a `Region` column in the course list CSV and a `-Region` switch, for the course that sits on a
+  boundary or is known for looking unlike its surroundings.
+- Courses already made get their region from a one-off pass over `courses/*/course.json`: no re-fetching.
+
+A region is one record (`Region.cs` in Core, data in a JSON file) holding everything below: its tree pack and
+species mix, turf palette, land-cover palette, sky numbers, ambience.
+
+### 1.2 Trees
+
+1. **Let packs live side by side.** Each pack gets its own folder (`scenery/trees/<pack>/trees.json`) and
+   `ModelTrees` loads the catalog of the course's region. Needed before a second pack can exist.
+2. **`make-course.ps1` writes `scenery`** from the region, so every course asks for its pack.
+3. **More packs, through the existing Blender pipeline** (`tools/trees`), each about 6 to 8 species:
+
+   | Pack | Species |
+   |---|---|
+   | `trees-southeast` (exists) | loblolly, shortleaf, redcedar, sweetgum, tulip poplar, water oak, white oak |
+   | `trees-coastal-south` | live oak with moss, sabal palmetto, slash pine, southern magnolia, bald cypress, wax myrtle |
+   | `trees-tropical` | coconut palm, royal palm, banyan, monkeypod, ironwood |
+   | `trees-northeast` | sugar maple, red oak, white pine, hemlock, paper birch, beech |
+   | `trees-mountain` | ponderosa pine, lodgepole, Douglas fir, Engelmann spruce, quaking aspen, cottonwood |
+   | `trees-desert` | saguaro, palo verde, mesquite, ocotillo, Joshua tree, fan palm |
+   | `trees-pacific` | Monterey cypress, Monterey pine, coast live oak, eucalyptus, redwood, Sitka spruce |
+   | `trees-boreal` | black spruce, white spruce, paper birch, tamarack, balsam poplar |
+
+   Palms and cacti need a new generator in `treegen.py` (a trunk and a crown of fronds; ribbed columns), and a new
+   shape in `TreeShape` so a ball meets them properly: a palm is a bare trunk with a small crown, which is very
+   different to play under than an oak.
+4. **A better guess at which species.** Position hash today. Cheap improvements, in order:
+   - `horizon.cover` already says evergreen or deciduous forest at 30 m: use it beside the crown's slenderness.
+   - Height: nothing in a region's mix should be drawn taller than the species grows.
+   - Wet ground (beside mapped water, NLCD wetland): the region's wet species (bald cypress, cottonwood, tamarack).
+   - Later, if wanted: the US Forest Service publishes maps of which species grow where across the lower 48
+     (250 m cells). Sampled once per course at make time, it would set the mix per course instead of per region.
+     Worth checking what it covers and its licence before counting on it.
+
+### 1.3 Turf and the ground between holes
+
+- **Palette per region** in place of the constants in `Scenery.cs`: deep green bentgrass in the north, brighter
+  bermuda in the south, browned-off fescue rough on links and the plains.
+- **What isn't mown isn't always grass.** Outside fairway, green and tee everything is rough today. With a
+  region, ground that the land cover calls shrub or barren (and OpenStreetMap's `natural=sand`, `scrub`,
+  `heath`, `beach`, `wetland`) becomes a native area: desert floor with rock and brush, dune sand with marram
+  grass, pine straw under southeastern pines, marsh grass in the Lowcountry. This is a new lie in play, so it
+  needs a line in the physics tuning as well as a texture.
+- Two or three more ground texture sets (desert, dune sand, pine straw) alongside the four in `assets/ground/`.
+
+### 1.4 The land around, and the ocean
+
+- **Palette per region for `HorizonGround.ColorOf`**: the same "grass" class is green in Ohio and straw in Nevada.
+- **Snow and treeline:** above a height that depends on latitude, forest thins to rock and then snow. Makes
+  mountain courses and Alaska read at once, from data already in `horizon.dem`.
+- **An ocean.** Where the land around ends in sea, draw a real water surface to the horizon (swell, a line of
+  surf where it meets the shore from the elevation data) in place of a flat blue patch. This is the largest
+  single piece for Pebble Beach, Kiawah, Bandon and Whistling Straits.
+- **Coverage beyond the lower 48.** `fetch-horizon.ps1` reads the CONUS land-cover service. Alaska and Hawaii
+  have their own NLCD products; the rest of the world would use the Copernicus 30 m elevation model and ESA
+  WorldCover 10 m land cover, mapped onto the same `LandCover` classes. Both are free to use with attribution.
+
+### 1.5 Sky, light and sound
+
+- **Sun height from latitude** (and a low, long-shadowed sun in Alaska), haze by region (humid Southeast, clear
+  desert), in `SkyDome`'s uniforms.
+- **Ambience:** one loop per region (songbirds and cicadas, surf and gulls, wind over open ground, desert quiet),
+  under the existing clips. The sound pack's `course_ambience.wav` and `wind.wav` are a start but are 20 s and
+  don't loop cleanly; they need making again as loops.
+
+## Part 2: signature landmarks
+
+### 2.1 One way to place anything
+
+`tools/landmarks/<id>.json` grows from two lists into a general description, still in latitude and longitude and
+still carried in `course.json`:
+
+```json
+{
+  "stoneBridges": [[33.5021, -82.0226]],
+  "azaleas": [[[33.50, -82.02], "..."]],
+  "props":  [{ "kind": "grandstand", "at": [35.057, -89.779], "facing": 140, "seats": 400, "crowd": true }],
+  "trees":  [{ "species": "monterey-cypress", "at": [36.5665, -121.9498], "height": 9, "lean": 15 }],
+  "areas":  [{ "kind": "palmetto", "ring": ["..."], "count": 30 }],
+  "clear":  [["a ring where the surveyed trees are taken out"]]
+}
+```
+
+- **`props`**: an object from a shared library at a place, facing a way.
+- **`trees`**: a named tree of a named species, replacing whatever the survey has there. This is the lone cypress.
+- **`areas`**: fill a ring with something: flower beds (azaleas become one kind of several), a stand of one
+  species whatever the region says, native grass.
+- **`clear`**: remove surveyed trees where the lidar saw a grandstand or a building as one.
+
+### 2.2 The prop library
+
+A `landmarks` scenery pack, shared by every course, made in Blender like the trees: stone arch bridge (exists in
+code), grandstand in three sizes, hospitality tent, leaderboard, TV tower, rope line with stakes, lighthouse,
+windmill, covered bridge, a few clubhouse styles to stand in for the single extruded building. A ball should hit
+the big ones, so each carries a simple shape for play, as trees do.
+
+### 2.3 Crowds that react
+
+- **Seeing them:** spectators as a few hundred instanced low-detail figures in the seats and along rope lines
+  (one `MultiMesh`, a few idle motions offset per figure). Close to free to draw.
+- **Hearing them:** each crowd is a place on the course, so its sound comes from there. The game already knows
+  how a shot ended; a crowd within earshot of where the ball finished reacts:
+
+  | What happened | Reaction |
+  |---|---|
+  | Holed out, or inside a few feet | Roar, figures stand |
+  | On the green | Applause, scaled by how close |
+  | Missed the green | Groan |
+  | In the water | The boo (it's what the hole at TPC Southwind is asked for) |
+  | Between shots | Murmur |
+
+  The existing `Clap`, `Applause` and `Cheer` clips cover the top half; the sound pack's
+  `disappointed_reaction` needs wiring in, and a murmur loop needs making.
+- **A setting** to play any course with or without its crowds ("Tournament day").
+
+### 2.4 Placing them without typing coordinates
+
+Hand-writing latitude and longitude is what will keep landmarks to one course. A development-build **landmark
+editor**: fly the camera over the course, pick a prop, click the ground, turn and nudge it, save. It writes
+`tools/landmarks/<id>.json`. Without this, each course is an evening of trial and error; with it, minutes.
+
+### 2.5 The four examples
+
+| Hole | Needs | From |
+|---|---|---|
+| Georgia Pines 12: bridge and azaleas | Already there (stone bridge, azalea beds). Better with dogwood and tall loblolly behind the green | 2.1 `areas`, 1.2 |
+| TPC Southwind 16: grandstands that cheer and boo | Grandstand prop, crowd figures, reactions | 2.2, 2.3 |
+| Pebble Beach 7: lone cypress and ocean view | A named Monterey cypress, the ocean, cliff edge from the elevation data, the Pacific pack | 2.1 `trees`, 1.4, 1.2 |
+| Kiawah Island: backdrop and palmettos | Lowcountry region (palmettos, live oaks, marsh), dunes as native area, the Atlantic | 1.1 to 1.4 |
+
+Kiawah is in South Carolina, so by its place it gets the Lowcountry look. If the wish is for it to look
+Hawaiian, that is the region override in 1.1: one word in the course list.
+
+## Order of work
+
+Sizes are rough: S a day or two, M about a week, L two or more.
+
+| Step | What | Size | What it gives |
+|---|---|---|---|
+| R0 | `region` in `course.json`; the lookup grid; packs in their own folders; `make-course.ps1` writes `scenery`; one pass over existing courses | S | Nothing visible; everything after needs it |
+| R1 | Region palettes: turf, land around, sky and sun height | S | Every course changes at once, with no new art. The cheapest big win |
+| R2 | Native areas (desert, dunes, pine straw, marsh) as ground and as a lie | M | Desert and links courses stop being green wall to wall |
+| R3 | The ocean, surf line, snow and treeline | M | Coastal and mountain courses |
+| R4 | Tree packs, two at a time: coastal south and Pacific first (they serve the examples), then mountain, northeast, desert, boreal, tropical. Palm and cactus generators and play shapes | L | The trees are right |
+| L1 | General landmark schema; named trees and areas; the landmark editor | M | Lone cypress, palmetto stands, any course's flower beds |
+| L2 | The prop pack; grandstands, crowds and their reactions | L | Tournament holes |
+| R5 | Ambience loops per region | S | It sounds like the place |
+| R6 | Coverage beyond the lower 48 for the land around | M | Alaska, Hawaii, abroad |
+
+R0 and R1 first: together they are a few days and answer the Alaska and Alabama question for all 400-odd courses.
+After that the tree packs and the landmark work don't depend on each other and can go in either order.
+
+## Open questions
+
+1. **How many regions?** A dozen is proposed. Fewer is less art; more is truer. The tree packs are the cost.
+2. **Species data:** is a per-region mix enough, or is the Forest Service's species map worth the extra step?
+   Suggest regions first and looking at the result.
+3. **Published under other names.** Georgia Pines is a real course under another name. Landmarks make a course
+   more recognisable, which is the point, but it is also what the renaming was for. Worth deciding how close is
+   too close before making many; keep logos, signs and real names out of the prop pack either way.
+4. **iPad:** more species and crowds cost memory. The Low preset already swaps to simpler trees; crowds would be
+   off there.
+5. **Seasons** (autumn colour, dormant bermuda, snow on the course) aren't in this plan. The region record is
+   the natural place for them later.

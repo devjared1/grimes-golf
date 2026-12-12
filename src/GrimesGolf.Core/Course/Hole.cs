@@ -5,7 +5,21 @@ namespace GrimesGolf.Core.Course;
 /// cut beside the fairways, tees and greens, and <see cref="DeepRough"/> everything further out. A ball that stops on
 /// a <see cref="CartPath"/> gets free relief (<see cref="HoleRound"/>), so it's never played from there.
 /// </summary>
-public enum Lie { Tee, Fairway, Fringe, Rough, DeepRough, Green, Bunker, Water, OutOfBounds, CartPath }
+public enum Lie
+{
+    Tee, Fairway, Fringe, Rough, DeepRough, Green, Bunker, Water, OutOfBounds, CartPath,
+    /// <summary>The desert floor: what a desert course's ground is where nobody waters it (<see cref="NativeGround"/>).</summary>
+    Desert,
+    /// <summary>Under the pines: a bed of fallen needles over firm ground.</summary>
+    PineStraw,
+    /// <summary>Sand that isn't a bunker: dunes, washes and waste areas, as the map marks them.</summary>
+    Waste,
+    /// <summary>Marsh: wet ground under tall grass.</summary>
+    Marsh,
+}
+
+/// <summary>A patch of ground the map marks as something other than grass (<see cref="Hole.NativeAreas"/>).</summary>
+public sealed record NativeArea(NativeGround Kind, Shape Shape);
 
 /// <summary>A ground point in world units, in the same frame as <see cref="FlightPoint"/>: X forward from the tee, Z right.</summary>
 public readonly record struct P2(double X, double Z)
@@ -219,6 +233,45 @@ public sealed record Hole(
     /// <summary>The mapped hole line, tee to pin (dog-leg points included), if known.</summary>
     public IReadOnlyList<P2>? Route { get; init; }
 
+    /// <summary>What the ground is beyond the turf (<see cref="RegionLook.Native"/>): grass unless the course's region says otherwise.</summary>
+    public NativeGround Native { get; init; }
+
+    /// <summary>
+    /// The grass the map marks out besides the fairways (its rough, and any other watered grass), where a course maps
+    /// it: with <see cref="Native"/> ground, what's outside these is the native ground. Empty where it isn't mapped,
+    /// and then the grass is taken to run <see cref="NativeFrom"/> out from the fairways, tees and greens.
+    /// </summary>
+    public IReadOnlyList<Shape> Turf { get; init; } = Array.Empty<Shape>();
+
+    /// <summary>How far the watered grass runs from fairways, tees and greens where the map doesn't say, m.</summary>
+    public const double NativeFrom = 30;
+
+    /// <summary>
+    /// Whether a point that's on no mown or built surface is on grass (rough) and not on native ground. Always, where
+    /// the native ground is grass.
+    /// </summary>
+    public bool OnTurf(P2 p)
+    {
+        if (Native == NativeGround.Grass) return true;
+        if (Turf.Count > 0) return Turf.Any(t => t.Box.Contains(p) && t.Contains(p));
+        return p.DistanceTo(Tee) <= TeeBoxRadius + NativeFrom
+            || Fairways.Any(f => Within(f, p, NativeFrom)) || Tees.Any(t => Within(t, p, NativeFrom)) || Greens.Any(g => Within(g, p, NativeFrom));
+    }
+
+    /// <summary>
+    /// Ground the map marks as something else than grass: sand that isn't a bunker and marsh (which are what they are
+    /// right up to the fairway's edge), then the woods whose floor is pine straw where the region's is (which begin
+    /// beyond the first cut, as woods are mapped loosely). The first that holds a point says what it is.
+    /// </summary>
+    public IReadOnlyList<NativeArea> NativeAreas { get; init; } = Array.Empty<NativeArea>();
+
+    /// <summary>The lie a kind of native ground is (deep rough where it's grass).</summary>
+    public static Lie LieOf(NativeGround ground) => ground switch
+    {
+        NativeGround.Desert => Lie.Desert, NativeGround.PineStraw => Lie.PineStraw, NativeGround.Sand => Lie.Waste,
+        NativeGround.Marsh => Lie.Marsh, _ => Lie.DeepRough,
+    };
+
     public bool InBounds(P2 p) => Boundary == null ? Bounds.Contains(p) : Boundary.Any(b => b.Contains(p));
 
     public Lie LieAt(P2 p)
@@ -232,7 +285,14 @@ public sealed record Hole(
         if (p.DistanceTo(Tee) <= TeeBoxRadius || Tees.Any(t => t.Contains(p))) return Lie.Tee;
         if (CartPaths.Any(c => c.Contains(p))) return Lie.CartPath;
         if (Fairways.Any(f => f.Contains(p))) return Lie.Fairway;
-        return InFirstCut(p) ? Lie.Rough : Lie.DeepRough;
+        var mapped = NativeGround.Grass;
+        if (NativeAreas.Count > 0)
+            foreach (var area in NativeAreas)
+                if (area.Shape.Contains(p)) { mapped = area.Kind; break; }
+        if (mapped is NativeGround.Sand or NativeGround.Marsh) return LieOf(mapped);
+        if (InFirstCut(p)) return Lie.Rough;
+        if (mapped != NativeGround.Grass && !(Turf.Count > 0 && Turf.Any(t => t.Contains(p)))) return LieOf(mapped);
+        return OnTurf(p) ? Lie.DeepRough : LieOf(Native);
     }
 
     private bool InFirstCut(P2 p) =>

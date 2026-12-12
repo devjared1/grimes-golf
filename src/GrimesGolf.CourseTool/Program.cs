@@ -2,6 +2,9 @@ using GrimesGolf.Core.Course;
 
 // Checks course folders and gets them ready to publish (used by tools/make-course.ps1 and tools/publish-courses.ps1):
 //   check <course folder>
+//   split <course folder> <folder of courses> [--same-version]
+//   layouts <folder of courses>
+//   regions <folder of courses>
 //   publish <out folder> <folder of courses>...
 //   merge <out folder> <live catalog.json, or "none"> [id to remove]...
 //   anonymize <map.osm> <name in the map> <name to publish it under>
@@ -10,6 +13,12 @@ switch (args)
 {
     case ["check", var folder]:
         return Check(folder);
+    case ["split", var folder, var root, .. var rest] when rest is [] or ["--same-version"]:
+        return Split(folder, root, bumpVersion: rest.Length == 0);
+    case ["layouts", var root]:
+        return Layouts(root);
+    case ["regions", var root]:
+        return RegionsOf(root);
     case ["publish", var outFolder, .. var roots] when roots.Length > 0:
         return Publish(outFolder, roots);
     case ["merge", var outFolder, var liveCatalog, .. var remove]:
@@ -19,7 +28,7 @@ switch (args)
     case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
         return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
+        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
         return 2;
 }
 
@@ -103,6 +112,107 @@ static int Scenery(string outFolder, string liveCatalog, string id, string versi
     }
 }
 
+// A map of two 18-hole courses (36 holes, see OsmCourse) becomes two course folders: this one plays the first 18, and
+// each of the others gets a folder of its own beside the rest of the courses, <id>-2 and so on, with the same files.
+// A course that is one course, or is split already, is left as it is.
+static int Split(string folder, string root, bool bumpVersion)
+{
+    try
+    {
+        var pack = CoursePack.Read(folder);
+        if (pack.Part != 0) { Console.WriteLine($"{pack.Id}: already one of a split course ({pack.Layout})."); return 0; }
+        IReadOnlyList<string> layouts;
+        using (var map = File.OpenRead(Path.Combine(folder, CoursePack.MapFile))) layouts = OsmCourse.Load(map, pack.Name).Layouts;
+        if (layouts.Count < 2) return 0;
+
+        string manifest = Path.Combine(folder, CoursePack.ManifestFile);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
+        string Write(string id, int part, int version)
+        {
+            json["id"] = id;
+            json["part"] = part;
+            json["layout"] = layouts[part - 1];
+            json["version"] = version;
+            return json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        }
+
+        for (int part = 2; part <= layouts.Count; part++)
+        {
+            string id = $"{pack.Id}-{part}", target = Path.Combine(root, id), fresh = Path.Combine(root, $".new-{id}");
+            int version = 1;
+            try { if (Directory.Exists(target)) version = CoursePack.Read(target).Version + 1; }
+            catch (InvalidDataException) { }
+            if (Directory.Exists(fresh)) Directory.Delete(fresh, recursive: true);
+            Directory.CreateDirectory(fresh);
+            try
+            {
+                foreach (var file in Directory.GetFiles(folder).Where(f => Path.GetFileName(f) != CoursePack.ManifestFile))
+                    File.Copy(file, Path.Combine(fresh, Path.GetFileName(file)));
+                File.WriteAllText(Path.Combine(fresh, CoursePack.ManifestFile), Write(id, part, version));
+                var made = CoursePack.Read(fresh).Load();   // (proves it loads before it replaces anything)
+                if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+                Directory.Move(fresh, target);
+                Console.WriteLine($"{id}: {pack.Name}: {layouts[part - 1]}, {made.Holes.Count} holes, version {version}, in {target}");
+            }
+            finally
+            {
+                if (Directory.Exists(fresh)) Directory.Delete(fresh, recursive: true);
+            }
+        }
+        File.WriteAllText(manifest, Write(pack.Id, 1, pack.Version + (bumpVersion ? 1 : 0)));
+        Console.WriteLine($"{pack.Id}: now {pack.Name}: {layouts[0]} (the map's holes make {layouts.Count} courses).");
+        return 0;
+    }
+    catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Xml.XmlException)
+    {
+        Console.Error.WriteLine($"{folder}: couldn't split this course. {ex.Message}");
+        return 1;
+    }
+}
+
+// Lists the courses with more than 18 holes, and the 18-hole courses each would be split into (changes nothing).
+static int Layouts(string root)
+{
+    var (packs, problems) = CourseLibrary.Find(root);
+    foreach (var problem in problems) Console.Error.WriteLine(problem);
+    foreach (var pack in packs.Where(p => p.Part == 0))
+    {
+        try
+        {
+            using var map = File.OpenRead(Path.Combine(pack.Folder, CoursePack.MapFile));
+            var course = OsmCourse.Load(map, pack.Name);
+            if (course.Holes.Count <= 18) continue;
+            Console.WriteLine($"{pack.Id}: {course.Holes.Count} holes, {(course.Layouts.Count > 1 ? "splits into " + string.Join(", ", course.Layouts) : "doesn't split")}");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or System.Xml.XmlException)
+        {
+            Console.Error.WriteLine($"{pack.Id}: {ex.Message}");
+        }
+    }
+    return 0;
+}
+
+// Lists each course with the region it's drawn as (changes nothing): the place to look for one on the wrong side of a line.
+static int RegionsOf(string root)
+{
+    var (packs, problems) = CourseLibrary.Find(root);
+    foreach (var problem in problems) Console.Error.WriteLine(problem);
+    foreach (var pack in packs)
+    {
+        try
+        {
+            var course = pack.Load(ground: true, trees: false, shapeWater: false);
+            string named = Regions.Parse(pack.RegionName) == null ? "" : " (named in course.json)";
+            Console.WriteLine($"{Regions.Look(course.Region).Name,-28}{pack.Id}  ({pack.Place ?? "?"}){named}");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or System.Xml.XmlException)
+        {
+            Console.Error.WriteLine($"{pack.Id}: {ex.Message}");
+        }
+    }
+    return 0;
+}
+
 static int Check(string folder)
 {
     CoursePack pack;
@@ -119,6 +229,7 @@ static int Check(string folder)
     }
     Console.WriteLine($"{pack.Title}, version {pack.Version}");
     Console.WriteLine($"  {course.Holes.Count} holes, par {course.Holes.Sum(h => h.Par)}, {course.Holes.Sum(h => h.LengthYards):#,0} yd");
+    Console.WriteLine($"  Region: {Regions.Look(course.Region).Name}{(Regions.Parse(pack.RegionName) == null ? "" : " (named in course.json)")}");
     Console.WriteLine($"  Elevation: {(course.Terrain == null ? "none (flat)" : $"yes, {course.Terrain.Datum * Units.WorldToFeet:#,0} ft above sea level")}");
     if (pack.Scenery.Count > 0) Console.WriteLine($"  Scenery packs: {string.Join(", ", pack.Scenery)}");
     Console.WriteLine($"  Trees: {(course.Trees == null ? "not surveyed (the scenery plants its own)" : $"{course.Trees.Count:#,0} surveyed")}");
@@ -129,7 +240,7 @@ static int Check(string folder)
         // The white and red tees: a mapped tee box, or (marked +) one the game makes because none is mapped at that length.
         var tees = TeeBoxes.Colors(h, course.Holes);
         string Tee(TeeOption t) => $"{t.Yards,4:0}{(h.Tees.Any(box => box.Contains(t.At)) || t.At == h.Tee ? " " : "+")}";
-        Console.WriteLine($"  Hole {h.Number,2}: par {h.Par}, {h.LengthYards,4:0} yd, white {Tee(tees[1])}, red {Tee(tees[2])}{(odd ? "   <-- check this par against the scorecard" : "")}");
+        Console.WriteLine($"  Hole {h.Number,2}: par {h.Par}, {h.LengthYards,4:0} yd, white {Tee(tees[1])}, red {Tee(tees[2])}{(h.Name == "" ? "" : $"  \"{h.Name}\"")}{(odd ? "   <-- check this par against the scorecard" : "")}");
     }
     Console.WriteLine($"  Tees: {string.Join(", ", Enum.GetValues<TeeColor>().Select(c => $"{c} {TeeBoxes.Play(course, c).Holes.Sum(h => h.LengthYards):#,0} yd"))}  (+ = no tee box mapped there: the game makes one)");
     if (course.Notes.Count > 0) Console.WriteLine("  What the import fixed or generated:");

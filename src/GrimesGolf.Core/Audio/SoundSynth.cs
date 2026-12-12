@@ -47,9 +47,9 @@ public static class SoundClips
     public static SoundEffect LandingOn(Course.Lie lie) => lie switch
     {
         Course.Lie.Water => SoundEffect.Splash,
-        Course.Lie.Bunker => SoundEffect.LandSand,
+        Course.Lie.Bunker or Course.Lie.Desert or Course.Lie.Waste => SoundEffect.LandSand,
         Course.Lie.Green or Course.Lie.Fringe => SoundEffect.LandGreen,
-        Course.Lie.Rough or Course.Lie.DeepRough or Course.Lie.OutOfBounds => SoundEffect.LandRough,
+        Course.Lie.Rough or Course.Lie.DeepRough or Course.Lie.OutOfBounds or Course.Lie.PineStraw or Course.Lie.Marsh => SoundEffect.LandRough,
         Course.Lie.CartPath => SoundEffect.LandPath,
         _ => SoundEffect.Landing,
     };

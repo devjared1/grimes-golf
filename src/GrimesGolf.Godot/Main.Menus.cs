@@ -49,7 +49,7 @@ public partial class Main
         if (_outcome != null) FinishShot();
         if (_courseMode) { SaveRound(); EnterRange(); }
         _hud.ShowMainMenu(true);
-        var courses = CourseLibrary.All.Select(e => new CourseCard(e.Name, e.Description, e.Pack.Name, e.Pack.Place)).ToList();
+        var courses = CourseLibrary.All.Select(e => new CourseCard(e.Name, e.Description, e.Pack.ShownName, e.Pack.Place)).ToList();
         _hud.MainMenu.Open(ResumeText(), courses, _courseIndex, _settings.Golfers, _settings.SavedPlayers, _settings.Home?.Name, _settings.Setup);
         _hud.MainMenu.SetClosestToPin(_settings.ClosestToPin);
         ShowHomeHistory();

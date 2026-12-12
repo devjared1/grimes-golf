@@ -69,19 +69,8 @@ public static class HorizonGround
         """;
 
     /// <summary>The color each kind of land is drawn (before the shader's shading), chosen to sit with the course's deep rough.</summary>
-    private static Color ColorOf(LandCover c) => c switch
-    {
-        LandCover.Water => new Color(0.05f, 0.11f, 0.13f),
-        LandCover.Developed => new Color(0.25f, 0.30f, 0.20f),
-        LandCover.Barren => new Color(0.40f, 0.36f, 0.27f),
-        LandCover.Forest => new Color(0.045f, 0.105f, 0.035f),
-        LandCover.Evergreen => new Color(0.035f, 0.085f, 0.04f),
-        LandCover.Shrub => new Color(0.15f, 0.24f, 0.09f),
-        LandCover.Grass => new Color(0.23f, 0.33f, 0.12f),
-        LandCover.Crops => new Color(0.31f, 0.34f, 0.15f),
-        LandCover.Wetland => new Color(0.06f, 0.12f, 0.05f),
-        _ => new Color(0.24f, 0.35f, 0.12f),   // pasture, and anything unknown
-    };
+    /// <summary>(The colors are the region's: grass is green in Ohio and straw in Nevada.)</summary>
+    private static Color ColorOf(LandCover c) => Scenery.ColorOf(Scenery.Look.Land(c));
 
     private static bool Wooded(LandCover c) => c is LandCover.Forest or LandCover.Evergreen or LandCover.Wetland;
 
@@ -192,8 +181,10 @@ public static class HorizonGround
         });
         material.SetShaderParameter("cover_origin", new Vector2((float)covered.Min.X, (float)covered.Min.Z));
         material.SetShaderParameter("cover_size", new Vector2((float)(covered.Max.X - covered.Min.X), (float)(covered.Max.Z - covered.Min.Z)));
-        material.SetShaderParameter("deep_a", Scenery.DeepRough);
-        material.SetShaderParameter("deep_b", Scenery.DeepRoughAlt);
+        // (What the course's own ground is at its edge: deep rough, or the native ground where that isn't grass.)
+        bool wild = Scenery.Look.Native != NativeGround.Grass;
+        material.SetShaderParameter("deep_a", wild ? Scenery.ColorOf(Scenery.Look.NativeA) : Scenery.DeepRough);
+        material.SetShaderParameter("deep_b", wild ? Scenery.ColorOf(Scenery.Look.NativeB) : Scenery.DeepRoughAlt);
 
         void Add(ArrayMesh mesh) => parent.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 

@@ -48,6 +48,8 @@ public partial class Main
         _autoNextIn = -1;
         // The range plays the physics as tuned, in fine weather.
         ActivePhysics.SetConditions(null);
+        Scenery.UseRegion(null, _sun);
+        _weather?.SetHaze(1);
         _weather?.Set(Weather.Mild);
         if (wasCourse) ForgetLastShot();
         _hud.SetCourseMode(false);
@@ -290,6 +292,9 @@ public partial class Main
         else
         {
             _course?.QueueFree();
+            // The course's part of the world: its turf, the land around it, its haze and the height of its sun.
+            Scenery.UseRegion(course, _sun);
+            _weather?.SetHaze(Scenery.Look.Haze);
             _course = new CourseWorld(course, round.Hole);
             AddChild(_course);
         }
@@ -845,6 +850,10 @@ public partial class Main
         Lie.Rough => new Color(0.70f, 0.74f, 0.36f),
         Lie.DeepRough => new Color(0.88f, 0.64f, 0.30f),
         Lie.Bunker => new Color(0.94f, 0.85f, 0.62f),
+        Lie.Desert => new Color(0.86f, 0.70f, 0.50f),
+        Lie.PineStraw => new Color(0.80f, 0.52f, 0.30f),
+        Lie.Waste => new Color(0.90f, 0.80f, 0.58f),
+        Lie.Marsh => new Color(0.70f, 0.72f, 0.36f),
         Lie.Water => new Color(0.42f, 0.66f, 0.96f),
         Lie.CartPath => new Color(0.80f, 0.80f, 0.78f),
         _ => UiTheme.Danger,

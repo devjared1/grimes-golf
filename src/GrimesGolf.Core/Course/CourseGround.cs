@@ -31,6 +31,36 @@ public sealed class CourseGround : ITerrainProvider
     /// <summary>The engine surface for a lie, with the current tuning (<see cref="ActivePhysics"/>).</summary>
     public static SurfaceProperties SurfaceFor(Lie lie) => ActivePhysics.SurfaceFor(lie);
 
+    /// <summary>
+    /// Desert floor: hard-packed grit. A ball bounces and runs on it much further than on grass, a little unevenly,
+    /// and doesn't dig in.
+    /// </summary>
+    private static readonly SurfaceProperties DesertFloor = Surfaces.Rough with
+    {
+        Name = "Desert floor", RestitutionScale = 0.95, CraterAngleDegrees = 6, StaticFriction = 0.6, DynamicFriction = 0.55,
+        RollingResistance = 0.2, Firmness = 0.8, RoughnessUnits = 0.035,
+    };
+
+    /// <summary>Pine straw: a thin bed of needles over firm ground. A ball lands softly on it and then slides on further than in rough.</summary>
+    private static readonly SurfaceProperties PineStraw = Surfaces.Rough with
+    {
+        Name = "Pine straw", RestitutionScale = 0.6, CraterAngleDegrees = 14, StaticFriction = 0.5, DynamicFriction = 0.42,
+        RollingResistance = 0.24, Firmness = 0.5, RoughnessUnits = 0.03,
+    };
+
+    /// <summary>Sand nobody rakes (dunes, washes, waste areas): packed harder than a bunker's, so a ball runs a little way on it.</summary>
+    private static readonly SurfaceProperties WasteSand = Surfaces.Sand with
+    {
+        Name = "Waste sand", RestitutionScale = 0.55, CraterAngleDegrees = 18, RollingResistance = 0.6, ImpactDrag = 0.35, Firmness = 0.35,
+        RoughnessUnits = 0.03,
+    };
+
+    /// <summary>Marsh: wet ground under tall grass, where a ball stops almost where it comes down.</summary>
+    private static readonly SurfaceProperties MarshGround = Surfaces.DeepRough with
+    {
+        Name = "Marsh", RestitutionScale = 0.3, CraterAngleDegrees = 32, RollingResistance = 0.9, ImpactDrag = 0.4, Firmness = 0.2,
+    };
+
     /// <summary>The untuned engine surface for a lie (provisional presets; the green is calibrated to stimp 10).</summary>
     public static SurfaceProperties DefaultSurfaceFor(Lie lie) => lie switch
     {
@@ -40,6 +70,10 @@ public sealed class CourseGround : ITerrainProvider
         Lie.DeepRough => Surfaces.DeepRough,
         Lie.Bunker => Surfaces.Sand,
         Lie.CartPath => Surfaces.CartPath,
+        Lie.Desert => DesertFloor,
+        Lie.PineStraw => PineStraw,
+        Lie.Waste => WasteSand,
+        Lie.Marsh => MarshGround,
         _ => Surfaces.Fairway,
     };
 
@@ -53,8 +87,8 @@ public sealed class CourseGround : ITerrainProvider
         Lie.Fairway or Lie.CartPath => LieKind.Fairway,
         Lie.Fringe => LieKind.Fringe,
         Lie.Green => LieKind.Green,
-        Lie.DeepRough => LieKind.DeepRough,
-        Lie.Bunker => LieKind.Sand,
+        Lie.DeepRough or Lie.Marsh => LieKind.DeepRough,
+        Lie.Bunker or Lie.Waste => LieKind.Sand,
         _ => LieKind.Rough,
     };
 
