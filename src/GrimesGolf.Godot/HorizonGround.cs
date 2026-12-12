@@ -83,12 +83,13 @@ public static class HorizonGround
         private readonly Horizon _horizon;
         private readonly Terrain _terrain;
         private readonly GeoFrame _frame;
+        private readonly Ocean? _ocean;
         private readonly float[] _wooded;   // 0..1 per cover cell, softened
         private readonly Bounds _area;
 
-        public Land(Horizon horizon, Terrain terrain, GeoFrame frame)
+        public Land(Horizon horizon, Terrain terrain, GeoFrame frame, Ocean? ocean)
         {
-            _horizon = horizon; _terrain = terrain; _frame = frame;
+            _horizon = horizon; _terrain = terrain; _frame = frame; _ocean = ocean;
             _area = terrain.Area;
             var h = horizon.Heights;
             Covered = new Bounds(frame.Point(h.South, h.West), frame.Point(h.North, h.East));
@@ -139,7 +140,8 @@ public static class HorizonGround
 
         /// <summary>
         /// Height of the drawn land: the modeled ground's edge height at its edge, easing over <see cref="Blend"/> into
-        /// the surveyed height, with the canopy on top of woods once clear of the course's own trees.
+        /// the surveyed height, with the canopy on top of woods once clear of the course's own trees. Under the sea
+        /// it's the bed, falling away from the shore for the <see cref="Ocean"/> to lie over.
         /// </summary>
         public double HeightAt(P2 p)
         {
@@ -148,6 +150,7 @@ public static class HorizonGround
             if (d <= 0) return edge;
             double surveyed = _horizon.Heights.At(_frame.Lat(p), _frame.Lon(p)) - _terrain.Datum;
             surveyed += Canopy * WoodedAt(p) * Smooth((d - 60) / 240);
+            if (_ocean != null) surveyed = _ocean.Bed(p, surveyed);
             return edge + (surveyed - edge) * Smooth(d / Blend);
         }
     }
@@ -161,14 +164,15 @@ public static class HorizonGround
     public static bool Build(Node3D parent, Course course, Terrain terrain)
     {
         if (course.Horizon?.Value is not { } horizon || course.Frame is not { } frame) return false;
-        var land = new Land(horizon, terrain, frame);
+        var ocean = Ocean.Find(horizon, frame, terrain);
+        var land = new Land(horizon, terrain, frame, ocean);
         var area = terrain.Area;
         var covered = land.Covered;
         // Worth drawing only with a good margin of surveyed land on every side.
         if (covered.Min.X > area.Min.X - 500 || covered.Min.Z > area.Min.Z - 500 || covered.Max.X < area.Max.X + 500 || covered.Max.Z < area.Max.Z + 500) return false;
 
         var material = new ShaderMaterial { Shader = new Shader { Code = Shader } };
-        material.SetShaderParameter("cover", CoverTexture(horizon, frame, covered));
+        material.SetShaderParameter("cover", CoverTexture(horizon, frame, covered, ocean));
         material.SetShaderParameter("crowns", new NoiseTexture2D
         {
             Width = 256, Height = 256, Seamless = true, GenerateMipmaps = true,
@@ -212,6 +216,7 @@ public static class HorizonGround
             cell = next;
         }
         Add(FlatRing(land, inner, cell));
+        ocean?.Build(parent);
         return true;
     }
 
@@ -386,9 +391,9 @@ public static class HorizonGround
     /// <summary>
     /// The land's colors over <paramref name="covered"/> as a texture (rows along course X, columns along course Z,
     /// like the ground's coverage textures), with how wooded each texel is in alpha. Without a land cover file it's
-    /// all pasture.
+    /// all pasture. The sea's bed is bare ground, so its shore is a beach and not a rim of the color water used to be.
     /// </summary>
-    private static ImageTexture CoverTexture(Horizon horizon, GeoFrame frame, Bounds covered)
+    private static ImageTexture CoverTexture(Horizon horizon, GeoFrame frame, Bounds covered, Ocean? ocean)
     {
         int w = 16, h = 16;
         if (horizon.Cover is { } grid) { w = grid.Width; h = grid.Height; }
@@ -398,6 +403,7 @@ public static class HorizonGround
             {
                 var p = new P2(covered.Min.X + (r + 0.5) / h * (covered.Max.X - covered.Min.X), covered.Min.Z + (c + 0.5) / w * (covered.Max.Z - covered.Min.Z));
                 var kind = horizon.Cover?.At(frame.Lat(p), frame.Lon(p)) ?? LandCover.Pasture;
+                if (ocean != null && ocean.Covers(p)) kind = LandCover.Barren;
                 var color = ColorOf(kind).LinearToSrgb();
                 int k = (r * w + c) * 4;
                 data[k] = (byte)(color.R * 255 + 0.5f); data[k + 1] = (byte)(color.G * 255 + 0.5f); data[k + 2] = (byte)(color.B * 255 + 0.5f);
