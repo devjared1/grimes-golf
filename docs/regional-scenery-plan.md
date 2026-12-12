@@ -29,6 +29,12 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   sand (`natural=sand`, `beach`, `dune` that isn't a bunker) and marsh (`natural=wetland`) are what the map marks,
   in any region, right up to the fairway's edge. `fetch-osm-course.ps1` now keeps sand and wetland; courses fetched
   before it have none until they are made again.
+- **Done: snow and treeline on the land around** (R3, half of it). `Regions.TreelineFeet` and `SnowlineFeet` give
+  the two heights from latitude; above the first `HorizonGround` thins the woods (and their raised canopy) to tundra
+  and rock, above the second it draws snow, both ragged and lower on shaded slopes. No course made so far shows
+  either: a `.dem` holds at most 650 m of relief, so `horizon.dem` was never written for the courses beside big
+  mountains (the Broadmoor, Soldier Hollow, the Tetons), and nothing was fetched for Alaska. It needs a horizon
+  format with more range, and the coverage in 1.4, before it is seen.
 - **Not yet in R2:** rock and brush standing on the desert floor, and marram or wiregrass on the sand; a texture of
   its own for each (they borrow the sand and grass photos); the flat ground of a course without elevation data and
   the iPad still draw every native ground as grass.

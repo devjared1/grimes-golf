@@ -36,9 +36,14 @@ public static class HorizonGround
         uniform vec2 cover_origin;   // course coords (X north, Z east) of the texture's corner
         uniform vec2 cover_size;     // world units covered along X and Z
         uniform vec3 deep_a : source_color; uniform vec3 deep_b : source_color;
+        uniform float treeline;      // world height where the trees give out, and where summer snow begins
+        uniform float snowline;
+        uniform float shade_side;    // 1 where slopes facing north are the shaded ones, -1 south of the equator
+        uniform vec3 tundra : source_color; uniform vec3 rock : source_color;
         varying vec3 world_pos;
+        varying vec3 world_normal;
         """ + Scenery.CloudGlsl + """
-        void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+        void vertex() { world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p) {
             vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -58,7 +63,29 @@ public static class HorizonGround
             // Further off the crowns blur together and whole stands show instead.
             float crown = texture(crowns, p / 46.0).r * 0.65 + texture(crowns, p / 17.0 + 0.37).r * 0.35;
             float stand = texture(crowns, p / 420.0 + 0.61).r;
-            c *= mix(1.0, mix(0.55, 1.35, crown) * mix(0.7, 1.25, stand), land.a);
+            // High ground: the woods thin out to tundra round the treeline, steep ground there is bare rock, and round
+            // the snowline it is snow, less of it the steeper the slope. Neither is a contour: both lines wander by a
+            // couple of hundred units and sit lower on the shaded side of a mountain, and the snow begins as patches.
+            // (Land that is nowhere near as high skips all of it, and is drawn as it always was.)
+            float wood = land.a;
+            float alpine = 0.0, snow = 0.0, rocky = 0.0;
+            if (world_pos.y > treeline - 500.0) {
+                vec3 up = normalize(world_normal);
+                float steep = length(up.xz) / max(up.y, 0.05);
+                float shaded = -up.z * shade_side;
+                float ragged = (noise(p * 0.0013 + 21.0) - 0.5) * 240.0 + (noise(p * 0.006 + 5.0) - 0.5) * 110.0 + (noise(p * 0.031 + 9.0) - 0.5) * 36.0;
+                alpine = smoothstep(-110.0, 110.0, world_pos.y + shaded * 150.0 - treeline + ragged);
+                rocky = smoothstep(0.45, 0.9, steep);
+                wood *= 1.0 - alpine;
+                float patch = noise(p * 0.011 + 3.0) * 0.55 + noise(p * 0.047 + 7.0) * 0.45;
+                float lying = (world_pos.y + shaded * 220.0 - snowline + ragged * 0.8) / 380.0 + 0.5 - smoothstep(0.6, 1.3, steep) * 0.45;
+                snow = smoothstep(0.0, 0.18, lying - patch);
+            }
+            c *= mix(1.0, mix(0.55, 1.35, crown) * mix(0.7, 1.25, stand), wood);
+            // (Only what the survey calls woods turns to tundra: it already knows the meadows, scree and lakes up there.)
+            vec3 high = mix(tundra * mix(0.85, 1.15, broad), rock * mix(0.8, 1.2, noise(p * 0.023 + 13.0)), rocky);
+            c = mix(c, high, alpine * max(land.a, rocky));
+            c = mix(c, vec3(0.80, 0.84, 0.90), snow);
             // Next to the modeled ground it is the same deep rough, so the join doesn't show.
             float n = noise(p * 0.12) * 0.6 + noise(p * 0.6) * 0.4;
             c = mix(c, mix(deep_a, deep_b, n), COLOR.r);
@@ -86,9 +113,19 @@ public static class HorizonGround
         private readonly float[] _wooded;   // 0..1 per cover cell, softened
         private readonly Bounds _area;
 
+        /// <summary>
+        /// Where the trees give out and where summer snow begins here, as heights in the world (wu above the course's
+        /// datum, like everything drawn): <see cref="Regions.TreelineFeet"/> and <see cref="Regions.SnowlineFeet"/>
+        /// are above sea level, and so is the datum.
+        /// </summary>
+        public double Treeline { get; }
+        public double Snowline { get; }
+
         public Land(Horizon horizon, Terrain terrain, GeoFrame frame)
         {
             _horizon = horizon; _terrain = terrain; _frame = frame;
+            Treeline = Regions.TreelineFeet(frame.Lat0) * Units.FeetToWorld - terrain.Datum;
+            Snowline = Regions.SnowlineFeet(frame.Lat0) * Units.FeetToWorld - terrain.Datum;
             _area = terrain.Area;
             var h = horizon.Heights;
             Covered = new Bounds(frame.Point(h.South, h.West), frame.Point(h.North, h.East));
@@ -147,7 +184,8 @@ public static class HorizonGround
             double edge = _terrain.HeightAt(p);   // (flat beyond the modeled ground's edges)
             if (d <= 0) return edge;
             double surveyed = _horizon.Heights.At(_frame.Lat(p), _frame.Lon(p)) - _terrain.Datum;
-            surveyed += Canopy * WoodedAt(p) * Smooth((d - 60) / 240);
+            // (No canopy above the treeline: it thins out over the band where the shader thins the woods' color.)
+            surveyed += Canopy * WoodedAt(p) * Smooth((d - 60) / 240) * (1 - Smooth((surveyed - (Treeline - 150)) / 300));
             return edge + (surveyed - edge) * Smooth(d / Blend);
         }
     }
@@ -185,6 +223,14 @@ public static class HorizonGround
         bool wild = Scenery.Look.Native != NativeGround.Grass;
         material.SetShaderParameter("deep_a", wild ? Scenery.ColorOf(Scenery.Look.NativeA) : Scenery.DeepRough);
         material.SetShaderParameter("deep_b", wild ? Scenery.ColorOf(Scenery.Look.NativeB) : Scenery.DeepRoughAlt);
+        // Above the trees: the region's open grass gone thin and stony, and its bare ground grayer still.
+        var open = Scenery.Look.Land(LandCover.Grass);
+        var bare = Scenery.Look.Land(LandCover.Barren);
+        material.SetShaderParameter("treeline", (float)land.Treeline);
+        material.SetShaderParameter("snowline", (float)land.Snowline);
+        material.SetShaderParameter("shade_side", frame.Lat0 < 0 ? -1f : 1f);
+        material.SetShaderParameter("tundra", Scenery.ColorOf(open.Mix(bare, 0.4f)));
+        material.SetShaderParameter("rock", Scenery.ColorOf(bare.Mix(new Rgb(0.33f, 0.33f, 0.34f), 0.6f)));
 
         void Add(ArrayMesh mesh) => parent.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
