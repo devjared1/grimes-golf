@@ -103,9 +103,16 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         {
             Region = region,
             Horizon = new Lazy<Horizon?>(LoadHorizon),
-            Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(Landmarks, frame) : CourseLandmarks.None,
+            Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(LandmarksSource?.Invoke(Id) ?? Landmarks, frame) : CourseLandmarks.None,
         };
     }
+
+    /// <summary>
+    /// Development runs only: where to read a course's landmarks from in place of its <c>course.json</c> (the checkout's
+    /// <c>tools/landmarks/&lt;id&gt;.json</c>, so what the landmark editor saves shows without making the course
+    /// again). Returns null to use the manifest's. Never set in a released app: two PCs playing online must read the same.
+    /// </summary>
+    public static Func<string, string?>? LandmarksSource { get; set; }
 
     /// <summary>
     /// The region the course is drawn as, from its map and ground alone (the trees and the shaping of its water, which

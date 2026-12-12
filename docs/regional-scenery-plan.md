@@ -75,7 +75,31 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   and surf where `Sea` finds open water beside the course), mixed by region; `AmbienceSound` plays it under the
   effects, with the sound effects setting. `CourseTool ambience <folder>` writes them all as `.wav` to listen to.
   The surf is as loud wherever the water is: it doesn't yet fade with how far off the shore lies.
-- **Not yet:** R4 (the tree packs themselves), the landmarks (L1, L2), and R6.
+- **Done: the general landmark schema and the landmark editor** (L1). `tools/landmarks/<id>.json` reads (as 2.1)
+  `trees` (`species`, `at`, `height`, `lean`, `facing`, and `crown`, `conifer` if the species' own won't do),
+  `areas` (`kind`: `flowers` with `flower` azalea, dogwood or `bed` and a `color`; `stand` with `species`;
+  `native-grass`; each a `ring` and an optional `count`), `clear` rings and `props` (`kind`, `at`, `facing`, `seats`,
+  `crowd`), beside `stoneBridges` and `azaleas` as before. All of it is in `CourseLandmarks` in Core:
+  - **Trees play.** A named tree takes the place of the surveyed trees inside its crown, a clear ring takes them out,
+    and a stand makes those in its ring its species (or, with a `count`, replaces them with that many). These are in
+    `Course.StandingTrees`, so a ball meets them as it meets surveyed trees, and on a course without a survey the
+    named ones are its only trees in play. A course whose landmarks do any of this hashes its trees into its
+    fingerprint again; every other course keeps the one it had.
+  - **Drawn as their species** from whichever tree pack has it, the region's or not; a species no pack here has is
+    drawn as the nearest kind there is (conifer or broadleaf) and the log says so. Palms play as broadleaves until
+    1.2's palm shape exists, and a lean is drawn only: the tree plays upright.
+  - **Flowers and grass are scenery**: azaleas as before, dogwoods (a white crown on a short trunk), beds of low
+    flowers, and tall native grass in tufts.
+  - **Props are read but not drawn**: that's L2, in `LandmarkProps.Add`.
+  - **The editor** (`--landmark-editor`, debug builds only): fly over the course, pick a kind, click to place or to
+    draw a ring, turn, nudge, resize, delete, and Ctrl+S writes the file and builds the course again. It writes to
+    the checkout's `tools/landmarks` (the game's `res://../../`), or beside the course's folder when there's no
+    checkout. A development run reads that folder in place of the copy in `course.json`, so edits show without
+    making the course again; `make-course.ps1` still carries the file into `course.json` as before.
+  - Georgia Pines has dogwoods behind the 12th green. The tall loblollies 2.5 asks for would change how the hole
+    plays (and its fingerprint for older versions of the app), so they wait for a decision. No other course has a
+    landmarks file: per open question 3, none is added for the famous courses without deciding how close is too close.
+- **Not yet:** R4 (the tree packs themselves), L2 (props and crowds), and R6.
 
 ## Where things stand
 
@@ -87,7 +111,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 | Turf | Colour constants in `Scenery.cs` and one texture set | The same green everywhere |
 | Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean |
 | Sky | `SkyDome`, changed only by the weather setting | Same sun and haze at every latitude |
-| Landmarks | `CourseLandmarks`: stone bridges and azalea beds, from `tools/landmarks/<id>.json` (Georgia Pines only) | Only those two kinds. No way to place any other object, a named tree, or a crowd |
+| Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines only), placed with the landmark editor | Props aren't drawn, and there are no crowds (L2) |
 | Sound | Club, landing and crowd-reaction clips | No ambience at all; crowd reactions aren't tied to a place on the course |
 
 ## Part 1: regions
@@ -183,7 +207,7 @@ still carried in `course.json`:
   "azaleas": [[[33.50, -82.02], "..."]],
   "props":  [{ "kind": "grandstand", "at": [35.057, -89.779], "facing": 140, "seats": 400, "crowd": true }],
   "trees":  [{ "species": "monterey-cypress", "at": [36.5665, -121.9498], "height": 9, "lean": 15 }],
-  "areas":  [{ "kind": "palmetto", "ring": ["..."], "count": 30 }],
+  "areas":  [{ "kind": "stand", "species": "sabal-palmetto", "ring": ["..."], "count": 30 }],
   "clear":  [["a ring where the surveyed trees are taken out"]]
 }
 ```

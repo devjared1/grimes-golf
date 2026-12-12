@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using Godot;
 using GrimesGolf.Core;
 using GrimesGolf.Core.Course;
@@ -68,6 +68,7 @@ public partial class Main : Node3D
         CrashLog.Install(_dataFolder);
         ShippedFiles.Unpack(_dataFolder, Log);
         LoadSceneryPacks(OS.GetCmdlineUserArgs());
+        ReadLandmarksFromCheckout();
 
         (_world, _sun) = Scenery.AddSkyAndSun(this);
         _weather = new WeatherLook(_world, _sun);
@@ -349,7 +350,7 @@ public partial class Main : Node3D
         if (_replanIn >= 0 && (_replanIn -= delta) < 0 && _courseMode && _outcome == null) UpdateAim();
         _course?.ShowBallInGimme(_courseMode ? _player.BallPosition : null);   // green while the ball is inside it
         // Trees between the camera and the ball are thinned to ghosts so the ball can be seen.
-        TreeFactory.SeeThrough(_courseMode ? GetViewport().GetCamera3D()?.GlobalPosition : null, _player.BallPosition);
+        TreeFactory.SeeThrough(_courseMode && _landmarkEditor is not { Visible: true } ? GetViewport().GetCamera3D()?.GlobalPosition : null, _player.BallPosition);
         if (GetViewport().GetCamera3D() is { } camera) ModelTrees.SetEye(camera.GlobalPosition);   // trees pick their detail by distance
         UpdateReady();
         RunDevTools(delta);

@@ -13,7 +13,7 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     public IReadOnlyList<Hole> Holes
     {
         get => _holes;
-        init { _holes = value; _standing = null; _obstacles = null; }
+        init { _holes = value; _standing = null; _obstacles = null; _named = null; }
     }
 
     /// <summary>The tees the holes are played from (<see cref="TeeBoxes.Play(Course, TeeColor)"/>).</summary>
@@ -39,8 +39,17 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// </summary>
     public IReadOnlyList<Polygon> Buildings { get; init; } = Array.Empty<Polygon>();
 
-    /// <summary>The course's own scenery: its stone bridges and beds of azaleas. Scenery only, like <see cref="Buildings"/>.</summary>
-    public CourseLandmarks Landmarks { get; init; } = CourseLandmarks.None;
+    private readonly CourseLandmarks _landmarks = CourseLandmarks.None;
+
+    /// <summary>
+    /// The course's own scenery: its stone bridges, flower beds, named trees and props. Scenery only, like
+    /// <see cref="Buildings"/>, but for its trees: named trees, stands and clear rings change <see cref="StandingTrees"/>.
+    /// </summary>
+    public CourseLandmarks Landmarks
+    {
+        get => _landmarks;
+        init { _landmarks = value; _standing = null; _obstacles = null; _named = null; }
+    }
 
     /// <summary>Areas mapped as woods (shared layouts); trees are planted there.</summary>
     public IReadOnlyList<Shape> Woods { get; init; } = Array.Empty<Shape>();
@@ -49,20 +58,38 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// The real trees, if they were surveyed (shared layouts): every tree in and around the course. Null = not
     /// surveyed; the scenery plants its own.
     /// </summary>
-    public IReadOnlyList<CourseTree>? Trees { get; init; }
+    public IReadOnlyList<CourseTree>? Trees
+    {
+        get => _trees;
+        init { _trees = value; _standing = null; _obstacles = null; _named = null; }
+    }
+
+    private readonly IReadOnlyList<CourseTree>? _trees;
 
     private TreeField? _obstacles;
-    private IReadOnlyList<CourseTree>? _standing;
+    private IReadOnlyList<CourseTree>? _standing, _named;
 
     /// <summary>
     /// The surveyed trees that stand on the course: all but those near a tee or just behind it, which are cleared
-    /// so the camera there has a view. These are the trees drawn, and the only ones a ball can hit.
+    /// so the camera there has a view, with the course's landmarks in (<see cref="CourseLandmarks.Plant"/>: named
+    /// trees and stands added, clear rings taken out). These are the trees drawn, and the only ones a ball can hit.
     /// </summary>
     public IReadOnlyList<CourseTree>? StandingTrees =>
-        Trees == null ? null : _standing ??= Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At))).ToList();
+        Trees == null ? null : _standing ??= Landmarks.Plant(Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At))), Holes.FirstOrDefault()).ToList();
 
-    /// <summary>The standing trees as things a ball can hit (null when they weren't surveyed: planted scenery isn't in play).</summary>
-    public TreeField? Obstacles => StandingTrees is { } trees ? _obstacles ??= new TreeField(trees, Terrain) : null;
+    /// <summary>
+    /// The trees the landmarks name (<see cref="CourseTree.Species"/> set: named trees and stands), surveyed course or
+    /// not. Drawn as their species; on a course without a survey they are its only trees in play.
+    /// </summary>
+    public IReadOnlyList<CourseTree> NamedTrees => _named ??= (StandingTrees ?? (Landmarks.ChangesTrees ? Landmarks.Plant(null, Holes.FirstOrDefault()) : []))
+        .Where(t => t.Species != null).ToList();
+
+    /// <summary>
+    /// The standing trees as things a ball can hit. Null when they weren't surveyed and the landmarks name none
+    /// (planted scenery isn't in play).
+    /// </summary>
+    public TreeField? Obstacles =>
+        (StandingTrees ?? (NamedTrees.Count > 0 ? NamedTrees : null)) is { } trees ? _obstacles ??= new TreeField(trees, Terrain) : null;
 
     /// <summary>Near the tee or just behind it, where the camera sits: no surveyed tree is kept here.</summary>
     public static bool ClearedAroundTee(Hole hole, P2 p)

@@ -5,19 +5,53 @@ namespace GrimesGolf.Game;
 
 /// <summary>
 /// A course's own scenery (<see cref="CourseLandmarks"/>), modeled in code like <see cref="Props"/>: stone arch
-/// bridges where its mapped bridges are marked as such, and azaleas in bloom in its beds. All of it is scenery:
-/// nothing here stops a ball, and a ball on a bridge still lies on the path at the level of the ground.
+/// bridges where its mapped bridges are marked as such, azaleas, dogwoods and beds of flowers in bloom, native grass,
+/// the trees it names (each as its species), and its props (<see cref="LandmarkProps"/>). Nothing drawn here stops a
+/// ball but the named trees, which are in <see cref="Course.Obstacles"/> like the surveyed ones; a ball on a bridge
+/// still lies on the path at the level of the ground.
 /// </summary>
 public static class Landmarks
 {
     public static void Add(Node3D parent, Course course, Func<P2, float> groundAt)
     {
         var marks = course.Landmarks;
-        if (course.Holes.Count == 0 || (marks.StoneBridges.Count == 0 && marks.AzaleaBeds.Count == 0)) return;
+        if (course.Holes.Count == 0 || (marks.IsEmpty && course.NamedTrees.Count == 0)) return;
         var hole = course.Holes[0];   // a mapped course's holes share their feature lists
         foreach (var bridge in hole.Bridges.OfType<Strip>().Where(marks.IsStoneBridge))
             if (StoneBridge(bridge, hole, groundAt) is { } built) parent.AddChild(built);
         AddAzaleas(parent, course, hole, groundAt);
+        AddFlowerAreas(parent, course, hole, groundAt);
+        AddNativeGrass(parent, course, hole, groundAt);
+        AddNamedTrees(parent, course, groundAt);
+        LandmarkProps.Add(parent, course, groundAt);
+    }
+
+    // ---- named trees -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// The trees the landmarks name, each as its species from whichever tree pack has it (or the nearest there is),
+    /// turned to face its bearing and leaning toward it. Without tree models (Low, the iPad) they're built in code.
+    /// </summary>
+    private static void AddNamedTrees(Node3D parent, Course course, Func<P2, float> groundAt)
+    {
+        var named = course.NamedTrees;
+        if (named.Count == 0) return;
+        var placed = named.Select(t => (Xform: NamedTreeXform(t, groundAt(t.At)), Tree: t)).ToList();
+        var rest = ModelTrees.PlantNamed(parent, placed);
+        if (rest.Count > 0) TreeFactory.AddMeasured(parent, rest.Select(t => (Scenery.ToGodot(t.At, groundAt(t.At)), t)).ToList(), 17);
+    }
+
+    /// <summary>A one-unit tree mesh stood in a named tree's place, at its size, facing and leaning as it says.</summary>
+    internal static Transform3D NamedTreeXform(CourseTree t, float ground)
+    {
+        bool conifer = TreeShape.IsConifer(t);
+        float width = (float)TreeShape.Width(t, conifer), height = (float)t.Height;
+        float bearing = Mathf.DegToRad((float)t.Facing);
+        // (A compass bearing in Godot's frame: north is -Z, east +X.)
+        var toward = new Vector3(Mathf.Sin(bearing), 0, -Mathf.Cos(bearing));
+        var basis = new Basis(Vector3.Up, -bearing) * Basis.FromScale(new Vector3(width, height, width));
+        if (t.Lean > 0) basis = new Basis(Vector3.Up.Cross(toward).Normalized(), Mathf.DegToRad((float)t.Lean)) * basis;
+        return new Transform3D(basis, Scenery.ToGodot(t.At, ground) - new Vector3(0, (float)TreeShape.Sunk, 0));
     }
 
     // ---- stone arch bridges ----------------------------------------------------------------------
@@ -349,27 +383,152 @@ public static class Landmarks
     private static void AddAzaleas(Node3D parent, Course course, Hole hole, Func<P2, float> groundAt)
     {
         if (course.Landmarks.AzaleaBeds.Count == 0) return;
-        const double step = 1.7;
         var rng = new Random(12);
         var bushes = new List<(Transform3D Xform, Color Custom)>();
-        foreach (var bed in course.Landmarks.AzaleaBeds)
+        foreach (var bed in course.Landmarks.AzaleaBeds) PlantBed(bushes, null, course, hole, groundAt, bed, Azalea, rng, null);
+        ShowBushes(parent, bushes, null);
+    }
+
+    /// <summary>
+    /// How a bed is planted: a bush about every <c>Step</c> wu, <c>Width</c> to <c>Width + WidthJitter</c> across and as
+    /// tall by the same rule, its foot <c>Lift</c> above the ground (a dogwood's crown stands on a trunk), flowering in
+    /// <c>Blooms</c>. <c>AnyGround</c>: on any unmown ground (the first azalea beds keep to the rough).
+    /// </summary>
+    private sealed record Planting(double Step, float Width, float WidthJitter, float Height, float HeightJitter, float Lift, Color[] Blooms, bool AnyGround);
+
+    private static readonly Planting Azalea = new(1.7, 2.0f, 1.2f, 1.7f, 1.2f, -0.12f, Blooms, false);
+
+    /// <summary>Dogwoods in flower: small trees, a white (now and then pink) crown on a short trunk.</summary>
+    private static readonly Planting Dogwood = new(6.5, 4.2f, 1.6f, 2.8f, 1.0f, 1.6f,
+        [new(0.97f, 0.96f, 0.92f), new(0.98f, 0.97f, 0.95f), new(0.95f, 0.93f, 0.86f), new(0.96f, 0.84f, 0.88f), new(0.93f, 0.66f, 0.76f)], true);
+
+    /// <summary>A garden bed: low mounds of flowers, of one color if the area gives one.</summary>
+    private static Planting Bed(string? color)
+    {
+        Color[] blooms = [new(0.86f, 0.10f, 0.12f), new(0.97f, 0.80f, 0.16f), new(0.97f, 0.96f, 0.93f), new(0.55f, 0.28f, 0.75f), new(0.98f, 0.52f, 0.12f)];
+        if (color != null && Color.FromString(color, new Color(-1, -1, -1)) is var c && c.R >= 0)
+            blooms = [c, c.Lightened(0.25f), c.Darkened(0.15f), c.Lightened(0.1f)];
+        return new Planting(0.9, 0.9f, 0.5f, 0.45f, 0.25f, -0.05f, blooms, true);
+    }
+
+    /// <summary>Ground nothing is planted on: anything mown, sanded, wet or paved.</summary>
+    private static bool Unplantable(Lie lie) => lie is Lie.Tee or Lie.Fairway or Lie.Fringe or Lie.Green or Lie.Bunker or Lie.Water or Lie.CartPath;
+
+    /// <summary>
+    /// Bushes shoulder to shoulder through a bed, each its own size and one color of flower, in drifts of a color as
+    /// they're planted; clear of tree trunks, and lower along the bed's edge. <paramref name="count"/>: about that many.
+    /// </summary>
+    private static void PlantBed(List<(Transform3D Xform, Color Custom)> bushes, List<Transform3D>? trunksOut, Course course, Hole hole,
+        Func<P2, float> groundAt, Polygon bed, Planting how, Random rng, int? count)
+    {
+        var box = bed.Box;
+        double step = count is > 0 and var n ? Math.Max(0.4, Math.Sqrt(bed.Area / n)) : how.Step;
+        int left = count ?? int.MaxValue;
+        var trunks = (course.StandingTrees ?? course.NamedTrees).Where(t => box.Expand(2).Contains(t.At)).Select(t => t.At).ToList();
+        for (double x = box.Min.X; x <= box.Max.X; x += step)
+            for (double z = box.Min.Z; z <= box.Max.Z; z += step)
+            {
+                var p = new P2(x + (rng.NextDouble() - 0.5) * step * 0.9, z + (rng.NextDouble() - 0.5) * step * 0.9);
+                float width = how.Width + how.WidthJitter * rng.NextSingle(), height = how.Height + how.HeightJitter * rng.NextSingle(), yaw = rng.NextSingle() * Mathf.Tau;
+                double pick = rng.NextDouble(), other = rng.NextDouble();
+                if (left <= 0) return;
+                var lie = hole.LieAt(p);
+                if (!bed.Contains(p) || (how.AnyGround ? Unplantable(lie) : lie != Lie.Rough) || trunks.Any(t => t.DistanceTo(p) < 0.7 + Math.Max(0, how.Lift))) continue;
+                if (-bed.DistanceTo(p) < 1.6 && how.Lift < 0.5) { height *= 0.72f; width *= 0.85f; }
+                // Mostly the color of the drift it's in, now and then another.
+                double drift = Math.Clamp((Drift(p, 7.5) - 0.5) * 1.6 + 0.5, 0, 0.999);
+                var color = how.Blooms[(int)((pick < 0.15 ? other : drift) * how.Blooms.Length)].SrgbToLinear();
+                var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3(width, height, width));
+                bushes.Add((new Transform3D(basis, Scenery.ToGodot(p, groundAt(p) + how.Lift)), new Color(color.R, color.G, color.B, rng.NextSingle())));
+                if (how.Lift > 0.5 && trunksOut != null)
+                    trunksOut.Add(new Transform3D(Basis.FromScale(new Vector3(0.22f, how.Lift + height * 0.45f, 0.22f)), Scenery.ToGodot(p, groundAt(p) - 0.1f)));
+                left--;
+            }
+    }
+
+    /// <summary>The landmarks' flower areas: azaleas, dogwoods and garden beds, each area planted on its own.</summary>
+    private static void AddFlowerAreas(Node3D parent, Course course, Hole hole, Func<P2, float> groundAt)
+    {
+        var areas = course.Landmarks.Areas.Where(a => a.Kind == LandmarkAreaKind.Flowers).ToList();
+        if (areas.Count == 0) return;
+        var bushes = new List<(Transform3D Xform, Color Custom)>();
+        var trunks = new List<Transform3D>();
+        foreach (var area in areas)
         {
-            var box = bed.Box;
-            var trunks = (course.StandingTrees ?? []).Where(t => box.Expand(2).Contains(t.At)).Select(t => t.At).ToList();
-            for (double x = box.Min.X; x <= box.Max.X; x += step)
+            var how = area.Flower switch
+            {
+                "azalea" or "azaleas" => Azalea with { AnyGround = true },
+                "dogwood" or "dogwoods" => Dogwood,
+                _ => Bed(area.Color),
+            };
+            var c = area.Ring.Centroid;
+            PlantBed(bushes, trunks, course, hole, groundAt, area.Ring, how, new Random((int)Math.Round(c.X * 7 + c.Z * 13)), area.Count);
+        }
+        ShowBushes(parent, bushes, trunks);
+    }
+
+    // ---- native grass ----------------------------------------------------------------------------
+
+    /// <summary>Tall unmown grass through each native-grass area: tufts of straw and faded green, swaying.</summary>
+    private static void AddNativeGrass(Node3D parent, Course course, Hole hole, Func<P2, float> groundAt)
+    {
+        var areas = course.Landmarks.Areas.Where(a => a.Kind == LandmarkAreaKind.NativeGrass).ToList();
+        if (areas.Count == 0) return;
+        Color[] straw = [new(0.62f, 0.55f, 0.32f), new(0.52f, 0.50f, 0.28f), new(0.42f, 0.45f, 0.22f), new(0.70f, 0.62f, 0.40f)];
+        var tufts = new List<(Transform3D Xform, Color Tint)>();
+        foreach (var area in areas)
+        {
+            var box = area.Ring.Box;
+            var c = area.Ring.Centroid;
+            var rng = new Random((int)Math.Round(c.X * 5 + c.Z * 11));
+            double step = area.Count is > 0 and var n ? Math.Max(0.25, Math.Sqrt(area.Ring.Area / n)) : 0.55;
+            float tall = (float)(area.Height ?? 0.9);
+            for (double x = box.Min.X; x <= box.Max.X && tufts.Count < 60000; x += step)
                 for (double z = box.Min.Z; z <= box.Max.Z; z += step)
                 {
-                    var p = new P2(x + (rng.NextDouble() - 0.5) * step * 0.9, z + (rng.NextDouble() - 0.5) * step * 0.9);
-                    float width = 2.0f + 1.2f * rng.NextSingle(), height = 1.7f + 1.2f * rng.NextSingle(), yaw = rng.NextSingle() * Mathf.Tau;
-                    double pick = rng.NextDouble(), other = rng.NextDouble();
-                    if (!bed.Contains(p) || hole.LieAt(p) != Lie.Rough || trunks.Any(t => t.DistanceTo(p) < 0.7)) continue;
-                    if (-bed.DistanceTo(p) < 1.6) { height *= 0.72f; width *= 0.85f; }
-                    // Mostly the color of the drift it's in, now and then another.
-                    double drift = Math.Clamp((Drift(p, 7.5) - 0.5) * 1.6 + 0.5, 0, 0.999);
-                    var color = Blooms[(int)((pick < 0.15 ? other : drift) * Blooms.Length)].SrgbToLinear();
-                    var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3(width, height, width));
-                    bushes.Add((new Transform3D(basis, Scenery.ToGodot(p, groundAt(p) - 0.12f)), new Color(color.R, color.G, color.B, rng.NextSingle())));
+                    var p = new P2(x + (rng.NextDouble() - 0.5) * step, z + (rng.NextDouble() - 0.5) * step);
+                    float h = tall * (0.7f + 0.5f * rng.NextSingle()), w = h * (0.6f + 0.3f * rng.NextSingle()), yaw = rng.NextSingle() * Mathf.Tau;
+                    var tint = straw[rng.Next(straw.Length)].SrgbToLinear();
+                    if (!area.Ring.Contains(p) || Unplantable(hole.LieAt(p))) continue;
+                    if (-area.Ring.DistanceTo(p) < 1) h *= 0.7f;
+                    tufts.Add((new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(w, h, w)), Scenery.ToGodot(p, groundAt(p) - 0.02f)), tint));
                 }
+        }
+        if (tufts.Count == 0) return;
+        _tuft ??= GrassPatch.BuildTuft(blades: 14, segments: 3);
+        _grass ??= NativeScatter.Material(plant: true);
+        foreach (var chunk in tufts.GroupBy(t => ((int)Mathf.Floor(t.Xform.Origin.X / 60), (int)Mathf.Floor(t.Xform.Origin.Z / 60))))
+        {
+            var list = chunk.ToList();
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = _tuft, InstanceCount = list.Count };
+            for (int i = 0; i < list.Count; i++)
+            {
+                mm.SetInstanceTransform(i, list[i].Xform);
+                mm.SetInstanceColor(i, list[i].Tint);
+            }
+            parent.AddChild(new MultiMeshInstance3D
+            {
+                Multimesh = mm, MaterialOverride = _grass,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                VisibilityRangeEnd = 260,
+            });
+        }
+    }
+
+    private static Mesh? _tuft, _trunk;
+    private static ShaderMaterial? _grass;
+    private static Material? _bark;
+
+    private static void ShowBushes(Node3D parent, List<(Transform3D Xform, Color Custom)> bushes, List<Transform3D>? trunks)
+    {
+        if (trunks is { Count: > 0 })
+        {
+            _trunk ??= new CylinderMesh { TopRadius = 0.35f, BottomRadius = 0.5f, Height = 1, RadialSegments = 6, Rings = 1 };
+            _bark ??= new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.12f, 0.09f), Roughness = 0.95f };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = _trunk, InstanceCount = trunks.Count };
+            for (int i = 0; i < trunks.Count; i++)
+                mm.SetInstanceTransform(i, trunks[i].Translated(new Vector3(0, trunks[i].Basis.Scale.Y / 2, 0)));
+            parent.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = _bark, VisibilityRangeEnd = 900 });
         }
         if (bushes.Count == 0) return;
 

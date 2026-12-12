@@ -115,6 +115,9 @@ public partial class Main
                 string? folder = replay == "latest" ? CaptureFolders().FirstOrDefault() : ProjectSettings.GlobalizePath(replay);
                 if (folder != null) LoadCapture(folder); else Log("--replay: no captures found.");
             };
+        // --landmark-editor: place the course's landmarks (debug builds only: see LandmarkEditor). No fly-over, so it opens at once.
+        _landmarkEditorWanted = OS.IsDebugBuild() && args.Contains("--landmark-editor");
+        if (_landmarkEditorWanted) _settings = _settings with { HoleFlyover = false };
         // --tune=key=value: after the demo shots, change one tuning value and replay the last shot.
         if (Arg("--tune") is { } tune && tune.Split('=') is [var key, var value] && PhysicsTuning.Parameters.Any(p => p.Key == key) &&
             double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
@@ -157,6 +160,47 @@ public partial class Main
 
     private static double Number(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
 
+    private bool _landmarkEditorWanted;
+    private LandmarkEditor? _landmarkEditor;
+
+    /// <summary>
+    /// A development run reads each course's landmarks from the checkout's <c>tools/landmarks/&lt;id&gt;.json</c> where
+    /// there is one, in place of the copy in its <c>course.json</c>, so the landmark editor's work (or a hand edit)
+    /// shows without making the course again. Not in an exported app, which always reads what the course carries.
+    /// </summary>
+    private static void ReadLandmarksFromCheckout()
+    {
+        if (OS.HasFeature("template") || !OS.IsDebugBuild()) return;
+        string folder = Path.GetFullPath(ProjectSettings.GlobalizePath("res://../../tools/landmarks"));
+        if (!Directory.Exists(folder)) return;
+        CoursePack.LandmarksSource = id =>
+        {
+            string file = Path.Combine(folder, id + ".json");
+            try { return File.Exists(file) ? File.ReadAllText(file) : null; }
+            catch (IOException) { return null; }
+        };
+    }
+
+    /// <summary>--landmark-editor: once a mapped course is up, the editor over it.</summary>
+    private void OpenLandmarkEditor()
+    {
+        if (!_landmarkEditorWanted || _landmarkEditor != null || !_courseMode || _loading || _course == null || _courseDef is not { SharedLayout: true } course) return;
+        if (course.Frame is not { } frame) { Log("--landmark-editor: this course has no latitude and longitude to place landmarks by."); _landmarkEditorWanted = false; return; }
+        var pack = CourseLibrary.All[_courseIndex].Pack;
+        _landmarkEditor = new LandmarkEditor(pack, course, frame, _camera, _camera.Held ?? _camera.GlobalTransform, ApplyLandmarks,
+            shown => _ui.Visible = !shown && !OS.GetCmdlineUserArgs().Contains("--no-hud"));
+        AddChild(_landmarkEditor);
+    }
+
+    /// <summary>The course built again with these landmarks (its trees in play too), from the hole being played.</summary>
+    private void ApplyLandmarks(CourseLandmarks marks)
+    {
+        if (_courseDef == null || _match == null) return;
+        _courseDef = _courseDef with { Landmarks = marks };
+        _match.Trees = _courseDef.Obstacles;
+        StartHole(_match.HoleIndex, fresh: false);
+    }
+
     private (string Key, double Value)? _devTune;
     private double[]? _devView;
     /// <summary>--scorecard: open the scorecard just before the screenshot.</summary>
@@ -174,6 +218,7 @@ public partial class Main
             var basis = new Basis(Vector3.Up, (float)(-dv[3] * Math.PI / 180)) * new Basis(Vector3.Right, (float)(dv[4] * Math.PI / 180));
             _camera.Held = new Transform3D(basis, Scenery.ToGodot(at, ground + (float)dv[2]));
         }
+        OpenLandmarkEditor();
         if (_screenshotPath == null && _demoShotsLeft == 0 && _hitPresses == null) return;
         _devClock += delta;
         if (_hitPresses is { Count: > 0 } presses && _devClock >= presses.Peek())

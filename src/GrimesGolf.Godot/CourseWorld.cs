@@ -601,12 +601,15 @@ public partial class CourseWorld : Node3D
         var h = _hole;
         var holes = Shared ? _courseDef.Holes : new[] { h };
         // The same trees, and shapes, that a ball can hit (see Course.StandingTrees and TreeShape).
+        // (Those the landmarks name are drawn as their species by Landmarks.)
         if (_courseDef.StandingTrees is { } standing)
         {
-            var measured = standing.Select(t => (Scenery.ToGodot(t.At, GroundAt(t.At)), t)).ToList();
+            var measured = standing.Where(t => t.Species == null).Select(t => (Scenery.ToGodot(t.At, GroundAt(t.At)), t)).ToList();
             TreeFactory.AddMeasured(this, measured, 7);
             return;
         }
+        var marks = _courseDef.Landmarks;
+        var named = _courseDef.NamedTrees;
         var area = Shared ? _courseDef.Extent : h.Bounds;
         var rng = new Random(Shared ? 7 : h.Number * 31);
         // Keep the line of play open on mapped holes (par 3s have no fairway between tee and green).
@@ -619,6 +622,9 @@ public partial class CourseWorld : Node3D
                 var p = new P2(x + (rng.NextDouble() - 0.5) * step, z + (rng.NextDouble() - 0.5) * step);
                 double roll = rng.NextDouble();
                 if (holes.Any(t => BehindTee(t, p)) || corridors.Any(c => c.IsNear(p, 0)) || h.Water.Any(w => w.IsNear(p, 2))) continue;
+                // Nor where the landmarks clear the trees, or stand their own.
+                if (marks.Clear.Any(c => c.Contains(p)) || named.Any(t => t.At.DistanceTo(p) < t.Crown + 2)
+                    || marks.Areas.Any(a => a.Kind == LandmarkAreaKind.Stand && a.Ring.Contains(p))) continue;
                 double chance = !h.InBounds(p) ? 0.8
                     : h.IsNearPlayArea(p, 26) ? 0
                     : _courseDef.Woods.Any(w => w.Contains(p)) ? 0.8 : 0.45;
