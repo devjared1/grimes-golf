@@ -67,7 +67,15 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   sheet to the horizon with swell, sky reflection and surf where it meets the shore. About 107 of the courses with
   land around have some. A course without `horizon.dem` and `horizon.cover` (Harbour Town, Cypress Point) has none,
   and a few broad rivers count as open water.
-- **Not yet:** everything from R4 on.
+- **Done: the land around can hold mountains.** A second `.dem` format ("SQDEM2", heights in tenths) for land that
+  spans more than 650 m, written by `fetch-horizon.ps1` only where it's needed; the course's own ground stays in
+  hundredths. Versions of the app from before it draw such a course without its land around, as they did when it
+  had none. Teton Pines has its mountains, treeline and a little snow.
+- **Done: a sound for each region** (R5). `Ambience` in Core makes a 32 s loop from code (wind, birdsong, crickets,
+  and surf where `Sea` finds open water beside the course), mixed by region; `AmbienceSound` plays it under the
+  effects, with the sound effects setting. `CourseTool ambience <folder>` writes them all as `.wav` to listen to.
+  The surf is as loud wherever the water is: it doesn't yet fade with how far off the shore lies.
+- **Not yet:** R4 (the tree packs themselves), the landmarks (L1, L2), and R6.
 
 ## Where things stand
 

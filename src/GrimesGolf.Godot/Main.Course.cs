@@ -49,6 +49,7 @@ public partial class Main
         // The range plays the physics as tuned, in fine weather.
         ActivePhysics.SetConditions(null);
         Scenery.UseRegion(null, _sun);
+        _ambience.For(null);
         _weather?.SetHaze(1);
         _weather?.Set(Weather.Mild);
         if (wasCourse) ForgetLastShot();
@@ -294,6 +295,7 @@ public partial class Main
             _course?.QueueFree();
             // The course's part of the world: its turf, the land around it, its haze and the height of its sun.
             Scenery.UseRegion(course, _sun);
+            _ambience.For(course);
             _weather?.SetHaze(Scenery.Look.Haze);
             _course = new CourseWorld(course, round.Hole);
             AddChild(_course);

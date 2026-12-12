@@ -112,6 +112,7 @@ public partial class Main
     private void SaveSettingsAlways(AppSettings s)
     {
         _settings = s;
+        _ambience.On = s.SoundEffects;
         s.Save(_dataFolder, Log);
     }
 }

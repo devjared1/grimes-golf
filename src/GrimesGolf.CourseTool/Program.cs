@@ -6,6 +6,7 @@ using GrimesGolf.Core.Course;
 //   layouts <folder of courses>
 //   regions <folder of courses>
 //   needs <course folder>
+//   ambience <out folder>
 //   publish <out folder> <folder of courses>...
 //   merge <out folder> <live catalog.json, or "none"> [id to remove]...
 //   anonymize <map.osm> <name in the map> <name to publish it under>
@@ -22,6 +23,8 @@ switch (args)
         return RegionsOf(root);
     case ["needs", var folder]:
         return Needs(folder);
+    case ["ambience", var outFolder]:
+        return AmbienceTo(outFolder);
     case ["publish", var outFolder, .. var roots] when roots.Length > 0:
         return Publish(outFolder, roots);
     case ["merge", var outFolder, var liveCatalog, .. var remove]:
@@ -31,7 +34,7 @@ switch (args)
     case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
         return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  needs <course folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
+        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  needs <course folder>  |  ambience <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
         return 2;
 }
 
@@ -282,5 +285,25 @@ static int Publish(string outFolder, string[] roots)
         Console.WriteLine($"{entry.File}: {pack.Title}, {entry.Bytes / 1e6:0.0} MB, {entry.Holes} holes");
     }
     File.WriteAllText(Path.Combine(outFolder, CourseCatalog.FileName), CourseCatalog.ToJson(entries));
+    return 0;
+}
+
+// Every region's background sound as a .wav (inland, and beside the sea), to listen to outside the game.
+static int AmbienceTo(string outFolder)
+{
+    Directory.CreateDirectory(outFolder);
+    foreach (var region in Enum.GetValues<Region>())
+        foreach (bool sea in new[] { false, true })
+        {
+            var samples = GrimesGolf.Core.Audio.Ambience.Loop(GrimesGolf.Core.Audio.Ambience.For(region, sea));
+            string file = Path.Combine(outFolder, $"{region.ToString().ToLowerInvariant()}{(sea ? "-sea" : "")}.wav");
+            using var w = new BinaryWriter(File.Create(file));
+            int rate = GrimesGolf.Core.Audio.Ambience.SampleRate, bytes = samples.Length * 2;
+            w.Write("RIFF"u8); w.Write(36 + bytes); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
+            w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(bytes);
+            foreach (short v in samples) w.Write(v);
+            double level = Math.Sqrt(samples.Average(v => (double)v * v)) / short.MaxValue, peak = samples.Max(v => Math.Abs((int)v)) / (double)short.MaxValue;
+            Console.WriteLine($"{Path.GetFileName(file),-28} level {20 * Math.Log10(level):0.0} dB, peak {20 * Math.Log10(peak):0.0} dB");
+        }
     return 0;
 }

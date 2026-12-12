@@ -472,11 +472,14 @@ public partial class Main
     // ---- sound -------------------------------------------------------------------------------
 
     private Sounds _sounds = null!;
+    private readonly AmbienceSound _ambience = new();
 
     private void SetupSounds()
     {
         _sounds = new Sounds();
         AddChild(_sounds);
+        _ambience.On = _settings.SoundEffects;
+        AddChild(_ambience);
         _player.Landed += lie => Sound(SoundClips.LandingOn(lie), -6);
         _player.TreeHit += () => Sound(SoundEffect.Tree);
         _player.Stopped += () => { if (_outcome is { Holed: true }) Sound(SoundEffect.Cup); };
