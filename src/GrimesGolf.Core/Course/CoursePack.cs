@@ -105,6 +105,7 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         return course with
         {
             Region = region,
+            Credit = HorizonCredit() is { } land ? (course.Credit is { } mapCredit ? $"{mapCredit}\n{land}" : land) : course.Credit,
             Horizon = new Lazy<Horizon?>(LoadHorizon),
             Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(LandmarksSource?.Invoke(Id) ?? Landmarks, frame) : CourseLandmarks.None,
         };
@@ -147,8 +148,14 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     private LandCoverGrid? LoadCover()
     {
         try { return Optional(HorizonCoverFile, LandCoverGrid.Load); }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return null; }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or EndOfStreamException) { return null; }
     }
+
+    /// <summary>
+    /// Who must be credited for the land around the course (the Copernicus elevation model, ESA WorldCover), a line
+    /// each, as its cover file says; null when it's all public domain, or there's no land around.
+    /// </summary>
+    private string? HorizonCredit() => LoadCover()?.Credit is { Length: > 0 } credit ? credit : null;
 
     private T? Optional<T>(string file, Func<Stream, T> read) where T : class
     {

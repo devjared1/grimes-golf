@@ -154,7 +154,26 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     most palmettos under the canopy; bald cypress as the coastal south's wet-ground species (`"wet"`), the land cover's evergreen or deciduous
     (1.2 item 4); the desert's fan palms (`PalmShare` is 0 there until `trees-desert` has one); the lone cypress
     itself (a named `monterey-cypress` in a landmarks file, L1; a named palm plays as a palm anywhere). The palm `TreeFactory` draws is plain, and was looked at only on the Low preset.
-- **Not yet:** R4's other packs (desert, boreal, tropical), and R6. None of the new tree packs is published.
+- **Done: the land around, beyond the lower 48** (R6). `fetch-horizon.ps1` picks its sources from where the course
+  is: the lower 48 as before; Alaska, 3DEP heights and the CEC's 2010 North American land cover at 30 m (MRLC's NLCD
+  Alaska service wasn't answering; the CEC map is on the same USFS server as the NLCD and covers Canada and Mexico
+  too); Hawaii, 3DEP and NOAA's C-CAP land cover; anywhere else, the Copernicus 30 m elevation model and ESA WorldCover,
+  read from their cloud-optimized files in the AWS open data buckets (no account or key, and no GDAL: `GeoRaster.cs`
+  reads the files by HTTP range). The other products' classes are mapped onto NLCD codes by tables in `GeoRaster.cs`,
+  so the files and Core read the same. Where the national data has gaps (the sea beyond C-CAP's and the CEC's edge, a
+  border) Copernicus and WorldCover fill them, and if 3DEP or a land cover service doesn't answer they stand in for
+  it. Every request has a timeout and retries with backoff, and the whole run is bounded (`-MaxSeconds`, 300), so a
+  course finishes or fails with a reason. All 68 courses that had no land around now have it (5 in Alaska, 8 in
+  Hawaii, the rest coastal or mountain courses in the lower 48 that failed on the old 650 m limit), each in under two
+  minutes. Moose Run shows the Chugach front with bare slopes above the trees; the Hawaii courses have their ocean.
+  - **Credit.** Copernicus DEM and ESA WorldCover (CC BY 4.0) must be credited. When either is used, the credit goes
+    after the cells in `horizon.cover` (versions of the app from before it ignore it) and the course shows it under the
+    hole's name, a line each after the map's; the full wording is in `assets/CREDITS.md`. 16 of the 68 use WorldCover
+    to fill sea or border gaps (all of Hawaii, three in Alaska, five on the coast of the lower 48); none needed
+    Copernicus heights, since 3DEP gives sea level at sea. A course made abroad would show both.
+  - Not yet: no course abroad has been made with it (it was tried on St Andrews' box, not as a course); snow and ice
+    are mapped to barren ground, as the app draws snow from height; and the CEC map is from 2010.
+- **Not yet:** R4's other packs (desert, boreal, tropical). None of the new tree packs is published.
 
 ## Where things stand
 
@@ -164,7 +183,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 | Trees | Lidar survey gives each tree's place, height and crown, never its species. `TreeCatalog.Choose` picks a species by a hash of position; conifer or broadleaf is guessed from how slender the crown is | Seven species, all north Alabama (loblolly and shortleaf pine, redcedar, sweetgum, tulip poplar, water oak, white oak). No palms, cypress, spruce, aspen, saguaro |
 | Tree packs | One, `trees-southeast`. Each pack has its own folder, and `ModelTrees` draws the pack of the course's region (`TreePacks`), or the first pack until that one exists | Only the first pack has been made |
 | Turf | Colour constants in `Scenery.cs` and one texture set | The same green everywhere |
-| Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean |
+| Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean (both since done: R3, R6) |
 | Sky | `SkyDome`, changed only by the weather setting | Same sun and haze at every latitude |
 | Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines only), placed with the landmark editor; props and their crowds (L2) | No famous course but Georgia Pines has a file |
 | Sound | Club, landing and crowd-reaction clips | No ambience at all; crowd reactions aren't tied to a place on the course |

@@ -21,16 +21,25 @@ public enum LandCover { Unknown, Water, Developed, Barren, Forest, Evergreen, Sh
 /// from the USGS National Land Cover Database): gzipped, "SQCOV1", width, height, west/south/east/north edges
 /// (degrees), then a byte per cell (rows north to south) holding the NLCD class code. Scenery only: it colors the
 /// distant land and nothing a ball can reach.
+/// <para>
+/// Outside the lower 48, and where the national data has gaps, the land comes from sources that must be credited
+/// (the Copernicus elevation model, ESA WorldCover). Then the cells are followed by "CREDIT", the credit's length in
+/// bytes and its UTF-8 text (<see cref="Credit"/>). Versions of the app from before it stop reading after the cells.
+/// </para>
 /// </summary>
 public sealed class LandCoverGrid
 {
     private readonly byte[] _codes;
 
-    private LandCoverGrid(int width, int height, double west, double south, double east, double north, byte[] codes)
+    private LandCoverGrid(int width, int height, double west, double south, double east, double north, byte[] codes, string? credit)
     {
         Width = width; Height = height; West = west; South = south; East = east; North = north;
         _codes = codes;
+        Credit = credit;
     }
+
+    /// <summary>Who to credit for the land around (its heights and cover), if anyone must be; null for public domain data.</summary>
+    public string? Credit { get; }
 
     public int Width { get; }
     public int Height { get; }
@@ -50,11 +59,30 @@ public sealed class LandCoverGrid
         if (!(east > west && north > south)) throw new InvalidDataException("Bad .cover edges.");
         var codes = new byte[width * height];
         r.BaseStream.ReadExactly(codes);
-        return new LandCoverGrid(width, height, west, south, east, north, codes);
+        return new LandCoverGrid(width, height, west, south, east, north, codes, ReadCredit(r));
     }
 
-    /// <summary>Writes the .cover format (tests and tools).</summary>
-    public static void Save(Stream stream, int width, int height, double west, double south, double east, double north, ReadOnlySpan<byte> codes)
+    /// <summary>The credit after the cells, if there is one (a broken one is none: it's never worth failing over).</summary>
+    private static string? ReadCredit(BinaryReader r)
+    {
+        try
+        {
+            var tag = r.ReadBytes(6);
+            if (tag.Length < 6 || !tag.AsSpan().SequenceEqual("CREDIT"u8)) return null;
+            int length = r.ReadInt32();
+            if (length <= 0 || length > 4096) return null;
+            var text = r.ReadBytes(length);
+            return text.Length == length ? System.Text.Encoding.UTF8.GetString(text) : null;
+        }
+        catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes the .cover format (tests and tools), with a credit after the cells if one is given.</summary>
+    public static void Save(Stream stream, int width, int height, double west, double south, double east, double north, ReadOnlySpan<byte> codes,
+        string? credit = null)
     {
         if (codes.Length != width * height) throw new ArgumentException("One code per cell.", nameof(codes));
         using var gz = new GZipStream(stream, CompressionLevel.Optimal, leaveOpen: true);
@@ -63,6 +91,11 @@ public sealed class LandCoverGrid
         w.Write(width); w.Write(height);
         w.Write(west); w.Write(south); w.Write(east); w.Write(north);
         w.Write(codes);
+        if (string.IsNullOrEmpty(credit)) return;
+        var text = System.Text.Encoding.UTF8.GetBytes(credit);
+        w.Write("CREDIT"u8);
+        w.Write(text.Length);
+        w.Write(text);
     }
 
     /// <summary>The cover of the cell holding a point (the nearest cell beyond the edges).</summary>

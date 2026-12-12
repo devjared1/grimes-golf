@@ -501,6 +501,14 @@ two more files in the course folder, both made by `./tools/fetch-horizon.ps1` (s
 - `horizon.cover`: what covers that land, from the USGS Annual National Land Cover Database at its 30 m cells
   (`LandCoverGrid` in `Horizon.cs`: forest, pasture, crops, water, towns; about 20 KB).
 
+Outside the lower 48 the script reads other sources (Alaska: 3DEP and the CEC's 2010 North American land cover; Hawaii:
+3DEP and NOAA C-CAP; anywhere else: the Copernicus 30 m elevation model and ESA WorldCover from AWS open data), maps
+their classes onto NLCD codes, and fills gaps in the national data (the sea, a border) from Copernicus and WorldCover.
+Those two must be credited, so when either is used the credit goes after the cells in `horizon.cover` and the course
+shows it under the hole's name (`LandCoverGrid.Credit`). Downloading and the TIFF reading (Deflate, LZW, predictors,
+cloud-optimized windows by HTTP range) are in `tools/GeoRaster.cs`, shared with `fetch-elevation.ps1`; every request
+has a timeout and retries, and `-MaxSeconds` (300) bounds the whole run.
+
 `HorizonGround.cs` draws it: a collar that starts from the modeled ground's own edge points and eases into the surveyed
 heights over 50 wu (so there's no step where the ground ends), then three rings of cells that double in size (10, 20
 and 40 wu; twice that on Low), then flat ground past the survey's edge. Woods are raised by a canopy's height and
