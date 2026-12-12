@@ -7,5 +7,13 @@
   "areas": [
     { "kind": "flowers", "flower": "dogwood", "count": 14,
       "ring": [[33.494095, -82.023146], [33.494317, -82.023616], [33.494159, -82.023761], [33.493921, -82.023303]] }
+  ],
+  "props": [
+    { "kind": "grandstand", "at": [33.501808, -82.020142], "facing": 270, "seats": 1000, "crowd": true },
+    { "kind": "grandstand", "at": [33.502150, -82.020185], "facing": 225, "seats": 400, "crowd": true },
+    { "kind": "grandstand", "at": [33.501952, -82.020853], "facing": 90, "seats": 100, "crowd": true },
+    { "kind": "rope-line", "at": [33.501476, -82.020271], "facing": 270, "seats": 40, "crowd": true },
+    { "kind": "tv-tower", "at": [33.502006, -82.019927], "facing": 250 },
+    { "kind": "leaderboard", "at": [33.501521, -82.020875], "facing": 80 }
   ]
 }

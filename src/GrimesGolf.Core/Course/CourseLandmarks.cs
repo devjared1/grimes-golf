@@ -35,7 +35,7 @@ public sealed record CourseLandmarks(IReadOnlyList<P2> StoneBridges, IReadOnlyLi
     /// <summary>Rings where no surveyed tree stands (where the lidar took a grandstand or a building for trees).</summary>
     public IReadOnlyList<Polygon> Clear { get; init; } = Array.Empty<Polygon>();
 
-    /// <summary>Objects from the shared prop library, each at a place and facing a way (drawn by <c>LandmarkProps</c>).</summary>
+    /// <summary>Objects from the shared prop library, each at a place and facing a way (placed by <see cref="LandmarkProps"/>, drawn by <c>PropLibrary</c>).</summary>
     public IReadOnlyList<LandmarkProp> Props { get; init; } = Array.Empty<LandmarkProp>();
 
     public bool IsEmpty => StoneBridges.Count == 0 && AzaleaBeds.Count == 0 && Trees.Count == 0 && Areas.Count == 0 && Clear.Count == 0 && Props.Count == 0;

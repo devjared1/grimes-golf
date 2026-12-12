@@ -85,11 +85,22 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
         .Where(t => t.Species != null).ToList();
 
     /// <summary>
-    /// The standing trees as things a ball can hit. Null when they weren't surveyed and the landmarks name none
-    /// (planted scenery isn't in play).
+    /// The standing trees as things a ball can hit (no surveyed trees when there was no survey: planted scenery isn't
+    /// in play, but the trees the landmarks name are), and the course's solid props; null when there's none of these.
     /// </summary>
-    public TreeField? Obstacles =>
-        (StandingTrees ?? (NamedTrees.Count > 0 ? NamedTrees : null)) is { } trees ? _obstacles ??= new TreeField(trees, Terrain) : null;
+    public TreeField? Obstacles
+    {
+        get
+        {
+            if (_obstacles != null) return _obstacles;
+            var trees = StandingTrees ?? (NamedTrees.Count > 0 ? NamedTrees : null);
+            // L2 (props): grandstands and the like are in play too, surveyed trees or not.
+            var props = LandmarkProps.Of(this);
+            var solid = props.Count > 0 ? new PropField(props, Terrain) : null;
+            if (trees == null && solid is not { IsEmpty: false }) return null;
+            return _obstacles = new TreeField(trees ?? [], Terrain) { Props = solid is { IsEmpty: false } ? solid : null };
+        }
+    }
 
     /// <summary>Near the tee or just behind it, where the camera sits: no surveyed tree is kept here.</summary>
     public static bool ClearedAroundTee(Hole hole, P2 p)

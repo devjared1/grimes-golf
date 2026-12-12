@@ -113,6 +113,8 @@ public partial class Main
     {
         _settings = s;
         _ambience.On = s.SoundEffects;
+        Crowds.TournamentDay = s.TournamentDay;   // L2 (crowds)
+        Crowds.SoundOn = s.SoundEffects;
         s.Save(_dataFolder, Log);
     }
 }

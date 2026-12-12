@@ -90,7 +90,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     1.2's palm shape exists, and a lean is drawn only: the tree plays upright.
   - **Flowers and grass are scenery**: azaleas as before, dogwoods (a white crown on a short trunk), beds of low
     flowers, and tall native grass in tufts.
-  - **Props are read but not drawn**: that's L2, in `LandmarkProps.Add`.
+  - **Props** are read here and drawn by L2 (below).
   - **The editor** (`--landmark-editor`, debug builds only): fly over the course, pick a kind, click to place or to
     draw a ring, turn, nudge, resize, delete, and Ctrl+S writes the file and builds the course again. It writes to
     the checkout's `tools/landmarks` (the game's `res://../../`), or beside the course's folder when there's no
@@ -117,7 +117,21 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   and `HorizonTests` holds that the land around a course never changes how it plays (Deer Run's fingerprint is fixed
   with and without it). Using the cover there means deciding to let it, and changing the fingerprint of every course
   that has one. `LandCoverGrid.CodeAt` gives the NLCD class (it tells deciduous from mixed forest) when that's wanted.
-- **Not yet:** the rest of R4 (coastal south, Pacific, desert, boreal, tropical), L2 (props and crowds), and R6.
+- **Done: props, grandstands and crowds** (L2). A course's landmarks can hold `props`: kind, place, facing, seats
+  and whether a crowd fills it. The library is built in code (`PropLibrary`): grandstands of any size (100, 400
+  and 1000 seats as the usual ones), a hospitality tent, a leaderboard with no names on it, a TV tower, a rope line
+  with stakes, a lighthouse, a windmill and a covered bridge. The big ones stop the ball as a tree trunk does
+  (`PropField`, through `TreeField.FirstContact`). Each crowd is one MultiMesh of figures in varied shirts that sit,
+  sway, stand and clap. They are hidden on Low and on the iPad. The sound comes from the crowd's own place: a murmur
+  between shots (made in code by `CrowdNoise`), a roar when the ball drops or stops a few feet away, applause
+  scaled by how close it finishes on the green, a groan for a near miss (the sound pack's `disappointed_reaction`),
+  and a boo for water (made in code). `CrowdReactions` in Core picks which. Crowds within 110 m of where the ball
+  stops react. The "Tournament day" setting turns them on and off. There's no TPC Southwind in `courses/`, so the
+  sample is three grandstands, a rope line, a TV tower and a leaderboard around Georgia Pines' 18th green. `CourseTool
+  crowd <folder>` writes the made sounds as `.wav`, and `--crowd=roar|applause|groan|boo` sets a crowd off for a
+  screenshot. Not yet: surveyed trees still stand inside a grandstand unless a `clear` ring (L1) is drawn round it. The made
+  voices are dull above 1.5 kHz. No one has listened to the sounds in the game yet.
+- **Not yet:** the rest of R4 (coastal south, Pacific, desert, boreal, tropical), and R6.
 
 ## Where things stand
 

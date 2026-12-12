@@ -431,6 +431,7 @@ public partial class Main
         _outcome = o;
         Sound(SoundSynth.ImpactFor(club, puttOut ? null : s.BallMph));
         _player.Play(o.Flight);
+        _course?.Crowds?.Hush();   // L2 (crowds)
         _course?.SetAim(round.Ball, heading, 0, visible: false);
         if (!puttOut) CountShot(s, o.Flight, replay);
         // The launch numbers straight away; nothing about where it went (or the next shot) until the ball has
@@ -500,7 +501,8 @@ public partial class Main
         if (o.Penalty > 0 || (!o.Holed && o.NextBall != o.Rest)) _player.PlaceBall(BallAt(o.NextBall));   // penalty or cart-path relief
         // Holed (or tapped in): the ball rests at the bottom of the cup, against the flagstick.
         else if (o.Holed) _player.PlaceBall(CupBall(round.Hole));
-        if (o.Holed) CelebrateScore(match, round, o);
+        bool crowdHeard = _course?.Crowds?.React(o, round.Hole) ?? false;   // L2 (crowds): those near the ball react
+        if (o.Holed) CelebrateScore(match, round, o, crowdHeard);
         // The line across the top is for what needs saying: a plain "Fairway, 142 yd to the pin" is already on the
         // lie card and in the numbers, and so is what the lie did to the shot (it goes to the log).
         bool plain = !o.HoleOver && o.Penalty == 0 && o.NextBall == o.Rest && o.Flight.TreeHitIndex == null;
@@ -891,7 +893,8 @@ public partial class Main
     }
 
     /// <summary>"BIRDIE!" across the screen when a player holes out, in a color for how good it was.</summary>
-    private void CelebrateScore(Match match, HoleRound round, ShotOutcome o)
+    /// <param name="crowdHeard">A crowd on the course has already reacted, from where it stands: no other crowd sound.</param>
+    private void CelebrateScore(Match match, HoleRound round, ShotOutcome o, bool crowdHeard = false)
     {
         int strokes = o.Strokes, par = round.Hole.Par, diff = strokes - par;
         string name = HoleRound.ScoreName(strokes, par).ToUpperInvariant();
@@ -904,6 +907,7 @@ public partial class Main
         string sub =$"{who}{strokes} stroke{(strokes == 1 ? "" : "s")} on hole {round.Hole.Number}";
         _hud.CelebrateScore(text, sub, color, sparks: diff < 0 || strokes == 1);
         // The crowd cheers an eagle or an ace, applauds a birdie and claps a par; anything worse gets silence.
+        if (crowdHeard) return;
         if (diff < -1 || strokes == 1) Sound(SoundEffect.Cheer);
         else if (diff == -1) Sound(SoundEffect.Applause);
         else if (diff == 0) Sound(SoundEffect.Clap);

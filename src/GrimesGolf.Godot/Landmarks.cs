@@ -6,7 +6,7 @@ namespace GrimesGolf.Game;
 /// <summary>
 /// A course's own scenery (<see cref="CourseLandmarks"/>), modeled in code like <see cref="Props"/>: stone arch
 /// bridges where its mapped bridges are marked as such, azaleas, dogwoods and beds of flowers in bloom, native grass,
-/// the trees it names (each as its species), and its props (<see cref="LandmarkProps"/>). Nothing drawn here stops a
+/// the trees it names (each as its species), and its props (drawn by <see cref="PropLibrary"/>, from <see cref="CourseWorld"/>). Nothing drawn here stops a
 /// ball but the named trees, which are in <see cref="Course.Obstacles"/> like the surveyed ones; a ball on a bridge
 /// still lies on the path at the level of the ground.
 /// </summary>
@@ -23,7 +23,6 @@ public static class Landmarks
         AddFlowerAreas(parent, course, hole, groundAt);
         AddNativeGrass(parent, course, hole, groundAt);
         AddNamedTrees(parent, course, groundAt);
-        LandmarkProps.Add(parent, course, groundAt);
     }
 
     // ---- named trees -----------------------------------------------------------------------------

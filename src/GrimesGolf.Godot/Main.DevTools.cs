@@ -80,6 +80,9 @@ public partial class Main
         if (Arg("--celebrate") is { } score)
             GetTree().CreateTimer(Math.Max(0.1, _screenshotAt - 1.3)).Timeout += () =>
                 _hud.CelebrateScore(score.ToUpperInvariant() + "!", "Ann  ·  3 strokes on hole 7", UiTheme.Accent, sparks: true);
+        // --crowd=roar (applause, groan, boo): every crowd on the course reacts just before the screenshot (L2: to see it).
+        if (Enum.TryParse<CrowdReaction>(Arg("--crowd"), true, out var reaction))
+            GetTree().CreateTimer(Math.Max(0.1, _screenshotAt - 1.5)).Timeout += () => _course?.Crowds?.ReactAll(new CrowdCall(reaction, 1));
         // --players=Ann,Bob,Cat:L  and  --text-size=Large: for this run only (not saved).
         if (Arg("--players") is { } players)
             _settings = _settings with

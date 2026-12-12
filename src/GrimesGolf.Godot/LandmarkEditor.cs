@@ -20,7 +20,7 @@ public partial class LandmarkEditor : Node3D
 
     /// <summary>The prop library's kinds as planned (docs/regional-scenery-plan.md, 2.2). No real names, logos or signs.</summary>
     private static readonly string[] PropKinds =
-        ["grandstand", "grandstand-small", "grandstand-large", "tent", "leaderboard", "tv-tower", "rope-line", "lighthouse", "windmill", "covered-bridge", "clubhouse"];
+        ["grandstand", "grandstand-small", "grandstand-large", "tent", "leaderboard", "tv-tower", "rope-line", "lighthouse", "windmill", "covered-bridge"];
 
     /// <summary>The species of the planned tree packs (1.2), for those not here yet: a landmark naming one draws the nearest there is until it is.</summary>
     private static readonly string[] PlannedSpecies =

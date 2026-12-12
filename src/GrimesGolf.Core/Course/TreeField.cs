@@ -53,6 +53,10 @@ public sealed class TreeField
 
     private static (int, int) Cell(P2 p) => ((int)Math.Floor(p.X / CellSize), (int)Math.Floor(p.Z / CellSize));
 
+    // L2 (props): grandstands, towers and the like, met along the same path as the trees.
+    /// <summary>The course's solid props (null = none). A ball meeting one comes off it as off a trunk.</summary>
+    public PropField? Props { get; init; }
+
     /// <summary>The first tree this path meets, if any. <paramref name="start"/> is where the shot was played from.</summary>
     public TreeContact? FirstContact(IReadOnlyList<FlightPoint> path, P2 start, Random random)
     {
@@ -71,6 +75,9 @@ public sealed class TreeField
                 double f = (double)s / steps;
                 var at = new FlightPoint(a.T + dt * f, a.X + (b.X - a.X) * f, a.Y + (b.Y - a.Y) * f, a.Z + (b.Z - a.Z) * f);
                 var flat = new P2(at.X, at.Z);
+                // L2 (props): off the face it met (as a trunk: `TreeAt` is a step back through it), or about in it from the top (as a branch).
+                if (Props != null && Props.Meets(flat, at.Y, start, out var away))
+                    return new TreeContact(i, at, (b.X - a.X) / dt, (b.Y - a.Y) / dt, (b.Z - a.Z) / dt, away.Length > 0, flat - away);
                 if (!_cells.TryGetValue(Cell(flat), out var cell)) continue;
                 double fromStart = flat.DistanceTo(start);
                 foreach (var tree in cell)
