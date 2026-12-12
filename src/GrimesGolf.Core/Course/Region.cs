@@ -178,6 +178,34 @@ public static class Regions
     /// </summary>
     public static double SunHeight(double lat) => Math.Clamp(48 - (Math.Abs(lat) - 34.5) * 0.8, 26, 60);
 
+    /// <summary>
+    /// How high trees grow (feet above sea level) at a latitude: about 11,500 ft in Colorado, 6,500 to 7,000 ft in the
+    /// Washington Cascades and 2,000 to 3,000 ft behind Anchorage, down to the sea on the Arctic coast. Above it the
+    /// land around a course is drawn as tundra and rock. Latitude alone is a rough guide (the line is higher deep in
+    /// a continent than beside an ocean, and far lower in New England), which is as much as distant scenery needs.
+    /// </summary>
+    public static double TreelineFeet(double lat) => Along(Treeline, Math.Abs(lat));
+
+    /// <summary>
+    /// How high the snow that lasts the summer begins (feet above sea level) at a latitude: only the highest peaks in
+    /// Colorado, the volcanoes' shoulders in the Cascades, about 5,000 ft in south-central Alaska. Always above
+    /// <see cref="TreelineFeet"/>, with rock and tundra between.
+    /// </summary>
+    public static double SnowlineFeet(double lat) => Along(Snowline, Math.Abs(lat));
+
+    private static readonly (double Lat, double Feet)[] Treeline = [(30, 12000), (39, 11500), (47, 6750), (61, 2500), (68, 0)];
+    private static readonly (double Lat, double Feet)[] Snowline = [(30, 15500), (39, 13200), (47, 7800), (61, 5000), (72, 1500)];
+
+    /// <summary>A height read off a table of (latitude, feet), straight between its rows and level beyond its ends.</summary>
+    private static double Along((double Lat, double Feet)[] table, double lat)
+    {
+        if (lat <= table[0].Lat) return table[0].Feet;
+        for (int i = 1; i < table.Length; i++)
+            if (lat <= table[i].Lat)
+                return table[i - 1].Feet + (table[i].Feet - table[i - 1].Feet) * (lat - table[i - 1].Lat) / (table[i].Lat - table[i - 1].Lat);
+        return table[^1].Feet;
+    }
+
     public static RegionLook Look(Region region) => Looks[(int)region];
 
     private static Rgb C(float r, float g, float b) => new(r, g, b);

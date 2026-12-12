@@ -74,6 +74,29 @@ public class RegionTests
     }
 
     [Fact]
+    public void TreesStopAndSnowStartsLowerTheFurtherNorth()
+    {
+        // Colorado, the Washington Cascades, the mountains behind Anchorage.
+        Assert.Equal(11500, Regions.TreelineFeet(39), 0);
+        Assert.InRange(Regions.TreelineFeet(47), 6500, 7000);
+        Assert.InRange(Regions.TreelineFeet(61.2), 2000, 3000);
+        // Summer snow: only Colorado's highest peaks (the highest is 14,440 ft), but down to about 5,000 ft in Alaska.
+        Assert.InRange(Regions.SnowlineFeet(39), 12800, 14000);
+        Assert.InRange(Regions.SnowlineFeet(61.2), 4500, 5500);
+        for (double lat = 0; lat <= 90; lat += 0.5)
+        {
+            // Never rising toward the pole, rock and tundra always between the trees and the snow, and the same either side of the equator.
+            Assert.True(Regions.TreelineFeet(lat + 0.5) <= Regions.TreelineFeet(lat));
+            Assert.True(Regions.SnowlineFeet(lat + 0.5) <= Regions.SnowlineFeet(lat));
+            Assert.True(Regions.SnowlineFeet(lat) >= Regions.TreelineFeet(lat) + 1000);
+            Assert.Equal(Regions.TreelineFeet(lat), Regions.TreelineFeet(-lat));
+            Assert.Equal(Regions.SnowlineFeet(lat), Regions.SnowlineFeet(-lat));
+        }
+        // Nothing in the Appalachians (6,684 ft at most) reaches either.
+        Assert.True(Regions.TreelineFeet(35.8) > 6700);
+    }
+
+    [Fact]
     public void ACourseFolderCanNameItsRegion()
     {
         string folder = Path.Combine(Path.GetTempPath(), "grimes-region-" + Guid.NewGuid().ToString("N"));
