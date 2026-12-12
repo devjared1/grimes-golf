@@ -35,8 +35,10 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   either: a `.dem` holds at most 650 m of relief, so `horizon.dem` was never written for the courses beside big
   mountains (the Broadmoor, Soldier Hollow, the Tetons), and nothing was fetched for Alaska. It needs a horizon
   format with more range, and the coverage in 1.4, before it is seen.
-- **Not yet in R2:** rock and brush standing on the desert floor, and marram or wiregrass on the sand; a texture of
-  its own for each (they borrow the sand and grass photos).
+- **Done: brush and rock** (R2). `NativeScatter` stands stones, creosote and sage, and dry grass on the desert floor
+  and wiregrass on waste sand: scenery only (a ball passes through), placed by a hash of the ground so it is the same
+  every time, out to 100 to 160 m from the holes by graphics quality, and not on Low, the iPad or a flat course.
+- **Not yet in R2:** a texture of its own for each native ground (they borrow the sand and grass photos).
 - **Done: native ground on flat courses** (R2). A course without elevation data paints its one flat sheet with the
   terrain's own shader and coverage (`TerrainGround.FlatMaterial`), so the desert, needles, sand and marsh lie where
   they do with heights. The Low preset and the iPad draw the ground with that same shader (they drop only the ragged
