@@ -66,12 +66,18 @@ public sealed class LandCoverGrid
     }
 
     /// <summary>The cover of the cell holding a point (the nearest cell beyond the edges).</summary>
-    public LandCover At(double lat, double lon)
+    public LandCover At(double lat, double lon) => FromNlcd(CodeAt(lat, lon));
+
+    /// <summary>The NLCD class code of the cell holding a point, as stored (it tells deciduous from mixed forest, which <see cref="LandCover"/> doesn't).</summary>
+    public int CodeAt(double lat, double lon)
     {
         int x = Math.Clamp((int)((lon - West) / (East - West) * Width), 0, Width - 1);
         int y = Math.Clamp((int)((North - lat) / (North - South) * Height), 0, Height - 1);
-        return FromNlcd(_codes[y * Width + x]);
+        return _codes[y * Width + x];
     }
+
+    /// <summary>Whether a point lies on the grid (cells beyond it would only be its edge's, again).</summary>
+    public bool Covers(double lat, double lon) => lat >= South && lat <= North && lon >= West && lon <= East;
 
     /// <summary>An NLCD class code (11 open water, 41 deciduous forest, 81 pasture and so on) as a <see cref="LandCover"/>.</summary>
     public static LandCover FromNlcd(int code) => code switch

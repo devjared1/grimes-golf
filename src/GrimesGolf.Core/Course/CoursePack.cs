@@ -99,6 +99,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
                 : course.Holes[0].NativeAreas.Concat(course.Woods.Select(w => new NativeArea(look.Woods, w))).ToList();
             course = course with { Holes = course.Holes.Select(h => h with { Native = look.Native, NativeAreas = areas ?? h.NativeAreas }).ToList() };
         }
+        // Each surveyed tree's woods and wet ground, from the land cover around the course and its mapped water.
+        if (course.Trees is { Count: > 0 } surveyed)
+            course = course with { Trees = TreeSites.Mark(surveyed, LoadCover(), course.Frame, course.Holes.Count > 0 ? course.Holes[0].Water : []) };
         return course with
         {
             Region = region,
@@ -138,6 +141,13 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         {
             return null;
         }
+    }
+
+    /// <summary>The land cover around the course, or null if it has none or it can't be read.</summary>
+    private LandCoverGrid? LoadCover()
+    {
+        try { return Optional(HorizonCoverFile, LandCoverGrid.Load); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     private T? Optional<T>(string file, Func<Stream, T> read) where T : class

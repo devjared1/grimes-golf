@@ -1,0 +1,91 @@
+{
+  "id": "douglas-fir",
+  "name": "Douglas fir",
+  "kind": "conifer",
+  "stands": true,
+  "share": 1.8,
+  "height": 26,
+  "maxHeight": 45,
+  "variants": [
+    {
+      "aspect": 0.45,
+      "seed": 321
+    },
+    {
+      "aspect": 0.58,
+      "seed": 322
+    },
+    {
+      "aspect": 0.74,
+      "seed": 323
+    }
+  ],
+  "grow": {
+    "whorls": 26,
+    "branches": 6,
+    "pitch_low": -22,
+    "pitch_high": 20,
+    "curl": 28,
+    "arch": 0.02,
+    "fill": 0.93,
+    "spacing": 0.9,
+    "laterals": 0.95,
+    "lateral_length": 0.4
+  },
+  "bark": {
+    "texture": "furrowed",
+    "trunk": 0.016,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.6,
+    "color": [
+      0.14,
+      0.095,
+      0.07
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.6,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 3200,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45,
+    "color": [
+      0.04,
+      0.095,
+      0.04
+    ]
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14,
+    "spray": 0.4,
+    "length": 0.045,
+    "width": 0.009,
+    "per_tuft": 110,
+    "color": [
+      0.08,
+      0.18,
+      0.08
+    ]
+  },
+  "leaf_seed": 35
+}

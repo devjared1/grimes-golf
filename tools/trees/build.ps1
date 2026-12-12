@@ -51,7 +51,7 @@ New-Item -ItemType Directory -Force -Path $barkFolder | Out-Null
 $barks = Get-Content "$PSScriptRoot/bark.json" -Raw | ConvertFrom-Json
 foreach ($p in $barks.PSObject.Properties | Where-Object { $_.Name -notlike "_*" }) {
     $jpg = Join-Path $barkFolder "$($p.Name).jpg"
-    if (Test-Path $jpg) { continue }
+    if ((Test-Path $jpg) -or $p.Value -like "made:*") { continue }   # (made ones are build.py's, see barkgen.py)
     Write-Host "Downloading bark photo $($p.Value) (ambientCG, CC0)"
     $zip = [System.IO.Path]::GetTempFileName() + ".zip"
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("bark-" + [Guid]::NewGuid().ToString("N"))

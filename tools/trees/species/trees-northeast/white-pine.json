@@ -1,0 +1,91 @@
+{
+  "id": "white-pine",
+  "name": "Eastern white pine",
+  "kind": "conifer",
+  "stands": true,
+  "share": 1.5,
+  "height": 24,
+  "maxHeight": 40,
+  "variants": [
+    {
+      "aspect": 0.5,
+      "seed": 421
+    },
+    {
+      "aspect": 0.64,
+      "seed": 422
+    },
+    {
+      "aspect": 0.82,
+      "seed": 423
+    }
+  ],
+  "grow": {
+    "whorls": 18,
+    "branches": 5,
+    "pitch_low": -6,
+    "pitch_high": 22,
+    "curl": 16,
+    "arch": 0.03,
+    "fill": 0.95,
+    "spacing": 0.85,
+    "laterals": 0.9,
+    "lateral_length": 0.46
+  },
+  "bark": {
+    "texture": "furrowed",
+    "trunk": 0.016,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4,
+    "color": [
+      0.12,
+      0.1,
+      0.09
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 2.0,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2800,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45,
+    "color": [
+      0.055,
+      0.12,
+      0.065
+    ]
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14,
+    "spray": 1.0,
+    "length": 0.12,
+    "width": 0.004,
+    "per_tuft": 80,
+    "color": [
+      0.11,
+      0.23,
+      0.13
+    ]
+  },
+  "leaf_seed": 55
+}

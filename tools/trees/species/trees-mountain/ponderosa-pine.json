@@ -1,0 +1,91 @@
+{
+  "id": "ponderosa-pine",
+  "name": "Ponderosa pine",
+  "kind": "conifer",
+  "stands": true,
+  "share": 2.0,
+  "height": 24,
+  "maxHeight": 40,
+  "variants": [
+    {
+      "aspect": 0.5,
+      "seed": 301
+    },
+    {
+      "aspect": 0.64,
+      "seed": 302
+    },
+    {
+      "aspect": 0.82,
+      "seed": 303
+    }
+  ],
+  "grow": {
+    "whorls": 15,
+    "branches": 5,
+    "pitch_low": -10,
+    "pitch_high": 32,
+    "curl": 32,
+    "arch": 0.03,
+    "fill": 0.93,
+    "spacing": 0.8,
+    "laterals": 0.7,
+    "lateral_length": 0.3
+  },
+  "bark": {
+    "texture": "plated",
+    "trunk": 0.016,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4,
+    "color": [
+      0.3,
+      0.15,
+      0.075
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 2.0,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2300,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45,
+    "color": [
+      0.075,
+      0.14,
+      0.045
+    ]
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14,
+    "spray": 1.2,
+    "length": 0.22,
+    "width": 0.007,
+    "per_tuft": 55,
+    "color": [
+      0.15,
+      0.26,
+      0.09
+    ]
+  },
+  "leaf_seed": 31
+}

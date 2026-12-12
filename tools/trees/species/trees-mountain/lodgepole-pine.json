@@ -1,0 +1,91 @@
+{
+  "id": "lodgepole-pine",
+  "name": "Lodgepole pine",
+  "kind": "conifer",
+  "stands": true,
+  "share": 1.6,
+  "height": 20,
+  "maxHeight": 30,
+  "variants": [
+    {
+      "aspect": 0.45,
+      "seed": 311
+    },
+    {
+      "aspect": 0.56,
+      "seed": 312
+    },
+    {
+      "aspect": 0.7,
+      "seed": 313
+    }
+  ],
+  "grow": {
+    "whorls": 22,
+    "branches": 5,
+    "pitch_low": -14,
+    "pitch_high": 24,
+    "curl": 16,
+    "arch": 0.04,
+    "fill": 0.82,
+    "spacing": 0.9,
+    "laterals": 0.8,
+    "lateral_length": 0.3
+  },
+  "bark": {
+    "texture": "plated",
+    "trunk": 0.011,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.2,
+    "color": [
+      0.15,
+      0.115,
+      0.085
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.35,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 3000,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45,
+    "color": [
+      0.06,
+      0.12,
+      0.045
+    ]
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14,
+    "spray": 0.7,
+    "length": 0.07,
+    "width": 0.006,
+    "per_tuft": 60,
+    "color": [
+      0.12,
+      0.23,
+      0.09
+    ]
+  },
+  "leaf_seed": 33
+}
