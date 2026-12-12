@@ -24,7 +24,7 @@ Simulator Audio Starter Pack": original procedural synthesis, not field recordin
 (48 kHz, 16-bit, mono), free to use and modify with no attribution requested. `SoundClips` (in `SoundSynth.cs`) says
 which clip is which sound. The Ready chime is made in code (`SoundSynth.cs`).
 
-## Tree models (`scenery/trees`, not kept in git)
+## Tree models (`scenery/trees/<pack>`, not kept in git)
 
 Made by `tools/trees/build.ps1` (see `tools/trees/README.md`): every tree, leaf texture and far-off picture is
 modeled and rendered by the scripts there with [Blender](https://www.blender.org), from the numbers in

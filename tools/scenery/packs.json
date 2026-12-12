@@ -1,7 +1,7 @@
 {
-  "_about": "The scenery packs tools/publish-scenery.ps1 builds. 'folders' are the folders of src/GrimesGolf.Godot that go in the pack (under the same paths, which is where the game loads them from). Raise 'version' to publish a pack again: the app downloads a pack again only when the catalog lists a higher version.",
+  "_about": "The scenery packs tools/publish-scenery.ps1 builds. 'folders' are the folders of src/GrimesGolf.Godot that go in the pack, under the same paths, which is where the game loads them from: a tree pack's is scenery/trees/<its id>. One written as { from, to } goes in the pack under another path: trees-southeast, the first pack, stays in scenery/trees itself, because versions of the app from before packs had folders of their own look only there (newer ones look in both). Raise 'version' to publish a pack again: the app downloads a pack again only when the catalog lists a higher version.",
   "trees-southeast": {
     "version": 2,
-    "folders": ["scenery/trees"]
+    "folders": [{ "from": "scenery/trees/trees-southeast", "to": "scenery/trees" }]
   }
 }

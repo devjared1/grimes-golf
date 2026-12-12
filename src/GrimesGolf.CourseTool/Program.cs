@@ -5,6 +5,7 @@ using GrimesGolf.Core.Course;
 //   split <course folder> <folder of courses> [--same-version]
 //   layouts <folder of courses>
 //   regions <folder of courses>
+//   needs <course folder>
 //   publish <out folder> <folder of courses>...
 //   merge <out folder> <live catalog.json, or "none"> [id to remove]...
 //   anonymize <map.osm> <name in the map> <name to publish it under>
@@ -19,6 +20,8 @@ switch (args)
         return Layouts(root);
     case ["regions", var root]:
         return RegionsOf(root);
+    case ["needs", var folder]:
+        return Needs(folder);
     case ["publish", var outFolder, .. var roots] when roots.Length > 0:
         return Publish(outFolder, roots);
     case ["merge", var outFolder, var liveCatalog, .. var remove]:
@@ -28,7 +31,7 @@ switch (args)
     case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
         return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
+        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  needs <course folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
         return 2;
 }
 
@@ -213,6 +216,23 @@ static int RegionsOf(string root)
     return 0;
 }
 
+// Prints the scenery packs a course is drawn with, one to a line (changes nothing): its region's trees, and whatever
+// else its manifest lists. tools/make-course.ps1 writes them into the manifest as its "scenery".
+static int Needs(string folder)
+{
+    try
+    {
+        var pack = CoursePack.Read(folder);
+        foreach (var need in TreePacks.Needs(pack.Scenery, pack.FindRegion())) Console.WriteLine(need);
+        return 0;
+    }
+    catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Xml.XmlException)
+    {
+        Console.Error.WriteLine($"{folder}: couldn't work out this course's scenery. {ex.Message}");
+        return 1;
+    }
+}
+
 static int Check(string folder)
 {
     CoursePack pack;
@@ -231,7 +251,7 @@ static int Check(string folder)
     Console.WriteLine($"  {course.Holes.Count} holes, par {course.Holes.Sum(h => h.Par)}, {course.Holes.Sum(h => h.LengthYards):#,0} yd");
     Console.WriteLine($"  Region: {Regions.Look(course.Region).Name}{(Regions.Parse(pack.RegionName) == null ? "" : " (named in course.json)")}");
     Console.WriteLine($"  Elevation: {(course.Terrain == null ? "none (flat)" : $"yes, {course.Terrain.Datum * Units.WorldToFeet:#,0} ft above sea level")}");
-    if (pack.Scenery.Count > 0) Console.WriteLine($"  Scenery packs: {string.Join(", ", pack.Scenery)}");
+    Console.WriteLine($"  Scenery packs: {string.Join(", ", TreePacks.Needs(pack.Scenery, course.Region))}");
     Console.WriteLine($"  Trees: {(course.Trees == null ? "not surveyed (the scenery plants its own)" : $"{course.Trees.Count:#,0} surveyed")}");
     foreach (var h in course.Holes)
     {

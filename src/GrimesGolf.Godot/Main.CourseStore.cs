@@ -91,7 +91,7 @@ public partial class Main
         {
             await _store.Install(course, p => Post(() => panel.SetProgress(p)), cancel.Token);
             ScanCourses();
-            if (CourseLibrary.All.FirstOrDefault(e => e.Pack.Id == course.Id) is { } installed) FetchScenery(installed.Pack);
+            if (CourseLibrary.All.FirstOrDefault(e => e.Pack.Id == course.Id) is { } installed) FetchScenery(installed);
             message = $"{course.Title} is ready: pick it on the New Game list.";
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { message = "Download canceled."; }

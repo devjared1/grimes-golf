@@ -1,9 +1,10 @@
 """
-Builds every tree species into the game's scenery folder. Run by build.ps1, inside Blender:
+Builds every tree species of a pack into the pack's folder of the game's scenery. Run by build.ps1, inside Blender:
 
-    blender -b -P tools/trees/build.py -- --out src/GrimesGolf.Godot/scenery/trees [--species white-oak,...] [--preview DIR] [--no-impostors]
+    blender -b -P tools/trees/build.py -- --out src/GrimesGolf.Godot/scenery/trees/trees-southeast
+        [--species-dir tools/trees/species/trees-southeast] [--species white-oak,...] [--preview DIR] [--no-impostors]
 
-For each species file in species/ it renders the leaf atlas, then for each variant grows the tree, checks it against
+For each species file in the pack's folder of species/ it renders the leaf atlas, then for each variant grows the tree, checks it against
 the shape a ball meets (envelope.json), exports <variant>.glb (meshes "lod0" and "lod1", each with a "bark" and a
 "leaves" surface) and bakes its impostor. trees.json lists what was built, for the game.
 """
@@ -179,6 +180,7 @@ def preview(path, mesh, frame, sp, leaf_path, mean):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
+    ap.add_argument("--species-dir", default=os.path.join(HERE, "species", "trees-southeast"))
     ap.add_argument("--species", default="")
     ap.add_argument("--preview", default="")
     ap.add_argument("--no-impostors", action="store_true")
@@ -198,7 +200,7 @@ def main():
     if only and os.path.exists(manifest_path):
         manifest["species"] = [s for s in json.load(open(manifest_path))["species"] if s["id"] not in only]
 
-    for path in sorted(glob.glob(os.path.join(HERE, "species", "*.json"))):
+    for path in sorted(glob.glob(os.path.join(os.path.abspath(args.species_dir), "*.json"))):
         sp = json.load(open(path))
         if only and sp["id"] not in only:
             continue

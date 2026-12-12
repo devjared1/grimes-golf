@@ -248,6 +248,7 @@ public static class Scenery
     public static void UseRegion(Course? course, DirectionalLight3D sun)
     {
         Look = Regions.Look(course?.Region ?? Region.Southeast);
+        ModelTrees.UseRegion(course?.Region ?? Region.Southeast);
         float height = course?.Frame is { } at ? (float)Regions.SunHeight(at.Lat0) : -PhotographedSun.X;
         if (Mathf.IsEqualApprox(-SunRotationDegrees.X, height)) return;
         SunRotationDegrees = new Vector3(-height, PhotographedSun.Y, 0);
