@@ -78,6 +78,7 @@ public partial class CourseWorld : Node3D
         AddRakes(h);
         AddBuildings();
         if (Shared) Landmarks.Add(this, _courseDef, GroundAt);
+        if (Ground != null && NativeScatter.Wanted(h)) AddChild(new NativeScatter(_courseDef, h, Ground));
         AddChild(new CourseLife());
         _grass = new GrassPatch();
         AddChild(_grass);
