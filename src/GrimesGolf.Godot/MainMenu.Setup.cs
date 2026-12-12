@@ -18,16 +18,18 @@ public partial class MainMenu
     private bool _autoPuttRule, _cantPutt;
     /// <summary>Putting was picked in Game Setup: true = auto-putting.</summary>
     public event Action<bool>? PuttingPicked;
+    // Remote players (friends joining from a browser with their own launch monitors: docs/browser-play-plan.md), in the Player List card.
+    private CheckButton? _remoteSwitch;
+    private Control? _remoteBlock;
+    private Button? _remoteLink;
     private Label? _remoteNote;
-    private Control? _remoteSection;
-    private List<(bool Value, Button Button)> _remoteButtons = new();
-    private bool _remoteOn, _remoteAvailable;
+    private readonly List<(GrimesGolf.Core.Storage.RemoteVideo Value, Button Button)> _remoteVideoButtons = new();
+    private bool _remoteOn, _remoteAvailable, _remoteCopied;
     private GrimesGolf.Core.Storage.RemoteVideo _remoteVideo = GrimesGolf.Core.Storage.RemoteVideo.P720;
-    private Action? _syncRemoteVideo;
-    /// <summary>The video for remote players was picked in Game Setup.</summary>
+    private string _remoteAddress = "", _remoteText = "";
+    /// <summary>The video for remote players was picked in the Player List card.</summary>
     public event Action<GrimesGolf.Core.Storage.RemoteVideo>? RemoteVideoPicked;
-    private string _remoteText = "";
-    /// <summary>Remote players was switched on or off in Game Setup.</summary>
+    /// <summary>Remote players was switched on or off in the Player List card.</summary>
     public event Action<bool>? RemotePicked;
     private GameSetup _setup = GameSetup.Default;
     private IReadOnlyList<Golfer> _golfers = Array.Empty<Golfer>();
@@ -78,32 +80,6 @@ public partial class MainMenu
             auto => auto ? "Nobody putts: once a ball is on the green the game putts it out, as a good club golfer would"
                          : "Everyone putts, with the gimme circle from Settings");
         _puttNote = Note(v);
-
-        // Friends joining from a browser with their own launch monitors (docs/browser-play-plan.md).
-        var remote = new VBoxContainer { Visible = _remoteAvailable };
-        remote.AddThemeConstantOverride("separation", 6);
-        remote.AddChild(new HSeparator());
-        remote.AddChild(UiTheme.Caption("Remote players"));
-        _remoteButtons = Row(remote, "From a browser", new[] { false, true }, on => on ? "On" : "Off", () => _remoteOn,
-            on => { _remoteOn = on; RemotePicked?.Invoke(on); },
-            on => on ? "Opens a lobby: friends open the link in Chrome, connect their own launch monitor and take their turns in this round"
-                     : "Only the players at this PC",
-            RefreshRemote);
-        Row(remote, "Video", Enum.GetValues<GrimesGolf.Core.Storage.RemoteVideo>(),
-            q => q switch { GrimesGolf.Core.Storage.RemoteVideo.P720 => "720p", GrimesGolf.Core.Storage.RemoteVideo.P1080 => "1080p", _ => "Off" },
-            () => _remoteVideo, q => { _remoteVideo = q; RemoteVideoPicked?.Invoke(q); },
-            q => q switch
-            {
-                GrimesGolf.Core.Storage.RemoteVideo.P720 => "Remote players watch this screen: about 3 Mbps of your upload for each of them",
-                GrimesGolf.Core.Storage.RemoteVideo.P1080 => "Sharper: about 6 Mbps of your upload for each remote player",
-                _ => "No video: remote players see only whose turn it is",
-            }, RefreshRemote);
-        _syncRemoteVideo = _syncRows[^1];
-        _remoteNote = Note(remote);
-        _remoteNote.MouseFilter = MouseFilterEnum.Pass;
-        v.AddChild(remote);
-        _remoteSection = remote;
-        RefreshRemote();
 
         v.AddChild(new HSeparator());
         v.AddChild(UiTheme.Caption("Environment"));
@@ -198,27 +174,109 @@ public partial class MainMenu
         RefreshPutting();
     }
 
-    /// <summary>Whether Game Setup offers remote players at all.</summary>
+    /// <summary>
+    /// Remote players in the Player List card: a switch in its heading, left of Add; and, while it's on, a row between
+    /// the heading and the players with the address friends open on the left (a press copies it) and the video they
+    /// get on the right, over a line saying how it's going. Called before the player list is added, so its Add button
+    /// lands after the switch and its rows after this one.
+    /// </summary>
+    private void BuildRemote(HBoxContainer head, VBoxContainer body)
+    {
+        _remoteSwitch = new CheckButton { Text = "Remote players", Visible = _remoteAvailable, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            TooltipText = "Opens a lobby: friends open the link in Chrome, connect their own launch monitor and take their turns in this round" };
+        _remoteSwitch.AddThemeFontSizeOverride("font_size", 16);
+        _remoteSwitch.SetPressedNoSignal(_remoteOn);
+        _remoteSwitch.Toggled += on =>
+        {
+            if (on == _remoteOn) return;
+            _remoteOn = on;
+            RemotePicked?.Invoke(on);
+            RefreshRemote();
+        };
+        head.AddChild(_remoteSwitch);
+
+        var block = new VBoxContainer();
+        block.AddThemeConstantOverride("separation", 4);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 6);
+        _remoteLink = new Button { ThemeTypeVariation = "FlatButton", Alignment = HorizontalAlignment.Left, ClipText = true,
+                                   TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _remoteLink.AddThemeFontSizeOverride("font_size", 16);
+        _remoteLink.AddThemeColorOverride("font_color", UiTheme.Ink);
+        _remoteLink.Pressed += () =>
+        {
+            if (_remoteAddress.Length == 0) return;
+            DisplayServer.ClipboardSet(_remoteAddress);
+            _remoteCopied = true;
+            RefreshRemote();
+            GetTree().CreateTimer(1.5).Timeout += () => { _remoteCopied = false; RefreshRemote(); };
+        };
+        row.AddChild(_remoteLink);
+        var caption = UiTheme.Text("Video", 16, UiTheme.Muted);
+        caption.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(caption);
+        var group = new ButtonGroup();
+        foreach (var quality in Enum.GetValues<GrimesGolf.Core.Storage.RemoteVideo>())
+        {
+            var b = new Button
+            {
+                Text = quality switch { GrimesGolf.Core.Storage.RemoteVideo.P720 => "720p", GrimesGolf.Core.Storage.RemoteVideo.P1080 => "1080p", _ => "Off" },
+                ToggleMode = true, ButtonGroup = group, ThemeTypeVariation = "TabButton", CustomMinimumSize = new Vector2(66, 34),
+                TooltipText = quality switch
+                {
+                    GrimesGolf.Core.Storage.RemoteVideo.P720 => "Remote players watch this screen: about 3 Mbps of your upload for each of them",
+                    GrimesGolf.Core.Storage.RemoteVideo.P1080 => "Sharper: about 6 Mbps of your upload for each remote player",
+                    _ => "No video: remote players see only whose turn it is",
+                },
+            };
+            b.AddThemeFontSizeOverride("font_size", 16);
+            var q = quality;
+            b.Toggled += on => { if (on && _remoteVideo != q) { _remoteVideo = q; RemoteVideoPicked?.Invoke(q); } };
+            row.AddChild(b);
+            _remoteVideoButtons.Add((quality, b));
+        }
+        block.AddChild(row);
+        _remoteNote = UiTheme.Text("", 14, UiTheme.Muted);
+        _remoteNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        block.AddChild(_remoteNote);
+        body.AddChild(block);
+        _remoteBlock = block;
+        RefreshRemote();
+    }
+
+    /// <summary>Whether the Player List card offers remote players at all.</summary>
     public void SetRemoteAvailable(bool available)
     {
         _remoteAvailable = available;
-        if (_remoteSection != null) _remoteSection.Visible = available;
+        RefreshRemote();
     }
 
-    /// <summary>Remote players as they stand: on or off, and the line under the row (the lobby's code and link, who has joined).</summary>
-    public void SetRemote(bool on, string note, GrimesGolf.Core.Storage.RemoteVideo video)
+    /// <summary>
+    /// Remote players as they stand: on or off, the address friends open (empty until the lobby is open), a line about
+    /// how it's going (who has joined, the video), and for each one in the player list (by name) what their row says
+    /// about them.
+    /// </summary>
+    public void SetRemote(bool on, string address, string note, GrimesGolf.Core.Storage.RemoteVideo video, IReadOnlyDictionary<string, string> players)
     {
-        (_remoteOn, _remoteText, _remoteVideo) = (on, note, video);
+        (_remoteOn, _remoteAddress, _remoteText, _remoteVideo) = (on, address, note, video);
+        _playerList.SetTags(players);   // each remote player's row in the player list says so, and how their monitor is
         RefreshRemote();
     }
 
     private void RefreshRemote()
     {
-        if (_remoteNote == null) return;
-        foreach (var (value, b) in _remoteButtons) b.SetPressedNoSignal(value == _remoteOn);
-        _syncRemoteVideo?.Invoke();
-        _remoteNote.Text = _remoteText.Length > 0 ? _remoteText
-            : "Off. On opens a lobby for friends to join from a web browser, each hitting into their own launch monitor.";
+        if (_remoteSwitch == null || _remoteBlock == null || _remoteLink == null || _remoteNote == null) return;
+        _remoteSwitch.Visible = _remoteAvailable;
+        _remoteSwitch.SetPressedNoSignal(_remoteOn);
+        // The row is there while remote players are on, or to say why they couldn't be switched on.
+        _remoteBlock.Visible = _remoteAvailable && (_remoteOn || _remoteText.Length > 0);
+        foreach (var (value, b) in _remoteVideoButtons) b.SetPressedNoSignal(value == _remoteVideo);
+        bool open = _remoteOn && _remoteAddress.Length > 0;
+        _remoteLink.Text = _remoteCopied ? "Link copied" : open ? _remoteAddress : _remoteOn ? "Opening the lobby…" : "Off";
+        _remoteLink.Disabled = !open;
+        _remoteLink.TooltipText = open ? "The address friends open in Chrome. Press to copy it." : "";
+        _remoteNote.Text = _remoteText;
+        _remoteNote.Visible = _remoteText.Length > 0;
     }
 
     private void RefreshPutting()

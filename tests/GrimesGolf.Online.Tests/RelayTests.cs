@@ -125,6 +125,43 @@ public sealed class RelayTests : IDisposable
     }
 
     [Fact]
+    public async Task AFullLobbyGivesTheLongestGonePcsPlaceToSomeoneNew()
+    {
+        var (_, he, code) = await Host();
+        var tokens = new List<string>();
+        var friends = new List<RelayClient>();
+        for (int i = 1; i <= 3; i++)
+        {
+            tokens.Add(Guid.NewGuid().ToString("N"));
+            var (f, fe) = Client(RelayRole.Join, code, tokens[^1]);
+            await fe.WaitFor<LinkEvent.Opened>();
+            friends.Add(f);
+        }
+        // The second leaves, then the first: the second has been gone longest.
+        friends[1].Dispose();
+        await he.WaitFor<LinkEvent.PeerLeft>(p => p.Peer == 2);
+        _time.Advance(TimeSpan.FromSeconds(30));
+        friends[0].Dispose();
+        await he.WaitFor<LinkEvent.PeerLeft>(p => p.Peer == 1);
+
+        // Someone new gets in, as a new peer, in the second's place.
+        var (_, fourth) = Client(RelayRole.Join, code);
+        var opened = await fourth.WaitFor<LinkEvent.Opened>();
+        Assert.Equal(4, opened.Peer);
+        Assert.False(opened.Resumed);
+
+        // The first still has its place, and is the peer it was.
+        var (_, first) = Client(RelayRole.Join, code, tokens[0]);
+        var back = await first.WaitFor<LinkEvent.Opened>();
+        Assert.Equal(1, back.Peer);
+        Assert.True(back.Resumed);
+
+        // Everyone in it is here now: the second, coming back, finds it full.
+        var (_, second) = Client(RelayRole.Join, code, tokens[1]);
+        Assert.Equal("full", (await second.WaitFor<LinkEvent.Closed>()).Code);
+    }
+
+    [Fact]
     public async Task HostlessLobbyCloses()
     {
         var (host, he, code) = await Host();

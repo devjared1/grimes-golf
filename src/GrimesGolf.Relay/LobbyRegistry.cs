@@ -5,7 +5,8 @@ namespace GrimesGolf.Relay;
 
 /// <summary>
 /// Every lobby, in memory. A lobby is a host PC (peer 0) and up to three friends' PCs (peers 1, 2, …), each known by
-/// a secret token so it can drop and come back as the same peer. Messages go from the host to one friend or all of
+/// a secret token so it can drop and come back as the same peer (unless the lobby filled up while it was away and
+/// someone new took its place). Messages go from the host to one friend or all of
 /// them, and from a friend to the host; what's in them is never looked at.
 /// <para>
 /// A lobby lasts while its host is connected, up to <see cref="RelayOptions.MaxLobbyAge"/>, and for
@@ -49,6 +50,8 @@ public sealed class LobbyRegistry
     {
         public int Peer { get; } = peer;
         public RelayConnection? Connection { get; set; }
+        /// <summary>When its connection went (null while it's connected).</summary>
+        public DateTimeOffset? LeftAt { get; set; }
     }
 
     public int LobbyCount { get { lock (_lock) return _lobbies.Count; } }
@@ -62,6 +65,20 @@ public sealed class LobbyRegistry
     }
 
     public static bool IsValidCode(string? code) => code is { Length: CodeLength } && code.All(c => CodeAlphabet.Contains(c));
+
+    /// <summary>
+    /// Whether there is a lobby with this code, for something asked outside a connection (null = this address has
+    /// asked too often: it counts as a join does, so codes can't be guessed at any faster this way).
+    /// </summary>
+    public bool? Has(string? code, string ip)
+    {
+        lock (_lock)
+        {
+            if (!Allow(ip)) return null;
+            code = code?.ToUpperInvariant();
+            return IsValidCode(code) && _lobbies.ContainsKey(code!);
+        }
+    }
 
     private static bool IsValidToken(string? token) => token is { Length: >= 16 and <= 128 };
 
@@ -123,12 +140,21 @@ public sealed class LobbyRegistry
             bool rejoined = lobby.Members.TryGetValue(token!, out var member);
             if (!rejoined)
             {
-                if (lobby.Members.Count + 1 >= _options.MaxPcsPerLobby) { c.Fail("full", "That lobby is full."); return; }
+                // Full of PCs that are here, not of every PC that ever was: when there's no room, the one that has been
+                // gone longest gives up its place (a friend who changed browser, or left for good). If it does come
+                // back, it's a new PC, when there's room.
+                if (lobby.Members.Count + 1 >= _options.MaxPcsPerLobby)
+                {
+                    var gone = lobby.Members.Where(m => m.Value.Connection == null).OrderBy(m => m.Value.LeftAt).Select(m => m.Key).FirstOrDefault();
+                    if (gone == null) { c.Fail("full", "That lobby is full."); return; }
+                    lobby.Members.Remove(gone);
+                }
                 member = new Member(lobby.NextPeer++);
                 lobby.Members[token!] = member;
             }
             var old = member!.Connection;
             member.Connection = c;
+            member.LeftAt = null;
             c.Bind(lobby.Code, member.Peer);
             old?.Fail("replaced", "This PC joined again on a new connection.");
             c.Send(Wire("joined", ("code", lobby.Code), ("peer", member.Peer), ("rejoined", rejoined), ("host", lobby.Host != null)));
@@ -171,6 +197,7 @@ public sealed class LobbyRegistry
             {
                 var m = lobby.Members.Values.First(m => m.Peer == c.Peer);
                 m.Connection = null;
+                m.LeftAt = _time.GetUtcNow();
                 lobby.Host?.Send(Wire("peer-left", ("peer", c.Peer)));
             }
             LogCounts("peer left");

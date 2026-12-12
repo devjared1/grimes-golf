@@ -64,6 +64,10 @@ public partial class Main
         public readonly RemoteSeat Seat = seat;
         /// <summary>The name of their row in the player list.</summary>
         public string GolferName = golferName;
+        /// <summary>The name their page last gave: a different one in a later hello is the player renaming themselves there.</summary>
+        public string Asked = seat.Name;
+        /// <summary>A name they've asked for and not yet been given (it waits for the ball to be at rest).</summary>
+        public string? Rename;
         public readonly CancellationTokenSource Stop = new();
         public volatile ILaunchMonitorSession? Session;
         /// <summary>The club and hand their monitor was last given (a new connection starts with them).</summary>
@@ -192,7 +196,11 @@ public partial class Main
         {
             var left = _settings.Golfers.Where(g => !names.Contains(g.Name, StringComparer.OrdinalIgnoreCase)).ToList();
             _settings = _settings with { BrowserPlayers = null };
-            if (left.Count > 0 && left.Count != _settings.Golfers.Count) EditMenuPlayers(left);
+            if (left.Count > 0 && left.Count != _settings.Golfers.Count)
+            {
+                EditMenuPlayers(left);
+                _hud.MainMenu.RemovePlayerRows(names);
+            }
             else SaveSettingsAlways(_settings);
         }
         else SaveSettingsAlways(_settings);
@@ -335,27 +343,28 @@ public partial class Main
 
     private string _remoteMenuText = "\0";
 
-    /// <summary>Game Setup's Remote players row: on or off, the code and link, and who is in.</summary>
+    /// <summary>The Player List card's remote players: on or off, the address friends open, how it's going, and who is in.</summary>
     private void ShowRemoteInMenu()
     {
-        string note;
-        if (_remote == null) note = _remoteStatus;
-        else if (_remoteCode == null) note = _remoteStatus;
-        else
+        string note = _remoteStatus, address = "";
+        var rows = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (_remote != null && _remoteCode != null)
         {
             string who = _remotePlayers.Count == 0 ? "Nobody has joined yet."
                 : string.Join(", ", _remotePlayers.Values.OrderBy(p => p.Seat.Peer).Select(p =>
                 {
                     string state = !p.Seat.Present ? "away" : p.Live ? "monitor connected" : "no monitor yet";
                     bool playing = _settings.Golfers.Any(g => g.Name.Equals(p.GolferName, StringComparison.OrdinalIgnoreCase));
+                    rows[p.GolferName] = $"From a browser  ·  {p.MonitorLabel}, {state}";
                     return $"{p.GolferName} ({p.MonitorLabel}, {state}{(playing ? "" : ", not in the player list")})";
-                }));
-            note = $"Code {_remoteCode}  ·  {RemoteLinkText()}\n{who}\n{VideoStatus}{(_remoteStatus.Length > 0 ? $"\n{_remoteStatus}" : "")}";
+                })) + ".";
+            address = RemoteLinkText();
+            note = $"{who}  {VideoStatus}{(_remoteStatus.Length > 0 ? $"  {_remoteStatus}" : "")}";
         }
-        string text = $"{_remote != null}|{_settings.RemoteVideo}|{note}";
+        string text = $"{_remote != null}|{_settings.RemoteVideo}|{address}|{note}";
         if (text == _remoteMenuText) return;
         _remoteMenuText = text;
-        _hud.MainMenu.SetRemote(_remote != null, note, _settings.RemoteVideo);
+        _hud.MainMenu.SetRemote(_remote != null, address, note, _settings.RemoteVideo, rows);
     }
 
     // ---- players -------------------------------------------------------------------------------
@@ -378,7 +387,8 @@ public partial class Main
         {
             if (known.Seat == seat)
             {
-                Log($"Remote: {known.GolferName} is back.");
+                if (seat.Name != known.Asked) known.Rename = known.Asked = seat.Name;   // (changed in the page's settings)
+                else Log($"Remote: {known.GolferName} is back.");
                 return;
             }
             // The same browser in a new seat (the relay restarted and numbered everyone afresh): a new session, over the new way to it.
@@ -406,7 +416,11 @@ public partial class Main
             // taken off since, and they join afresh.
             var playing = _courseMode && _match is { RoundComplete: false } m
                 ? m.Players.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) : null;
-            if (playing != null && _settings.Golfers.Count < Match.MaxPlayers) EditMenuPlayers(_settings.Golfers.Append(playing).ToList());
+            if (playing != null && _settings.Golfers.Count < Match.MaxPlayers)
+            {
+                EditMenuPlayers(_settings.Golfers.Append(playing).ToList());
+                _hud.MainMenu.AddPlayerRow(playing);
+            }
             else name = null;
         }
         bool back = name != null;
@@ -430,6 +444,7 @@ public partial class Main
             else
             {
                 EditMenuPlayers(added);
+                _hud.MainMenu.AddPlayerRow(added[^1]);   // in New Round's player list, beside the players at this PC
                 if (inRound) _hud.Toast($"{name} plays from the next round (or add them now: Menu > Add / Remove Players)", UiTheme.Ink);
             }
         }
@@ -440,6 +455,37 @@ public partial class Main
         _hud.Toast(back ? $"{name} is back ({p.MonitorLabel})" : $"{name} joined from a browser ({p.MonitorLabel})", UiTheme.Accent);
         Log($"Remote: {name} {(back ? "is back, as the player they were" : "joined")} ({p.MonitorLabel}{(seat.LeftHanded ? ", left-handed" : "")}).");
         _ = Task.Run(() => DriveRemoteAsync(p));
+    }
+
+    /// <summary>
+    /// A remote player changed their name on their page: their row takes it, in the player list and in a round being
+    /// played (where it waits until nothing is moving). A row the host has renamed or removed since is left alone.
+    /// </summary>
+    private void TryRename(RemotePlayer p)
+    {
+        string old = p.GolferName, asked = p.Rename ?? "";
+        var golfers = _settings.Golfers;
+        int row = golfers.ToList().FindIndex(g => g.Name.Equals(old, StringComparison.OrdinalIgnoreCase));
+        string name = asked.Length > 16 ? asked[..16].TrimEnd() : asked;
+        if (row < 0 || name.Length == 0 || name == golfers[row].Name) { p.Rename = null; return; }
+        var match = _courseMode && _match is { RoundComplete: false } m && m.Players.Any(g => g.Name.Equals(old, StringComparison.OrdinalIgnoreCase)) ? _match : null;
+        if (match != null && (_loading || _practice != null || _pin != null || _outcome != null || _player.IsPlaying || _camera.Flying)) return;   // later
+        p.Rename = null;
+        // Never onto a name that's already someone else's: a second Sam is "Sam 2".
+        for (int n = 2; golfers.Where((_, i) => i != row).Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)); n++) name = $"{asked} {n}";
+        var renamed = golfers.Select((g, i) => i == row ? g with { Name = name } : g).ToList();
+        p.GolferName = name;
+        _settings = _settings with { BrowserPlayers = WithBrowserPlayer(name, p.Seat.PageId) };   // (saved with the players, just below)
+        if (match != null)
+        {
+            var was = match.Players.ToList();
+            RegroupPlayers(renamed, golfers.Select(g => was.FindIndex(w => w.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase)) is var i and >= 0 ? (int?)i : null).ToList());
+        }
+        else EditMenuPlayers(renamed);
+        _hud.MainMenu.RenamePlayerRow(old, name);
+        _remoteWasUp = null;
+        _hud.Toast($"{old} is now {name}", UiTheme.Accent);
+        Log($"Remote: {old} changed their name to {name}.");
     }
 
     /// <summary>
@@ -572,6 +618,7 @@ public partial class Main
         var host = _remote;
         if (host == null) return;
         ProcessStream(delta);
+        foreach (var renaming in _remotePlayers.Values.Where(p => p.Rename != null).ToList()) TryRename(renaming);
         var golfer = PlayerUp;
         var up = RemoteFor(golfer);
         if (up != _remoteWasUp)

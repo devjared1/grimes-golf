@@ -161,6 +161,7 @@ under `[env]`, or `docker run -e`), named `Relay__` plus the setting. Times are 
 | `Relay__SendQueue` | `256` | Messages waiting for one PC before it's dropped as too slow |
 | `Relay__HelloTimeout` | `00:00:15` | A connection that doesn't create or join a lobby by then is closed |
 | `Relay__TrustFlyClientIp` | `false` | Take the player's address from Fly.io's `Fly-Client-IP` header (Fly.io only) |
+| `Relay__TurnKeyId`, `Relay__TurnKeyToken` | none | A TURN key for the browser-play video (see below) |
 
 Example, for a longer wait for the host:
 
@@ -204,3 +205,30 @@ that game is told to update.
 | Different versions | Every PC must run the same build of the game. |
 | Guests get split into different lobbies, or codes vanish | More than one relay instance is running. On Fly.io: `fly scale count 1`. |
 | Connections drop every minute or so | A proxy in front of the relay is timing out idle WebSockets: raise its timeout above 60 seconds. |
+
+## A TURN server for the browser-play video
+
+A friend playing from the web page watches the game as video sent straight from the host's PC. Some networks
+(many phone networks, offices, some home routers) won't let that through, and the page says "No video yet: this
+device's network couldn't reach the host's PC". The video then has to go through a TURN server. The relay doesn't
+carry video itself; it hands the page the address of [Cloudflare's TURN service](https://developers.cloudflare.com/realtime/turn/)
+with a name and password that work for a day, made with a key only the relay has.
+
+1. In the Cloudflare dashboard, go to **Realtime** > **TURN Server** and create a TURN key. Keep its key ID and
+   its secret (the secret is shown once). Check Cloudflare's current pricing: it is charged by the gigabyte of
+   video that goes through it, and 720p video is a little over 1 GB an hour for each friend who needs it.
+
+2. Give both to the relay. On Fly.io, as secrets (this restarts the relay):
+
+   ```bash
+   fly secrets set Relay__TurnKeyId=<key id> Relay__TurnKeyToken=<secret>
+   ```
+
+   With Docker, as `-e Relay__TurnKeyId=... -e Relay__TurnKeyToken=...`.
+
+3. To check it, open a lobby's link with `?turn=only` before the `#`, e.g.
+   `https://my-golf-relay.fly.dev/play/?turn=only#ABCDE`. That page takes the video through the TURN server whatever
+   its network, and its log (Settings > Log) says "Video: through the TURN server".
+
+Nothing changes in the game, and friends whose network does reach the host's PC still get the video directly.
+The relay only gives the TURN server to a page that knows the code of an open lobby.

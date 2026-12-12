@@ -2,82 +2,133 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1013">
   <title>Grimes Golf: play from a browser</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="play.css?v=10">
+  <link rel="stylesheet" href="play.css?v=17">
 </head>
 <body>
-  <main>
-    <h1>Grimes Golf</h1>
-    <p class="note">Connects your launch monitor to a round running on someone else's PC.</p>
+  <!-- The pictures on the buttons. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-left2" viewBox="0 0 24 24"><path d="M11 6l-6 6 6 6M18 6l-6 6 6 6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></symbol>
+    <symbol id="i-right2" viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M6 6l6 6-6 6"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M7 21V4l11 3.5L7 11"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-fold" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+    <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  </svg>
+  <!-- Whose turn it is: a bar along the top of the window, always there. -->
+  <p id="turn" role="status">Not in a lobby yet.</p>
 
-    <p id="unsupported" class="problem" hidden>This browser has no Web Bluetooth. Use Chrome on Android, a Mac, a
-      Chromebook or Windows. (Safari on iPhone and iPad can't do it.)</p>
+  <main>
+    <header id="top">
+      <img id="logo" src="logo.png?v=13" alt="Grimes Golf Simulator" width="640" height="136">
+      <button id="gear" type="button" class="icon" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
+    </header>
 
     <section id="round" hidden>
-      <video id="video" autoplay playsinline muted hidden title="Tap for full screen"></video>
-      <div id="videobar"><button id="full" type="button">Full screen</button><button id="sound" type="button" aria-pressed="false">Sound: off</button></div>
+      <div id="stage"><div id="screen">
+        <p id="videonote" hidden></p>
+        <video id="video" autoplay playsinline muted hidden title="Tap for full screen"></video>
+        <div id="videobar">
+          <button id="sound" type="button" class="icon" aria-label="Sound on or off" title="Sound" aria-pressed="false"><svg class="on"><use href="#i-sound"/></svg><svg class="off"><use href="#i-mute"/></svg></button>
+          <button id="full" type="button" class="icon" aria-label="Full screen" title="Full screen"><svg><use href="#i-full"/></svg></button>
+        </div>
+      </div></div>
       <div id="panel">
       <div id="grip" hidden>
+        <span id="dot"></span>
         <span id="griptext">Controls</span>
-        <button id="gripsound" type="button" aria-label="Sound on or off" aria-pressed="false">&#128263;</button>
-        <button id="fold" type="button" aria-label="Hide or show the controls">&#8211;</button>
-        <button id="unfull" type="button" aria-label="Leave full screen">&#10005;</button>
+        <button id="gripsound" type="button" aria-label="Sound on or off" aria-pressed="false"><svg class="on"><use href="#i-sound"/></svg><svg class="off"><use href="#i-mute"/></svg></button>
+        <button id="fold" type="button" aria-label="Hide or show the controls"><svg><use href="#i-fold"/></svg></button>
+        <button id="unfull" type="button" aria-label="Leave full screen"><svg><use href="#i-unfull"/></svg></button>
       </div>
       <div id="panelbody">
-      <p id="turn">Waiting for the round to start.</p>
       <p id="detail" class="note"></p>
       <p id="said" hidden></p>
-      <div id="pad">
-        <div class="row"><span>Aim</span>
-          <button type="button" class="hold" data-press="AimLeftBig" aria-label="Aim a lot left">&#9664;&#9664;</button>
-          <button type="button" class="hold" data-press="AimLeft" aria-label="Aim left">&#9664;</button>
-          <button type="button" class="hold" data-press="AimRight" aria-label="Aim right">&#9654;</button>
-          <button type="button" class="hold" data-press="AimRightBig" aria-label="Aim a lot right">&#9654;&#9654;</button>
+            <div id="pad">
+        <div class="row">
+          <button type="button" class="hold" data-press="AimLeftBig" aria-label="Aim a lot left" title="Aim a lot left"><svg><use href="#i-left2"/></svg></button>
+          <button type="button" class="hold" data-press="AimLeft" aria-label="Aim left" title="Aim left"><svg><use href="#i-left"/></svg></button>
+          <button type="button" class="hold" data-press="AimRight" aria-label="Aim right" title="Aim right"><svg><use href="#i-right"/></svg></button>
+          <button type="button" class="hold" data-press="AimRightBig" aria-label="Aim a lot right" title="Aim a lot right"><svg><use href="#i-right2"/></svg></button>
         </div>
-        <div class="row"><span>Club</span>
-          <button type="button" data-press="ClubLonger">Longer</button>
-          <button type="button" data-press="ClubShorter">Shorter</button>
+        <div class="row">
+          <button type="button" data-press="ClubLonger" title="A longer club"><svg><use href="#i-up"/></svg><span class="cap">Club</span></button>
+          <button type="button" data-press="ClubShorter" title="A shorter club"><svg><use href="#i-down"/></svg><span class="cap">Club</span></button>
         </div>
-        <div class="row"><span>Shot</span>
-          <button type="button" data-press="Mulligan">Mulligan</button>
-          <button type="button" data-press="Flag">Aim at flag</button>
+        <div class="row">
+          <button type="button" data-press="Mulligan" title="Take the shot again"><svg><use href="#i-undo"/></svg><span class="cap">Mulligan</span></button>
+          <button type="button" data-press="Flag" title="Aim at the flag"><svg><use href="#i-flag"/></svg><span class="cap">Flag</span></button>
         </div>
-        <div class="row"><span>View</span>
-          <button type="button" data-press="Camera">Camera</button>
-          <button type="button" data-press="LandingView">Landing</button>
-          <button type="button" data-press="Grid">Grid</button>
-          <button type="button" data-press="Scorecard">Scorecard</button>
+        <div class="row">
+          <button type="button" data-press="Camera" title="Change the camera"><svg><use href="#i-camera"/></svg><span class="cap">Camera</span></button>
+          <button type="button" data-press="LandingView" title="Look at where the shot lands"><svg><use href="#i-target"/></svg><span class="cap">Landing</span></button>
+          <button type="button" data-press="Grid" title="The grid on the green"><svg><use href="#i-grid"/></svg><span class="cap">Grid</span></button>
+          <button type="button" data-press="Scorecard" title="The scorecard"><svg><use href="#i-card"/></svg><span class="cap">Scores</span></button>
         </div>
       </div>
       </div>
       </div>
     </section>
 
-    <form id="setup" onsubmit="return false">
-      <label>Lobby code <input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="blank = Bluetooth test only"></label>
-      <label>Your name <input id="name" maxlength="20" autocomplete="nickname"></label>
-      <label>Monitor
+    <p id="status">Not connected.</p>
+  </main>
+
+  <!-- The first thing on the page: who you are and what you hit into. It closes once the monitor is chosen and the lobby joined. -->
+  <div id="setup" class="modal">
+    <form class="sheet" onsubmit="return false">
+      <h2>Join the round</h2>
+      <p id="unsupported" class="problem" hidden>This browser has no Web Bluetooth. Use Chrome on Android, a Mac, a
+        Chromebook or Windows. (Safari on iPhone and iPad can't do it.)</p>
+      <label id="codefield">Lobby code <input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="From the host"></label>
+      <label>Your name <input id="name" maxlength="20" autocomplete="nickname" placeholder="Player"></label>
+      <label>Launch monitor
         <select id="monitor">
           <option value="square">Square Golf Omni</option>
           <option value="r10">Garmin Approach R10</option>
         </select>
       </label>
+      <p id="advice" class="note"></p>
       <label class="check"><input id="left" type="checkbox"> Left-handed</label>
       <label class="check"><input id="any" type="checkbox"> List every Bluetooth device (if yours isn't offered)</label>
-      <button id="connect" type="button">Connect monitor</button>
+      <p id="setupsaid" class="problem" hidden></p>
+      <button id="connect" type="button" class="primary">Join</button>
+      <!-- For now: into the lobby with no monitor yet (Settings connects one later). Likely to go before this is released. -->
+      <button id="joinonly" type="button">Join (Without Connecting)</button>
     </form>
+  </div>
 
-    <p id="status">Not connected.</p>
-    <p id="advice" class="note"></p>
-
-    <details id="logbox">
-      <summary>Log</summary>
-      <div class="logbar"><button id="copy" type="button">Copy</button> <button id="clear" type="button">Clear</button></div>
-      <pre id="log"></pre>
-    </details>
-  </main>
-  <script src="play.js?v=10"></script>
+  <div id="settings" class="modal" hidden>
+    <form class="sheet" onsubmit="return false">
+      <h2>Settings</h2>
+      <label>Your name <input id="rename" maxlength="20" autocomplete="nickname"></label>
+      <button id="again" type="button">Connect monitor</button>
+      <div class="buttons">
+        <span class="gap"></span>
+        <button id="cancel" type="button">Cancel</button>
+        <button id="save" type="button" class="primary">Save</button>
+      </div>
+      <details id="logbox">
+        <summary>Log</summary>
+        <div class="logbar"><button id="copy" type="button">Copy</button> <button id="clear" type="button">Clear</button></div>
+        <pre id="log"></pre>
+      </details>
+    </form>
+  </div>
+  <script src="play.js?v=17"></script>
 </body>
 </html>

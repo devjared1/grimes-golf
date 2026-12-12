@@ -4,6 +4,7 @@ using GrimesGolf.Relay;
 //   GET /       a line saying what this is
 //   GET /health lobby and PC counts
 //   GET /ws     the WebSocket the game connects to
+//   GET /ice    the TURN servers for a lobby's video (?code=), when a key for them is set
 //   GET /play/  the page for playing from a browser (wwwroot/play; docs/browser-play-plan.md)
 var builder = WebApplication.CreateSlimBuilder(args);
 var options = new RelayOptions();
@@ -12,6 +13,8 @@ builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LobbyRegistry>();
 builder.Services.AddHostedService<LobbySweeper>();
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<TurnServers>();
 
 var app = builder.Build();
 // Pings keep idle connections open through proxies and find PCs that vanished without closing.
@@ -27,11 +30,24 @@ app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Re
 
 app.MapGet("/", () => "Grimes Golf relay");
 app.MapGet("/health", (LobbyRegistry r) => Results.Text($"lobbies={r.LobbyCount} pcs={r.PeerCount}"));
+string ClientIp(HttpContext ctx) =>
+    (trustFly ? ctx.Request.Headers["Fly-Client-IP"].FirstOrDefault() : null) ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "local";
+
+// The TURN servers for a lobby's video, for a page that is in it (it knows the code).
+app.MapGet("/ice", async (HttpContext ctx, LobbyRegistry registry, TurnServers turn) =>
+{
+    ctx.Response.Headers.CacheControl = "no-store";
+    return registry.Has(ctx.Request.Query["code"], ClientIp(ctx)) switch
+    {
+        null => Results.StatusCode(StatusCodes.Status429TooManyRequests),
+        false => Results.NotFound(),
+        true => Results.Text(await turn.IceServersAsync(ctx.RequestAborted), "application/json"),
+    };
+});
 app.Map("/ws", async (HttpContext ctx, LobbyRegistry registry, RelayOptions opts) =>
 {
     if (!ctx.WebSockets.IsWebSocketRequest) return Results.BadRequest("WebSocket only.");
-    string ip = (trustFly ? ctx.Request.Headers["Fly-Client-IP"].FirstOrDefault() : null)
-                ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "local";
+    string ip = ClientIp(ctx);
     using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
     await new RelayConnection(ws, registry, opts, ip).RunAsync(ctx.RequestAborted);
     return Results.Empty;

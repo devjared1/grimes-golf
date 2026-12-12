@@ -82,11 +82,13 @@ function hello() {
          monitor: $('monitor').value, conn: server && server.connected ? conn : 0 });
 }
 
+const relayUrl = () => new URLSearchParams(location.search).get('relay')
+                    || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+
 function openRelay() {
   const code = $('code').value.trim().toUpperCase();
   if (!code || ws) return;
-  const url = new URLSearchParams(location.search).get('relay')
-           || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  const url = relayUrl();
   clearTimeout(retryTimer);
   const mine = ws = new WebSocket(url);
   lastHeard = Date.now();
@@ -100,6 +102,7 @@ function openRelay() {
       retry = 1000;
       localStorage.setItem('grimesgolf.lobby', JSON.stringify({ code, at: Date.now() }));
       $('round').hidden = false;
+      closeSetup();
       log(`In lobby ${m.code} as player ${m.peer}${m.host ? '' : ' (the host is away)'}`);
       hello();
       clearInterval(pingTimer);
@@ -111,7 +114,7 @@ function openRelay() {
       log(`Relay: ${m.message}`);
       // The lobby has gone, and this browser was in it: the host's game (or the relay) restarted. It comes back under the same code.
       if ((m.code === 'not-found' || m.code === 'lobby-closed') && wasIn(code)) { waitingForHost = true; retry = Math.max(retry, 5000); }
-      else if (!joined || m.code === 'lobby-closed' || m.code === 'replaced') { status(m.message, 'bad'); retry = 0; }
+      else if (!joined || m.code === 'lobby-closed' || m.code === 'replaced') { status(m.message, 'bad'); retry = 0; openSetup(m.message); }
     }
   };
   ws.onclose = () => {
@@ -218,7 +221,7 @@ function onDropped() {
   chars = new Map();
   if (hush) { hush = false; status('Monitor disconnected.'); return; }   // the game asked for it
   log('The monitor disconnected');
-  status("Monitor disconnected. The game will ask for it again; if it doesn't come back, tap Connect monitor.", 'bad');
+  status("Monitor disconnected. The game will ask for it again; if it doesn't come back: Settings > Connect monitor.", 'bad');
   send({ t: 'gatt', conn, connected: false, error: 'The monitor disconnected' });
 }
 
@@ -230,7 +233,7 @@ async function fromGame(m) {
     case 'say': say(m.text); return;
     case 'connect':
       wanted = m.conn;
-      if (!device) { status('The game is waiting for your monitor: tap Connect monitor.'); return; }
+      if (!device) { status(noMonitor ? 'The game is waiting for your monitor: Settings > Connect monitor.' : 'The game is waiting for your monitor: tap Join.'); return; }
       enqueue(() => openGatt(m.conn).catch(e => {
         log(`Couldn't connect: ${e.message}`);
         status(`Couldn't connect to the monitor: ${e.message}`, 'bad');
@@ -307,12 +310,14 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---- the round: whose turn it is, and the buttons ------------------------------------------------
 
 let mine = false;      // it's this player's turn: the buttons work
+let joining = false;   // the joining window is up, waiting to get into the lobby: it says how that's going
 
 // turn: {up, yours, club, hole, strokes, ready} from the game; no `up` when no round is being played.
 function showTurn(turn, instead) {
   const was = mine;
   mine = !!(turn && turn.up && turn.yours);
   const el = $('turn');
+  if (instead && joining) setupSays(instead);   // (the bar is behind the joining window)
   if (instead) el.textContent = instead;
   else if (!turn.up) el.textContent = 'Waiting for the round to start.';
   else if (!turn.yours) el.textContent = `${turn.up} is up.`;
@@ -325,8 +330,12 @@ function showTurn(turn, instead) {
     parts.push(turn.strokes === 1 ? '1 stroke so far' : `${turn.strokes || 0} strokes so far`);
   }
   $('detail').textContent = parts.join(' · ');
-  $('griptext').textContent = el.textContent;   // the floating window's top bar, in full screen
+  // The floating window's top bar, in full screen: the same in fewer words, with a light for whose turn it is.
+  const short = instead || (!turn.up ? 'Not started' : !turn.yours ? `${turn.up} is up` : turn.ready ? 'Your shot' : 'Stand by');
+  $('griptext').textContent = short;
+  $('grip').title = el.textContent;
   $('panel').classList.toggle('go', el.className === 'go');
+  $('panel').classList.toggle('wait', el.className === 'wait');
   for (const b of document.querySelectorAll('#pad button')) b.disabled = !mine;
   if (!mine) stopHolding();
   if (mine && !was && navigator.vibrate) navigator.vibrate(200);
@@ -365,14 +374,44 @@ showTurn(null, 'Not in a lobby yet.');
 
 let pc = null;          // the connection the video comes over
 let videoIce = null;    // the STUN and TURN servers the game gave (null: there is no video)
-let whepId = 0, videoTimer = 0;
+let whepId = 0, videoTimer = 0, videoTry = 0;
+
+// The relay's TURN servers: the video goes through one when this device's network and the host's can't reach each
+// other directly. Asked for once a lobby is joined, and kept a while (a miss only for a minute).
+// `?turn=only` in the address sends the video that way whatever the network, to check that it works.
+const turnOnly = new URLSearchParams(location.search).get('turn') === 'only';
+let turn = null, turnAt = 0;
+async function turnServers() {
+  if (turn && Date.now() - turnAt < (turn.length ? 30 : 1) * 60000) return turn;
+  let got = [];
+  try {
+    const at = relayUrl().replace(/^ws/, 'http').replace(/\/ws$/, '');
+    const stop = new AbortController();
+    const giveUp = setTimeout(() => stop.abort(), 5000);
+    const r = await fetch(`${at}/ice?code=${encodeURIComponent($('code').value.trim().toUpperCase())}`, { cache: 'no-store', signal: stop.signal });
+    clearTimeout(giveUp);
+    if (r.ok) got = (await r.json()).iceServers || [];
+    log(r.ok ? `Video: ${got.length ? 'the relay gave a TURN server' : 'the relay has no TURN server'}` : `Video: no TURN server (${r.status})`);
+  } catch (e) {
+    log(`Video: no TURN server (${e.message})`);
+  }
+  turn = got;
+  turnAt = Date.now();
+  return got;
+}
 
 // video: {on, ice} from the game, whenever that changes and whenever this page says hello.
 function showVideo(m) {
   videoIce = m.on ? (m.ice || []) : null;
-  if (!videoIce) { clearTimeout(videoTimer); closeVideo(); return; }
+  if (!videoIce) { clearTimeout(videoTimer); closeVideo(); videoNote(''); return; }
   if (pc && pc.connectionState === 'connected') return;   // still playing: the relay dropping doesn't stop the video
   startVideo();
+}
+
+const NO_VIDEO = "No video yet: this device's network couldn't reach the host's PC. Trying again… You can still play without it.";
+function videoNote(text) {
+  $('videonote').textContent = text;
+  $('videonote').hidden = !text;
 }
 
 function closeVideo() {
@@ -390,8 +429,12 @@ async function startVideo() {
   clearTimeout(videoTimer);
   closeVideo();
   if (!videoIce || !joined) return;
-  if (!window.RTCPeerConnection) { log('Video: this browser has no WebRTC'); return; }
-  const mine = pc = new RTCPeerConnection({ iceServers: videoIce });
+  if (!window.RTCPeerConnection) { log('Video: this browser has no WebRTC'); videoNote("This browser can't show the video."); return; }
+  if ($('videonote').hidden) videoNote('Connecting the video…');
+  const attempt = ++videoTry;
+  const servers = videoIce.concat(await turnServers());
+  if (attempt !== videoTry || !videoIce || !joined) return;   // (stopped, or started again, while that was asked)
+  const mine = pc = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: turnOnly ? 'relay' : 'all' });
   mine.addTransceiver('video', { direction: 'recvonly' });
   mine.addTransceiver('audio', { direction: 'recvonly' });
   // One stream for the picture and the sound, whichever comes first.
@@ -400,13 +443,23 @@ async function startVideo() {
     const v = $('video');
     stream.addTrack(e.track);
     if (v.srcObject !== stream) v.srcObject = stream;
-    v.hidden = false;
-    v.play().catch(() => {});
   };
   mine.onconnectionstatechange = () => {
     if (pc !== mine) return;
     log(`Video: ${mine.connectionState}`);
-    if (['failed', 'disconnected', 'closed'].includes(mine.connectionState)) retryVideo();
+    if (mine.connectionState === 'connected') {
+      // Shown once it's really coming (an answer alone isn't a picture: the two ends may still fail to reach each other).
+      const v = $('video');
+      v.hidden = false;
+      v.play().catch(() => {});
+      videoNote('');
+      // Which way it came, for the log: straight from the host's PC, or through the TURN server.
+      mine.getStats().then(stats => stats.forEach(s => {
+        if (s.type !== 'candidate-pair' || !s.nominated || s.state !== 'succeeded') return;
+        const from = stats.get(s.localCandidateId);
+        log(`Video: ${from && from.candidateType === 'relay' ? 'through the TURN server' : 'direct'}`);
+      })).catch(() => {});
+    } else if (['failed', 'disconnected', 'closed'].includes(mine.connectionState)) { videoNote(NO_VIDEO); retryVideo(); }
   };
   try {
     await mine.setLocalDescription(await mine.createOffer());
@@ -422,6 +475,7 @@ async function startVideo() {
     videoTimer = setTimeout(() => {
       if (pc !== mine || mine.connectionState === 'connected') return;
       log('Video: no connection yet; trying again');
+      videoNote(NO_VIDEO);
       startVideo();
     }, 25000);
   } catch (e) {
@@ -506,8 +560,7 @@ function setSound(on) {
   const v = $('video');
   v.muted = !on;
   if (on) v.play().catch(() => {});
-  for (const b of [$('sound'), $('gripsound')]) { b.textContent = on ? 'Sound: on' : 'Sound: off'; b.setAttribute('aria-pressed', on); }
-  $('gripsound').textContent = on ? '\u{1F50A}' : '\u{1F507}';
+  for (const b of [$('sound'), $('gripsound')]) { b.setAttribute('aria-pressed', on); b.title = on ? 'Sound: on' : 'Sound: off'; }   // (each shows a picture for it)
 }
 $('sound').onclick = $('gripsound').onclick = () => setSound($('video').muted);
 
@@ -522,39 +575,171 @@ document.addEventListener('fullscreenchange', () => {
   if (wasFullscreen && !document.fullscreenElement) leaveTheater();
   wasFullscreen = !!document.fullscreenElement;
 });
-addEventListener('keydown', e => { if (e.key === 'Escape') leaveTheater(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') { leaveTheater(); $('settings').hidden = true; } });
 
-// ---- the form ----------------------------------------------------------------------------------
+// ---- joining, and the settings --------------------------------------------------------------------
+// The page opens on a window asking for the lobby code (unless the link had it), a name and the kind of monitor. What
+// is typed is kept in this browser for next time. Connect picks the monitor (the browser's own chooser, which has to
+// come straight from a tap) and joins the lobby; once both are done the window closes on the round.
 
 function showAdvice() { $('advice').textContent = MONITORS[$('monitor').value].advice; }
 
-$('connect').onclick = async () => {
-  for (const id of ['name', 'monitor']) localStorage.setItem(`grimesgolf.${id}`, $(id).value);
-  localStorage.setItem('grimesgolf.left', $('left').checked ? '1' : '');
-  try {
-    await pickDevice();   // has to come straight from the tap
-    if ($('code').value.trim()) {
-      openRelay();
-      if (joined) hello();
-      if (wanted) fromGame({ t: 'connect', conn: wanted });
-      else status('Monitor chosen. Waiting for the game to ask for it…');
-    } else await enqueue(bluetoothTest);
-  } catch (e) {
-    // Not every browser gives a proper error (Bluefy gives nothing when the chooser is closed).
-    const text = e && e.message ? `${e.name}: ${e.message}` : `No monitor chosen (${e})`;
-    log(text);
-    if (!e || e.name !== 'NotFoundError') status(text, 'bad');   // NotFoundError: the chooser was cancelled
+function setupSays(text) {
+  $('setupsaid').textContent = text || '';
+  $('setupsaid').hidden = !text;
+}
+
+let slowTimer = 0;
+function connectButton(busy) {
+  joining = busy;
+  clearTimeout(slowTimer);
+  // Not in after a while: say so, and let them try again (or put the code right).
+  if (busy) slowTimer = setTimeout(() => {
+    if (!joining || joined) return;
+    if (!$('setupsaid').textContent) setupSays("Still trying to reach the lobby. Check the code and this device's connection, or try again.");
+    $('codefield').hidden = false;
+    $('connect').disabled = !navigator.bluetooth;
+    $('joinonly').disabled = false;
+    $('connect').textContent = 'Join';
+    $('joinonly').textContent = 'Join (Without Connecting)';
+  }, 10000);
+  $('connect').disabled = busy || !navigator.bluetooth;
+  $('connect').textContent = busy && !noMonitor ? 'Joining…' : 'Join';
+  $('joinonly').disabled = busy;
+  $('joinonly').textContent = busy && noMonitor ? 'Joining…' : 'Join (Without Connecting)';
+}
+
+// Back to the joining window, with what went wrong (a code that's no good, a lobby that has closed).
+function openSetup(problem) {
+  leaveTheater();
+  $('settings').hidden = true;
+  $('codefield').hidden = false;
+  setupSays(problem);
+  connectButton(false);
+  noMonitor = false;
+  $('setup').hidden = false;
+}
+
+// Closes the joining window, if the monitor is chosen and the page is in the lobby (or there's no lobby: the Bluetooth test).
+function closeSetup() {
+  if (!(device || noMonitor) || !(joined || !$('code').value.trim())) return;
+  $('setup').hidden = true;
+  connectButton(false);
+}
+
+// Into the lobby now: a connection that hasn't got in yet (stuck, or waiting its turn to try again) is dropped for a new one.
+function joinNow() {
+  clearTimeout(retryTimer);
+  if (ws && !joined) {
+    const dead = ws;
+    ws = null;
+    clearInterval(pingTimer);
+    try { dead.close(); } catch { /* gone already */ }
   }
+  retry = 1000;
+  openRelay();
+}
+
+// Picks the monitor and tells the game about it. From a tap, always.
+async function chooseMonitor() {
+  await pickDevice();
+  if (!$('code').value.trim()) return;
+  joinNow();
+  if (joined) hello();
+  if (wanted) fromGame({ t: 'connect', conn: wanted });
+  else status('Monitor chosen. Waiting for the game to ask for it…');
+}
+
+function chooserProblem(e) {
+  // Not every browser gives a proper error (Bluefy gives nothing when the chooser is closed).
+  const text = e && e.message ? `${e.name}: ${e.message}` : `No monitor chosen (${e})`;
+  log(text);
+  if (e && e.name === 'NotFoundError') return '';   // the chooser was cancelled
+  status(text, 'bad');
+  return text;
+}
+
+// What was typed, kept for next time.
+function keepInputs() {
+  $('code').value = $('code').value.trim().toUpperCase();
+  for (const id of ['name', 'monitor']) localStorage.setItem(`grimesgolf.${id}`, $(id).value.trim());
+  localStorage.setItem('grimesgolf.left', $('left').checked ? '1' : '');
+  setupSays('');
+}
+
+// Join (Without Connecting): into the lobby with no monitor chosen. Settings > Connect monitor chooses one later.
+let noMonitor = false;
+$('joinonly').onclick = () => {
+  keepInputs();
+  if (!$('code').value) { setupSays('Enter the lobby code from the host.'); return; }
+  noMonitor = true;
+  joinNow();
+  if (joined) hello();
+  status('No monitor yet. To connect one: Settings > Connect monitor.');
+  connectButton(!joined);
+  closeSetup();
+};
+
+$('connect').onclick = async () => {
+  keepInputs();
+  noMonitor = false;
+  try {
+    await chooseMonitor();
+    if ($('code').value) { connectButton(!joined); closeSetup(); }
+    else {
+      // No lobby: the Bluetooth test, which only has its log to show.
+      closeSetup();
+      $('logbox').open = true;
+      openSettings();
+      await enqueue(bluetoothTest);
+    }
+  } catch (e) {
+    setupSays(chooserProblem(e));
+    connectButton(false);
+  }
+};
+
+function openSettings() {
+  $('rename').value = $('name').value;
+  $('settings').hidden = false;
+}
+$('gear').onclick = openSettings;
+$('cancel').onclick = () => ($('settings').hidden = true);
+$('settings').onclick = e => { if (e.target === $('settings')) $('settings').hidden = true; };   // a tap beside it
+// A new name: kept, and told to the game, which renames this player's row.
+$('save').onclick = () => {
+  const name = $('rename').value.trim();
+  if (name && name !== $('name').value.trim()) {
+    $('name').value = name;
+    localStorage.setItem('grimesgolf.name', name);
+    if (joined) hello();
+  }
+  $('settings').hidden = true;
+};
+$('rename').onkeydown = e => { if (e.key === 'Enter') $('save').click(); };
+$('again').onclick = async () => {
+  try { await chooseMonitor(); $('settings').hidden = true; }
+  catch (e) { chooserProblem(e); }
 };
 $('copy').onclick = () => navigator.clipboard.writeText($('log').textContent);
 $('clear').onclick = () => ($('log').textContent = '');
 $('monitor').onchange = showAdvice;
 
-$('code').value = location.hash.slice(1).toUpperCase();
-$('name').value = localStorage.getItem('grimesgolf.name') || '';
-$('monitor').value = localStorage.getItem('grimesgolf.monitor') || 'square';
-$('left').checked = !!localStorage.getItem('grimesgolf.left');
-showAdvice();
-if (!navigator.bluetooth) { $('unsupported').hidden = false; $('connect').disabled = true; }
-else if ($('code').value) openRelay();   // in the lobby straight away, so the game sees the player before the monitor is chosen
-log(`Page version 10. ${navigator.userAgent}`);   // the number in index.html's script address: bump both together
+{
+  // The code from the link; without one, the lobby this browser was last in (if that wasn't long ago).
+  const linked = location.hash.slice(1).toUpperCase();
+  let last = '';
+  try { const was = JSON.parse(localStorage.getItem('grimesgolf.lobby') || 'null'); if (was && Date.now() - was.at < 12 * 3600 * 1000) last = was.code; }
+  catch { /* no storage */ }
+  $('code').value = linked || last;
+  $('codefield').hidden = !!linked;
+  $('name').value = localStorage.getItem('grimesgolf.name') || '';
+  $('monitor').value = localStorage.getItem('grimesgolf.monitor') || 'square';
+  $('left').checked = !!localStorage.getItem('grimesgolf.left');
+  showAdvice();
+  connectButton(false);
+  if (!navigator.bluetooth) $('unsupported').hidden = false;
+  // Someone who has been here before is in the lobby straight away, so the game sees them before the monitor is chosen.
+  else if (linked && $('name').value) openRelay();
+}
+log(`Page version 17. ${navigator.userAgent}`);   // the number in index.html's script address: bump both together

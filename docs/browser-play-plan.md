@@ -8,7 +8,7 @@
 | S2 | **Answered by B4's video rather than the script.** The game's video played on an iPhone in Bluefy on 5G, away from home, with STUN only: no TURN server was needed on that network, and a press on the page showed in the video in well under a second. Still to measure: fps cost, and other phone networks. |
 | B1 | **Done.** The tunnel, both remote links, and `RemoteHost`: a seat per page, whose turn it is told to every page, and the gate that takes shots and buttons only from the player who is up. Tested through the in-process relay, and for answers that are lost, late or doubled. |
 | B2 | **Done.** (Chrome on Android is untried and optional: most players will be on an iPhone or iPad, in Bluefy.) The page has a full-screen view of the video with the turn and the buttons in a small window that drags, tried on an iPhone. The page joins the lobby, bridges the monitor, shows whose turn it is and has the buttons (aim, club, mulligan, flag, camera and views). Checked in headless Chrome against the probe with two pages, and by hand through the public relay with a real Square connected (every button arrived, 2026-12-10). Video is B4. |
-| B3 | **Built; not yet played with a real monitor.** Game Setup has a Remote players row (development builds only, like Play Online). A page that joins becomes a player in the list and in the round being played; the monitor of the player up is the only one that can hit and the one sent the club and hand; the page's buttons run the game's commands. Checked with the game, the relay and a headless Chrome page: join, turn banner, aim buttons, Ready light. A shot from a remote monitor into the game is the next thing to try. |
+| B3 | **Built; not yet played with a real monitor.** New Round's Player List has a Remote players switch beside Add (development builds only, like Play Online), with the link friends open and the video setting in a row under the heading. A page that joins becomes a player in the list and in the round being played; the monitor of the player up is the only one that can hit and the one sent the club and hand; the page's buttons run the game's commands. Checked with the game, the relay and a headless Chrome page: join, turn banner, aim buttons, Ready light. A shot from a remote monitor into the game is the next thing to try. |
 | B4 | **Built, and watched on a phone on cellular data** (iPhone, Bluefy, 5G; under a second behind; no TURN). With Remote players on, the game starts ffmpeg and MediaMTX itself, captures its own window and the page plays it as WebRTC, the handshake going through the relay. Game Setup has a Video row (Off / 720p / 1080p). Checked with the game, the relay and a headless Chrome page: 1280x720 playing a second after joining. The video has the game's sound (measured in the stream; not yet listened to on a phone). **Not done:** a TURN server to point at (the setting is there, with no screen for it). |
 | B5 | **Built; the phone's side not yet tried on a phone.** A player keeps their place through a page reload, the relay restarting and the game itself restarting mid-round: all three tried with the real game, a local relay and a headless Chrome page, and each came back by itself onto the same row, under the same lobby code. Not yet tried: a real phone going to sleep and waking, and a real monitor dropping and coming back, with the new page. |
 | B6 | Not started. |
@@ -83,14 +83,18 @@ points to check, not quotes.
     finds it gets its row back with the round as it was. A page waits half an hour for a lobby it was in.
   - **a player's page stays away:** the game waits for them and says how to play on without them (Menu > Add /
     Remove Players). It doesn't skip them by itself.
-  - Not handled: the relay counts every browser that ever joined a lobby towards its four, so a player who changes
-    browser twice can fill it.
+  - **a player changes browser more than once:** the relay's four are the PCs that are there, not every one that
+    ever joined. When a lobby is full, the one that has been gone longest gives up its place to someone new.
 - **ffmpeg for the export:** `get-tools.ps1 -Ffmpeg` downloads a pinned LGPL build (BtbN's, checked against its
   SHA-256) with its licence and a note of where its source is, and `export.ps1` puts all three beside the game. It
   has the graphics cards' encoders, window capture and Opus; with no x264 in it, a PC with no graphics-card
   encoder falls back to OpenH264. The game runs it as a separate program. The pin is a month-end build, which
   BtbN keeps for two years: it needs moving on before late 2028.
-- **Not in B4 yet:** a TURN server (`TurnUrl`, `TurnUser`, `TurnPassword` in settings.json, or `--turn=` for a run).
+- **TURN:** the relay gives a page in a lobby the TURN servers to use (`GET /ice?code=`): Cloudflare's, with a
+  name and password made for the day from a key set on the relay (docs/deploying-the-relay.md). With no key set
+  there are none. `?turn=only` on the page's address sends the video that way regardless, to check it. Only the
+  page uses them: the game's video server needs none to be reached through one. (`TurnUrl`, `TurnUser`,
+  `TurnPassword` in settings.json, or `--turn=` for a run, still give the game and its pages a TURN server of your own.)
 - **Writes aren't waited for.** Each would cost a relay round trip, so they go out in order, a few to a message,
   and one that fails drops the connection. Reads and subscriptions are waited for.
 
@@ -174,10 +178,12 @@ Path 1 is built first, and nothing in it is thrown away.
 
 ### Lobby and seats
 
-- **Turning it on.** Game Setup gets a row: **Remote players: Off / On**. On creates a relay lobby (the same
+- **Turning it on.** The Player List's heading gets a switch, left of Add: **Remote players**. On creates a relay lobby (the same
   `create` envelope Play Online uses, `RelayOptions.Protocol` 1) and shows its 5-character code and a link,
-  `https://<relay>/play#CODE`.
-- **Joining.** The friend opens the link, types their name and taps **Connect monitor**. The page joins the lobby,
+  `https://<relay>/play#CODE`, in a row under the heading (a press copies it), with the video setting at its right.
+- **Joining.** The friend opens the link. A window asks for the lobby code (if the link didn't have it), their name
+  and their monitor, all kept in the browser for next time; **Connect** closes it once the monitor is chosen and the
+  lobby joined. The page's settings button changes the name later, and the game renames their row. The page joins the lobby,
   says `RemoteHello{Name, LeftHanded, Monitor: "square" | "r10"}`, and the game adds a seat marked "remote" to the
   Player List. The host can rename, reorder or remove it; seat order still sets teams.
 - **Seats and monitors.** Today there's one `_session` (about 30 uses in `Main.*`). It becomes this PC's monitor
@@ -310,7 +316,7 @@ only on the relay (M2) being deployed. C1 can run any time after S2, to know wha
    dotnet run --project src/GrimesGolf.Relay --no-launch-profile --urls http://localhost:5080
    ```
 
-   On this PC, open `http://localhost:5080/play/` in Chrome, pick the monitor and tap **Connect monitor**. It lists
+   On this PC, open `http://localhost:5080/play/` in Chrome, pick the monitor and tap **Connect**. It lists
    the characteristics, reads what it can and logs every notification. On an Android phone the page has to be on
    `localhost` or HTTPS: plug the phone in with USB debugging on and run `adb reverse tcp:5080 tcp:5080`, then open
    the same address on the phone. (Or deploy the relay and use its `https://…/play/`.)
@@ -320,7 +326,7 @@ only on the relay (M2) being deployed. C1 can run any time after S2, to know wha
    dotnet run --project src/GrimesGolf.RemoteProbe -- --lag 300
    ```
 
-   It prints a lobby code and a link. Open the link, tap **Connect monitor**, and hit shots: the console shows the
+   It prints a lobby code and a link. Open the link, tap **Connect**, and hit shots: the console shows the
    session's log, `READY` and each `SHOT`. Try `--lag 0` and `--lag 1000` too. With two pages in the lobby they take
    turns: the page of the player up goes green, a shot from the other is refused, and each button shows as
    `PRESSED`.
@@ -349,9 +355,9 @@ With the relay running (or deployed), start the game from the editor or with
 godot --path src/GrimesGolf.Godot -- --remote-players --relay=ws://localhost:5080/ws
 ```
 
-(or switch **Remote players** on in New Round's Game Setup, which uses the relay address saved by Play Online). The
+(or switch **Remote players** on in New Round's Player List, which uses the relay address saved by Play Online). The
 lobby's code and link are logged, shown under the row, and the link is copied. Open it on the friend's device, tap
-**Connect monitor**, and the friend appears in the player list; start a round, or they are added to the one being
+**Connect**, and the friend appears in the player list; start a round, or they are added to the one being
 played. For video, run `tools\streaming\get-tools.ps1` once (it fetches MediaMTX; ffmpeg has to be on the PATH, or add `-Ffmpeg` to fetch that too); the
 game's log and the line under the Remote players row say whether it's streaming. What B3 doesn't do yet: wait for or skip a player whose page has gone (B5), the alignment stick for a remote
 Square, and a remote player whose row is renamed (the page then sits in the lobby without playing).
