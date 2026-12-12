@@ -41,10 +41,11 @@ For each species (`species/<pack>/*.json`), in the pack's folder:
 ## The one rule: what you see is what the ball plays
 
 A ball flying past a tree meets the shape in `TreeShape.cs` (Core): a cone for a conifer, an egg for a broadleaf,
-sized by the tree's surveyed height and crown. `envelope.json` is this folder's copy of that shape (a test,
-`TreeCatalogTests.TheModelMakersShapeIsTheOneBallsMeet`, fails if the two differ). Every tree is grown to fill it
-(`treegen.py`: a broadleaf crown by space colonization towards points scattered through the egg, a conifer as whorls of
-branches as long as the cone is wide), and `build.py` refuses to write a model whose foliage pokes out of it by more
+a small ball of fronds on a bare trunk for a palm, sized by the tree's surveyed height and crown. `envelope.json` is
+this folder's copy of that shape (a test, `TreeCatalogTests.TheModelMakersShapeIsTheOneBallsMeet`, fails if the two
+differ). Every tree is grown to fill it (`treegen.py`: a broadleaf crown by space colonization towards points
+scattered through the egg, a conifer as whorls of branches as long as the cone is wide, a palm as a trunk to the
+middle of its crown and fronds arching out of it), and `build.py` refuses to write a model whose foliage pokes out of it by more
 than a leaf's tip or leaves much of it empty. So a new species can look like anything, but it can't change where a
 ball is stopped. Models are one unit tall and one "width" across, like the built-in meshes; the game scales them to
 each surveyed tree and picks the variant built most like it, so none is stretched far.
@@ -53,11 +54,23 @@ each surveyed tree and picks the variant built most like it, so none is stretche
 
 - `species/<pack>/*.json`: a species of a pack. `grow` shapes the skeleton, `bark` the trunk and limbs, `foliage` the cards on the
   twigs, `leaf` the leaves in the atlas; `variants` lists the builds and their random seeds; `share` is how common it
-  is among its kind and `stands` whether it grows in stands of its own. `maxHeight` (m) is as tall as it grows: the
+  is among its kind and `stands` whether it grows in stands of its own. `maxHeight` (wu; `tallest` is read the same) is as tall as it grows: the
   game never draws it for a taller surveyed tree. `wet` marks the species of wet ground (beside mapped water or in a
   wetland), which most trees of its kind there become.
 - `bark.json`: the bark of each `texture` name: an ambientCG photo, or `made:<kind>` for one `barkgen.py` draws
   (paper birch's white, which no CC0 photo covers). Add new names at the end.
+  - `kind` is the shape it plays as: `conifer`, `broadleaf` or `palm`. Which surveyed trees are palms is decided in
+    `TreeShape.FormOf` from the region and the tree's size, never by the pack. A pack with a palm writes `trees.json` as
+    format 2, which versions of the game from before palms don't read.
+  - A palm's `grow` has the trunk (`heart`, where the fronds spring from; `curve`, `lean`, `flare`, `top`, `bulge`,
+    leaf-scar `rings` and `ring_depth`, old leaf bases as `boots`) and the crown (`rise_top`, `rise_low`, `droop_top`,
+    `droop_low`, `length`, `dead`); its `foliage` the fronds (`width`, `fold`, `twist`, card counts); its `leaf` the
+    frond picture, `spray_kind` `fan` (sabal, Washingtonia) or `frond` (coconut, royal, date). `dead_cells` and
+    `dead_color` give it brown fronds.
+  - A broadleaf can be wind-shaped (`flat`, `pads`, `wind`, `lean`, `sweep` in `grow`; see the Monterey cypress) and
+    hung with moss (`moss`, and a `moss` spray in `leaf.extras`; see the live oak).
+  - Cells of the atlas that keep their own colors (moss, dead fronds) are marked in the alpha of `_leaf_n.png`; the
+    rest of the leaves only vary the species' green.
 - `treegen.py`: skeleton, bark tubes, leaf cards, the check against the shape (plain numpy; runs outside Blender too).
 - `leaves.py`: models and renders the leaf atlas.
 - `impostor.py`: bakes the far-off pictures.

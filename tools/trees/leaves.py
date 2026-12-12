@@ -266,7 +266,98 @@ def _spray_scales(b, leaf, rng, origin, cell, dense):
             frond(base, np.array([math.sin(a), math.cos(a), 0.0]), L * 0.9 * rng.uniform(0.85, 1.0), 0)
 
 
-SPRAYS = {"broadleaf": _spray_broadleaf, "needles": _spray_needles, "scales": _spray_scales}
+def _spray_frond(b, leaf, rng, origin, cell, dense):
+    """
+    A feather palm's frond (coconut, royal, date): a midrib up the cell from a bare stalk (`petiole`, a share of the
+    frond), with `leaflets` narrow leaflets a side, angled forward by `angle` degrees, longest (`leaflet`, a share of
+    the frond's length) a third of the way along. The bough's cell (`dense`) is fuller, for the light model.
+    """
+    L = cell
+    up = np.array([0.0, 0.0, 1.0])
+    pet = leaf.get("petiole", 0.15)
+    bend = rng.uniform(-0.04, 0.04)
+    ts = np.linspace(0, 1, 30)
+    rib = [origin + np.array([L * (0.5 + bend * t * t), L * (0.02 + 0.95 * t), 0.0]) for t in ts]
+    b.ribbon(rib, 0.018 * L, up, np.array(leaf["twig"]), 0.3)
+    n = int(leaf.get("leaflets", 40) * (1.4 if dense else 1.0))
+    shape = {"kind": "oval", "width": leaf.get("leaflet_width", 0.09) * (1.3 if dense else 1.0), "widest": 0.8, "point": 1.0}
+    pts = [outline(shape, rng) for _ in range(4)]
+    for side in (-1, 1):
+        for k in range(n):
+            t = pet + (1 - pet) * (k + rng.uniform(0.0, 0.6)) / n
+            at = origin + np.array([L * (0.5 + bend * t * t), L * (0.02 + 0.95 * t), 0.002 * L])
+            u = (t - pet) / (1 - pet)
+            length = leaf.get("leaflet", 0.42) * L * (math.sin(math.pi * min(1.0, u * 0.75 + 0.12)) ** 0.7) * rng.uniform(0.85, 1.1)
+            a = math.radians(leaf.get("angle", 55) + rng.uniform(-8, 8)) * (1 - 0.3 * u)
+            along = np.array([math.sin(a) * side, math.cos(a), 0.0])
+            c = _vary(leaf["color"], rng, leaf.get("vary", 0.1))
+            b.leaf(pts[rng.integers(4)], at, along, up, length, leaf.get("fold", 0.1), leaf.get("curl", 0.05), c, np.array(leaf["rib"]))
+
+
+def _spray_fan(b, leaf, rng, origin, cell, dense):
+    """
+    A fan palm's leaf (sabal palmetto, Washingtonia): a stalk (`petiole`, a share of the cell) to the fan's hub, then
+    `segments` narrow segments fanning `spread` degrees round it, as long as `blade` (a share of the cell), shorter
+    towards the sides, each split at its tip. A costapalmate fan (a sabal's) carries its midrib on into the blade
+    (`costa`). The bough's cell (`dense`) is fuller, for the light model.
+    """
+    L = cell
+    up = np.array([0.0, 0.0, 1.0])
+    pet, blade = leaf.get("petiole", 0.38), leaf.get("blade", 0.5)
+    hub = origin + np.array([L * 0.5, L * pet, 0.0])
+    b.ribbon([origin + np.array([L * 0.5, L * 0.0, 0.0]), hub], 0.03 * L, up, np.array(leaf["twig"]), 0.3, taper=False)
+    n = int(leaf.get("segments", 36) * (1.3 if dense else 1.0))
+    spread = math.radians(leaf.get("spread", 200))
+    shape = {"kind": "oval", "width": leaf.get("segment_width", 0.11) * (1.25 if dense else 1.0), "widest": 0.8, "point": 0.6}
+    pts = [outline(shape, rng) for _ in range(4)]
+    costa = leaf.get("costa", 0.0)
+    for k in range(n):
+        f = (k + 0.5) / n - 0.5                                   # -0.5 one side ... 0.5 the other
+        a = f * spread + rng.uniform(-0.03, 0.03)
+        along = np.array([math.sin(a), math.cos(a), 0.0])
+        length = blade * L * (1 - 0.35 * (2 * abs(f)) ** 2) * rng.uniform(0.9, 1.06)
+        start = hub + np.array([0, costa * L * max(0.0, math.cos(a)) * 0.6, 0.002 * L * (k % 3)])
+        c = _vary(leaf["color"], rng, leaf.get("vary", 0.1)) * (0.9 + 0.12 * math.cos(a * 0.5))
+        b.leaf(pts[rng.integers(4)], start, along, up, length, leaf.get("fold", 0.2), leaf.get("curl", 0.05), c, np.array(leaf["rib"]))
+        # The split tip: two thin points past the segment's end.
+        tip = start + along * length * 0.92
+        for s in (-1, 1):
+            d = along + np.array([along[1], -along[0], 0.0]) * 0.12 * s
+            d /= np.linalg.norm(d)
+            b.ribbon([tip, tip + d * length * 0.16], 0.012 * L, up, c * 0.9, 1.0)
+    if costa:
+        b.ribbon([hub, hub + np.array([0, costa * L, 0])], 0.02 * L, up, np.array(leaf["rib"]), 0.3)
+
+
+def _spray_moss(b, leaf, rng, origin, cell, dense):
+    """
+    Spanish moss: gray-green strands hanging from a limb (the strands' tops at the cell's bottom middle; the card hangs
+    the cell upside down), each wavering and forking, thinning to nothing at its foot.
+    """
+    L = cell
+    up = np.array([0.0, 0.0, 1.0])
+    for k in range(int(leaf.get("strands", 34) * (1.3 if dense else 1.0))):
+        x0 = 0.5 + rng.normal() * 0.09
+        p = origin + np.array([L * x0, L * 0.01, 0.002 * L * (k % 4)])
+        pts = [p.copy()]
+        length = L * rng.uniform(0.45, 0.97)
+        steps = 14
+        drift = rng.normal() * 0.18
+        for i in range(steps):
+            p = p + np.array([L * (drift / steps + rng.normal() * 0.012), length / steps, 0.0])
+            pts.append(p.copy())
+            if i > 3 and rng.random() < 0.12:
+                q, qs = p.copy(), [p.copy()]
+                dd = rng.choice([-1, 1]) * rng.uniform(0.05, 0.25)
+                for _ in range(rng.integers(3, 7)):
+                    q = q + np.array([L * (dd / 6 + rng.normal() * 0.01), length / steps, 0.0])
+                    qs.append(q.copy())
+                b.ribbon(qs, leaf.get("width", 0.012) * L * 0.8, up, _vary(leaf["color"], rng, leaf.get("vary", 0.12)), 1.0)
+        b.ribbon(pts, leaf.get("width", 0.012) * L, up, _vary(leaf["color"], rng, leaf.get("vary", 0.12)), 1.0)
+
+
+SPRAYS = {"broadleaf": _spray_broadleaf, "needles": _spray_needles, "scales": _spray_scales,
+          "frond": _spray_frond, "fan": _spray_fan, "moss": _spray_moss}
 
 
 # ---- rendering -----------------------------------------------------------------------------------------
@@ -389,11 +480,22 @@ def build_atlas(sp, out_dir, tmp, resolution=1024):
     rng = np.random.default_rng(sp.get("leaf_seed", 5))
     scene = new_scene(resolution)
     b = Builder()
+    # Cells that aren't the species' leaves: `extras` (each a spray of its own, such as moss), just before the bough's
+    # cell, and `dead_cells` (the same spray in dead colors: a palm's brown fronds).
+    extras = leaf.get("extras", [])
+    first_extra = cols * rows - 1 - len(extras)
     for cell in range(cols * rows):
         # (Cell 0 is the atlas's top-left, as the cards' UVs count them.)
         origin = np.array([cell % cols, rows - 1 - cell // cols, 0.0])
         first = len(b.v)
-        SPRAYS[leaf["spray_kind"]](b, leaf, rng, origin, 1.0, dense=cell == cols * rows - 1)
+        if first_extra <= cell < cols * rows - 1:
+            extra = extras[cell - first_extra]
+            SPRAYS[extra["spray_kind"]](b, extra, rng, origin, 1.0, dense=False)
+        elif cell in leaf.get("dead_cells", []):
+            dead = dict(leaf, color=leaf["dead_color"], rib=leaf.get("dead_rib", leaf["dead_color"]), twig=leaf.get("dead_twig", leaf["twig"]))
+            SPRAYS[leaf["spray_kind"]](b, dead, rng, origin, 1.0, dense=False)
+        else:
+            SPRAYS[leaf["spray_kind"]](b, leaf, rng, origin, 1.0, dense=cell == cols * rows - 1)
         # Shrunk towards the stem's end, if need be, until the whole spray is inside its cell: a leaf cut off by the
         # cell's edge shows as a straight line in the tree, and one that crosses it shows up on the neighbor's cards.
         pts = np.array(b.v[first:])
@@ -442,5 +544,14 @@ def build_atlas(sp, out_dir, tmp, resolution=1024):
     # (Where there's no leaf: a normal that faces straight out, and full thickness.)
     n = np.where(normal[..., 3:4] > 0.05, normal[..., :3], np.array([0.5, 0.5, 1.0]))
     thick = np.where(mask[..., 3:4] > 0.05, mask[..., :1], 1.0)
-    save_png(f"{out_dir}/{sp['id']}_leaf_n.png", np.concatenate([n[..., :2], thick, np.ones_like(thick)], axis=2))
+    # Alpha: 0 in the cells drawn in their own colors (moss, dead fronds), which the game, the far-off pictures and the
+    # previews keep as they are; 1 in the leaves', whose color only varies the species' green round its average.
+    keep = np.ones_like(thick)
+    h, w = keep.shape[:2]
+    for cell in [c for c in range(cols * rows) if first_extra <= c < cols * rows - 1 or c in leaf.get("dead_cells", [])]:
+        col, row = cell % cols, rows - 1 - cell // cols                 # (rows counted from the bottom here)
+        keep[row * h // rows:(row + 1) * h // rows, col * w // cols:(col + 1) * w // cols] = 0.0
+    own = keep[..., 0] < 0.5
+    mean = rgb[cover & ~own].mean(axis=0) if (cover & ~own).any() else mean
+    save_png(f"{out_dir}/{sp['id']}_leaf_n.png", np.concatenate([n[..., :2], thick, keep], axis=2))
     return [round(float(x), 4) for x in mean], round(float(cover.mean()), 3)

@@ -37,14 +37,15 @@ public static class Landmarks
         if (named.Count == 0) return;
         var placed = named.Select(t => (Xform: NamedTreeXform(t, groundAt(t.At)), Tree: t)).ToList();
         var rest = ModelTrees.PlantNamed(parent, placed);
-        if (rest.Count > 0) TreeFactory.AddMeasured(parent, rest.Select(t => (Scenery.ToGodot(t.At, groundAt(t.At)), t)).ToList(), 17);
+        if (rest.Count > 0) TreeFactory.AddMeasured(parent, rest.Select(t => (Scenery.ToGodot(t.At, groundAt(t.At)), t)).ToList(), course.Region, 17);
     }
 
     /// <summary>A one-unit tree mesh stood in a named tree's place, at its size, facing and leaning as it says.</summary>
     internal static Transform3D NamedTreeXform(CourseTree t, float ground)
     {
-        bool conifer = TreeShape.IsConifer(t);
-        float width = (float)TreeShape.Width(t, conifer), height = (float)t.Height;
+        // (A named tree is the form of its species, whatever the region: see TreeShape.FormOf.)
+        var form = TreeShape.FormOf(t, default);
+        float width = (float)TreeShape.Width(t, form), height = (float)t.Height;
         float bearing = Mathf.DegToRad((float)t.Facing);
         // (A compass bearing in Godot's frame: north is -Z, east +X.)
         var toward = new Vector3(Mathf.Sin(bearing), 0, -Mathf.Cos(bearing));

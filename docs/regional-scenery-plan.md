@@ -131,7 +131,30 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   crowd <folder>` writes the made sounds as `.wav`, and `--crowd=roar|applause|groan|boo` sets a crowd off for a
   screenshot. Not yet: surveyed trees still stand inside a grandstand unless a `clear` ring (L1) is drawn round it. The made
   voices are dull above 1.5 kHz. No one has listened to the sounds in the game yet.
-- **Not yet:** the rest of R4 (coastal south, Pacific, desert, boreal, tropical), and R6.
+- **Done: the coastal south's and the Pacific's trees** (R4, the first two packs). `trees-coastal-south` (live oak
+  hung with Spanish moss, sabal palmetto, slash pine, southern magnolia, bald cypress, wax myrtle) and `trees-pacific`
+  (Monterey cypress, flat-topped and leaning from the wind; Monterey pine, coast live oak, eucalyptus, redwood, Sitka
+  spruce), built with `build.ps1 -Pack` and looked at on Harbour Town and Cypress Point. Neither is published yet.
+  - **Palms play as palms.** `TreeShape` has a third form, `TreeForm.Palm`: a bare trunk under a small ball of fronds
+    (`PalmMiddle`, `PalmHalfHeight`, `PalmReach`), so a ball passes where an oak's crown would be. `TreeShape.FormOf`
+    makes a tree a palm from its region (`PalmShare`: 45% of the palm-sized trees in the Lowcountry, 55% in the
+    tropics, 50% in Hawaii, none elsewhere) and its size (`CouldBePalm`: 4 to 26 m, a crown no wider than 5.5 m nor
+    0.36 of its height), never from which pack is loaded, so every copy plays it the same. Outside those regions no
+    tree changed shape. Where the pack has no palm (the Low preset, the iPad, a pack not downloaded) `TreeFactory`
+    draws a palm of its own from needle cards, so a palm is never drawn as another form.
+  - **The catalog says each species' form** (`"kind": "palm"`, `TreeSpecies.Form`) and how tall it grows
+    (`"maxHeight"`, as the mountain packs have it; `"tallest"` is read the same): a wax myrtle isn't drawn on a 20 m tree. A pack with a palm is `trees.json` format 2, which versions
+    of the game from before this don't read (they draw the first pack); one without stays format 1.
+  - **`treegen.py` grows palms** from numbers alone: trunk height, bow and lean, flare, leaf-scar rings, old leaf
+    bases; frond count, rise, droop, width, fold and twist; fan or feather fronds (`leaves.py` `fan`, `frond`), and
+    dead ones. A coconut, royal or fan palm should need only a species file. Moss hangs as cards from the limbs, and
+    a broadleaf can be flat-topped, layered and thinned on the windward side. `trees-southeast` builds exactly as
+    before (its geometry compared array for array).
+  - **Not yet:** palms are as many as the share makes them, which looks thin for Hilton Head, where the lidar misses
+    most palmettos under the canopy; bald cypress as the coastal south's wet-ground species (`"wet"`), the land cover's evergreen or deciduous
+    (1.2 item 4); the desert's fan palms (`PalmShare` is 0 there until `trees-desert` has one); the lone cypress
+    itself (a named `monterey-cypress` in a landmarks file, L1; a named palm plays as a palm anywhere). The palm `TreeFactory` draws is plain, and was looked at only on the Low preset.
+- **Not yet:** R4's other packs (desert, boreal, tropical), and R6. None of the new tree packs is published.
 
 ## Where things stand
 
@@ -143,7 +166,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 | Turf | Colour constants in `Scenery.cs` and one texture set | The same green everywhere |
 | Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean |
 | Sky | `SkyDome`, changed only by the weather setting | Same sun and haze at every latitude |
-| Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines only), placed with the landmark editor | Props aren't drawn, and there are no crowds (L2) |
+| Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines only), placed with the landmark editor; props and their crowds (L2) | No famous course but Georgia Pines has a file |
 | Sound | Club, landing and crowd-reaction clips | No ambience at all; crowd reactions aren't tied to a place on the course |
 
 ## Part 1: regions

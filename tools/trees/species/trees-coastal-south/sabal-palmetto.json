@@ -1,0 +1,66 @@
+{
+  "id": "sabal-palmetto",
+  "name": "Sabal palmetto",
+  "kind": "palm",
+  "stands": true,
+  "share": 1.0,
+  "height": 12,
+  "maxHeight": 25,
+  "variants": [
+    { "aspect": 0.42, "seed": 301 },
+    { "aspect": 0.56, "seed": 302 },
+    { "aspect": 0.74, "seed": 303 }
+  ],
+  "grow": {
+    "heart": 0.83,
+    "curve": 0.015,
+    "lean": 0.03,
+    "rings": 0.11,
+    "ring_depth": 0.05,
+    "flare": 0.18,
+    "top": 0.9,
+    "boots": 0.16,
+    "boot_swell": 0.32,
+    "rise_top": 72,
+    "rise_low": -10,
+    "droop_top": 18,
+    "droop_low": 55,
+    "length": 1.0,
+    "dead": 6,
+    "dead_length": 0.5
+  },
+  "bark": {
+    "texture": "smooth",
+    "color": [0.2, 0.18, 0.15],
+    "trunk": 0.016,
+    "tile": 1.2
+  },
+  "foliage": {
+    "color": [0.085, 0.15, 0.06],
+    "atlas": [2, 2],
+    "width": 0.78,
+    "fold": 0.3,
+    "twist": 25,
+    "lod0_cards": 34,
+    "lod1_cards": 16
+  },
+  "leaf": {
+    "spray_kind": "fan",
+    "petiole": 0.38,
+    "blade": 0.56,
+    "segments": 42,
+    "spread": 220,
+    "segment_width": 0.1,
+    "costa": 0.2,
+    "color": [0.17, 0.29, 0.12],
+    "rib": [0.32, 0.38, 0.2],
+    "twig": [0.32, 0.31, 0.2],
+    "dead_cells": [2],
+    "dead_color": [0.44, 0.34, 0.2],
+    "dead_twig": [0.38, 0.3, 0.2],
+    "vary": 0.08,
+    "fold": 0.25,
+    "curl": 0.06
+  },
+  "leaf_seed": 21
+}

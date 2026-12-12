@@ -92,7 +92,8 @@ public static class ModelTrees
         shader_type spatial;
         render_mode cull_disabled, world_vertex_coords;
         uniform sampler2D leaf_c : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-        uniform sampler2D leaf_n : filter_linear_mipmap, repeat_disable;   // r, g: the leaf's own tilt; b: how thick the spray is
+        // r, g: the leaf's own tilt; b: how thick the spray is; a: 0 where the picture is in its own colors (moss, dead fronds)
+        uniform sampler2D leaf_n : filter_linear_mipmap, repeat_disable;
         uniform vec3 leaf_color;      // the species' green (linear)
         uniform vec3 leaf_mean;       // the texture's average color (linear): the texture only varies the green around it
         uniform float level = 0.0;
@@ -124,10 +125,12 @@ public static class ModelTrees
             see_through(see_fade, FRAGCOORD.xy);
             // The normals lean out of the crown, the same on both sides of a card, so the crown shades as one mass.
             if (!FRONT_FACING) NORMAL = -NORMAL;
-            vec3 c = leaf_color * clamp(t.rgb / leaf_mean, 0.3, 2.2) * COLOR.r * tint;
+            vec4 n = texture(leaf_n, UV);
+            // The leaves' picture only varies the species' green round its average; moss and dead fronds keep their own.
+            vec3 c = mix(t.rgb, leaf_color * clamp(t.rgb / leaf_mean, 0.3, 2.2), n.a) * COLOR.r * tint;
             c *= cloud_light(world_pos, TIME, PROJECTION_MATRIX);
             ALBEDO = c;
-            float thick = texture(leaf_n, UV).b;
+            float thick = n.b;
             BACKLIGHT = c * mix(0.5, 0.2, thick);
             ROUGHNESS = 0.8;
             SPECULAR = 0.12;
@@ -332,8 +335,8 @@ public static class ModelTrees
         var byModel = new Dictionary<Model, List<(Transform3D Xform, Color Tint)>>();
         foreach (var (xform, tree) in trees)
         {
-            bool conifer = TreeShape.IsConifer(tree);
-            double aspect = TreeShape.Width(tree, conifer) / Math.Max(tree.Height, 0.1);
+            var form = TreeShape.FormOf(tree, default);   // (a named tree's form is its species', anywhere)
+            double aspect = TreeShape.Width(tree, form) / Math.Max(tree.Height, 0.1);
             Model? model = null;
             foreach (var pack in Candidates())
             {
@@ -348,8 +351,8 @@ public static class ModelTrees
             if (model == null)
             {
                 if (tree.Species != null && Missing.Add(tree.Species))
-                    GD.Print($"Landmarks: no tree pack here has {tree.Species}; drawing the nearest {(conifer ? "conifer" : "broadleaf")} there is.");
-                if (home.Catalog.Choose(xform.Origin.X, xform.Origin.Z, conifer, aspect) is { } pick)
+                    GD.Print($"Landmarks: no tree pack here has {tree.Species}; drawing the nearest {form.ToString().ToLowerInvariant()} there is.");
+                if (home.Catalog.Choose(xform.Origin.X, xform.Origin.Z, form, aspect) is { } pick)
                     model = home.Models[pick.Species][pick.Variant];
             }
             if (model == null) { rest.Add(tree); continue; }
@@ -519,7 +522,7 @@ public static class ModelTrees
     /// Plants the trees there are models for and returns the rest (all of them when the models aren't in use) for
     /// <see cref="TreeFactory"/> to draw itself. <c>Xform</c> stands a one-unit mesh in its place, at its size.
     /// </summary>
-    internal static List<T> Plant<T>(Node3D parent, List<T> plants, Func<T, (Transform3D Xform, float Height, float Width, bool Conifer, float Shade, bool Wet)> of)
+    internal static List<T> Plant<T>(Node3D parent, List<T> plants, Func<T, (Transform3D Xform, float Height, float Width, TreeForm Form, float Shade, bool Wet)> of)
     {
         if (plants.Count == 0 || Current is not { } pack) return plants;
         var catalog = pack.Catalog;
@@ -527,9 +530,10 @@ public static class ModelTrees
         var byModel = new Dictionary<Model, List<(Transform3D Xform, Color Tint)>>();
         foreach (var plant in plants)
         {
-            var (xform, height, width, conifer, shade, wet) = of(plant);
-            // (Godot's x and z here; any fixed mapping of the spot does.)
-            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, conifer, width / height, height, wet);
+            var (xform, height, width, form, shade, wet) = of(plant);
+            // (Godot's x and z here; any fixed mapping of the spot does.) A palm where the pack has none is left to
+            // TreeFactory, which draws it as a palm: never as another form, with a crown where the ball meets none.
+            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, form, width / height, height, wet);
             if (pick == null || pack.Models[pick.Value.Species][pick.Value.Variant] is not { } model)
             {
                 rest.Add(plant);

@@ -98,7 +98,7 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
             var props = LandmarkProps.Of(this);
             var solid = props.Count > 0 ? new PropField(props, Terrain) : null;
             if (trees == null && solid is not { IsEmpty: false }) return null;
-            return _obstacles = new TreeField(trees ?? [], Terrain) { Props = solid is { IsEmpty: false } ? solid : null };
+            return _obstacles = new TreeField(trees ?? [], Terrain, Region) { Props = solid is { IsEmpty: false } ? solid : null };
         }
     }
 

@@ -52,6 +52,70 @@ public class TreeShapeTests
         for (int i = 0; i < 10; i++) Assert.Equal(first, TreeShape.IsConifer(t));
     }
 
+    /// <summary>A palm-sized tree (12 wu, crown 3 wu) somewhere in the Lowcountry that's drawn as a palm.</summary>
+    private static CourseTree Palm()
+    {
+        for (int i = 0; ; i++)
+        {
+            var t = new CourseTree(new P2(100, i * 0.37), 12, 3, TreeKind.Single);
+            if (TreeShape.FormOf(t, Region.Lowcountry) == TreeForm.Palm) return t;
+        }
+    }
+
+    [Fact]
+    public void A_palm_is_a_bare_trunk_under_a_small_crown()
+    {
+        var palm = Palm();
+        var field = new TreeField(new[] { palm }, null, Region.Lowcountry);
+        double width = TreeShape.Width(palm, TreeForm.Palm);
+        // Halfway up, a step off the trunk, a ball gets by every time: an oak this size would have its crown there.
+        Assert.Equal(0, TreeShape.CrownRadiusAt(palm, TreeForm.Palm, width, 6));
+        Assert.True(TreeShape.CrownRadiusAt(palm, TreeForm.Broadleaf, TreeShape.Width(palm, TreeForm.Broadleaf), 6) > 2);
+        for (int seed = 0; seed < 200; seed++)
+            Assert.Null(field.FirstContact(Level(palm.At.Z + 1.0, 6 - TreeShape.Sunk), new P2(0, 0), new Random(seed)));
+        // The trunk itself stops it.
+        var trunk = field.FirstContact(Level(palm.At.Z, 4), new P2(0, 0), new Random(1));
+        Assert.True(trunk is { Trunk: true });
+        // Through the fronds at the top, it's sometimes caught.
+        double heart = palm.Height * TreeShape.PalmMiddle - TreeShape.Sunk;
+        int caught = Enumerable.Range(0, 200).Count(seed => field.FirstContact(Level(palm.At.Z + 0.5, heart), new P2(0, 0), new Random(seed)) != null);
+        Assert.True(caught > 20, $"Caught {caught} of 200");
+        // And the crown is small: well short of how wide the survey measured it, it's open air.
+        Assert.InRange(TreeShape.CrownRadiusAt(palm, TreeForm.Palm, width, palm.Height * TreeShape.PalmMiddle), 2.9, 3.1);
+    }
+
+    [Fact]
+    public void Palms_grow_only_where_palms_grow()
+    {
+        int palms = 0, could = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            var t = new CourseTree(new P2(i * 3.1, i * 1.7), 6 + i % 12, 2 + i % 3, TreeKind.Single);
+            // Outside the palms' regions every tree is the shape it was before palms.
+            foreach (var r in new[] { Region.Southeast, Region.California, Region.Northeast, Region.Desert })
+                Assert.Equal(TreeShape.IsConifer(t) ? TreeForm.Conifer : TreeForm.Broadleaf, TreeShape.FormOf(t, r));
+            if (!TreeShape.CouldBePalm(t)) continue;
+            could++;
+            if (TreeShape.FormOf(t, Region.Lowcountry) == TreeForm.Palm) palms++;
+        }
+        double share = TreeShape.PalmShare(Region.Lowcountry);
+        Assert.InRange(palms, could * (share - 0.1), could * (share + 0.1));
+    }
+
+    [Theory]
+    [InlineData(15, 7)]     // a broad live oak
+    [InlineData(30, 4)]     // a tall pine
+    [InlineData(10, 4.5)]   // a crown nearly half as wide as the tree is tall
+    [InlineData(3, 1)]      // a shrub
+    public void A_tree_too_big_or_broad_for_a_palm_is_never_one(double height, double crown)
+    {
+        for (int i = 0; i < 500; i++)
+        {
+            var t = new CourseTree(new P2(i * 2.3, -i * 1.9), height, crown, TreeKind.Single);
+            Assert.NotEqual(TreeForm.Palm, TreeShape.FormOf(t, Region.Tropical));
+        }
+    }
+
     [Fact]
     public void Trees_cleared_round_a_tee_are_not_in_play()
     {

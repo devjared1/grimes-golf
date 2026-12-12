@@ -5,7 +5,7 @@ public readonly record struct TreeContact(int Index, FlightPoint At, double Velo
 
 /// <summary>
 /// The course's trees as things a ball can hit, shaped as they're drawn (<see cref="TreeShape"/>: a conifer narrows
-/// to its tip, a broadleaf crown sits high on its trunk), so a ball only meets a tree where the tree is seen to be. A
+/// to its tip, a broadleaf crown sits high on its trunk, a palm is a bare trunk under a small crown), so a ball only meets a tree where the tree is seen to be. A
 /// trunk stops whatever reaches it. A crown is mostly air, so a ball flying through has a chance of meeting a branch
 /// that grows with how far it travels inside: a clip of the edge usually gets through, the full width of a big tree
 /// usually doesn't, and woods are thicker than a lone tree. The chance comes from the caller's random numbers, so the
@@ -25,21 +25,22 @@ public sealed class TreeField
 
     /// <param name="Base">Height of the foot of the drawn tree (its ground less <see cref="TreeShape.Sunk"/>).</param>
     /// <param name="Crown">How far the crown reaches at its widest (wu), for finding the trees near a point.</param>
-    private readonly record struct Tree(CourseTree Source, P2 At, double Base, double Height, double Crown, bool Conifer, double Width,
+    private readonly record struct Tree(CourseTree Source, P2 At, double Base, double Height, double Crown, TreeForm Form, double Width,
                                         double CrownBottom, double TrunkRadius, double Reach);
 
     private readonly Dictionary<(int, int), List<Tree>> _cells = new();
 
-    public TreeField(IEnumerable<CourseTree> trees, Terrain? terrain)
+    /// <param name="region">Where the course is, which says whether some of its trees are palms (<see cref="TreeShape.FormOf"/>).</param>
+    public TreeField(IEnumerable<CourseTree> trees, Terrain? terrain, Region region = Region.Southeast)
     {
         foreach (var t in trees)
         {
             if (t.Height <= 0 || t.Crown <= 0) continue;
-            bool conifer = TreeShape.IsConifer(t);
-            double width = TreeShape.Width(t, conifer);
-            double widest = width * (conifer ? TreeShape.ConiferReach : TreeShape.BroadleafReach);
-            var tree = new Tree(t, t.At, (terrain?.HeightAt(t.At) ?? 0) - TreeShape.Sunk, t.Height, widest, conifer, width,
-                TreeShape.CrownBottom(t, conifer), Math.Clamp(t.Height * 0.015, 0.08, 0.4), t.Kind == TreeKind.Dense ? DenseCrownReach : OpenCrownReach);
+            var form = TreeShape.FormOf(t, region);
+            double width = TreeShape.Width(t, form);
+            double widest = width * TreeShape.Reach(form);
+            var tree = new Tree(t, t.At, (terrain?.HeightAt(t.At) ?? 0) - TreeShape.Sunk, t.Height, widest, form, width,
+                TreeShape.CrownBottom(t, form), Math.Clamp(t.Height * 0.015, 0.08, 0.4), t.Kind == TreeKind.Dense ? DenseCrownReach : OpenCrownReach);
             var (x0, z0) = Cell(new P2(t.At.X - widest, t.At.Z - widest));
             var (x1, z1) = Cell(new P2(t.At.X + widest, t.At.Z + widest));
             for (int x = x0; x <= x1; x++)
@@ -100,7 +101,7 @@ public sealed class TreeField
         // Half a step's grace, so a fast ball can't slip past a trunk between two checks.
         if (up < t.CrownBottom) { trunk = across <= t.TrunkRadius + Step / 2; return trunk; }
         if (fromStart < CrownClearOfStart) return false;
-        if (across > TreeShape.CrownRadiusAt(t.Source, t.Conifer, t.Width, up)) return false;
+        if (across > TreeShape.CrownRadiusAt(t.Source, t.Form, t.Width, up)) return false;
         return random.NextDouble() < 1 - Math.Exp(-ds / t.Reach);
     }
 
