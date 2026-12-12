@@ -122,7 +122,7 @@ try {
     $entries = [ordered]@{ id = $Id; name = $shownName; place = $Place; description = $Description; version = $version }
     if (-not $Region -and (Test-Path $manifest)) { $Region = "$((Get-Content -Raw $manifest | ConvertFrom-Json).region)" }
     if ($Region) { $entries.region = $Region.ToLowerInvariant() }
-    # The course's own scenery (stone bridges, azalea beds: see CourseLandmarks.cs) is hand-made, so it's kept in
+    # The course's own scenery (stone bridges, flowers, named trees, props: see CourseLandmarks.cs) is hand-made, so it's kept in
     # tools/landmarks and put into the manifest each time the course is made.
     $landmarks = "$PSScriptRoot/landmarks/$Id.json"
     if (Test-Path $landmarks) { $entries.landmarks = Get-Content -Raw $landmarks | ConvertFrom-Json }

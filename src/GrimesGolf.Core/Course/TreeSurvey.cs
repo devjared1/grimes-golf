@@ -7,7 +7,15 @@ namespace GrimesGolf.Core.Course;
 public enum TreeKind { Single, Group, Dense }
 
 /// <summary>A tree on the course: where its trunk is, how tall it is and how far its crown reaches (radius), in world units.</summary>
-public readonly record struct CourseTree(P2 At, double Height, double Crown, TreeKind Kind);
+/// <param name="Species">
+/// A tree the course's landmarks name (<see cref="CourseLandmarks.Trees"/>, a stand's): the species to draw it as, by
+/// its id in the tree packs ("monterey-cypress"). Null for a surveyed tree, whose species the scenery picks.
+/// </param>
+/// <param name="Conifer">Drawn, and played, as a conifer or not; null = guessed from its shape (<see cref="TreeShape.IsConifer"/>).</param>
+/// <param name="Lean">How far it leans from upright (degrees), toward <paramref name="Facing"/>. Drawn only: it plays upright.</param>
+/// <param name="Facing">A compass bearing (degrees, 0 = north) it is turned to, and leans toward.</param>
+public readonly record struct CourseTree(P2 At, double Height, double Crown, TreeKind Kind,
+    string? Species = null, bool? Conifer = null, double Lean = 0, double Facing = 0);
 
 /// <summary>
 /// Trees measured from lidar, read from the gzipped CSV made by <c>tools/fetch-canopy.ps1</c>: <c>#</c> comment lines,

@@ -11,9 +11,15 @@ namespace GrimesGolf.Core.Course;
 /// </summary>
 public static class CourseFingerprint
 {
-    public static string Of(Course course) => Of(course.Holes, course.Terrain, course.Trees);
+    /// <remarks>
+    /// Where the course's landmarks change which trees stand (named trees, stands, clear rings) the trees that stand are
+    /// hashed as well; every other course keeps the fingerprint it had.
+    /// </remarks>
+    public static string Of(Course course) => Of(course.Holes, course.Terrain, course.Trees,
+        course.Landmarks.ChangesTrees ? course.StandingTrees ?? course.NamedTrees : null);
 
-    public static string Of(IReadOnlyList<Hole> holes, Terrain? terrain, IReadOnlyList<CourseTree>? trees = null)
+    /// <param name="landmarked">The trees that stand once the landmarks are in, where the landmarks change them (else null).</param>
+    public static string Of(IReadOnlyList<Hole> holes, Terrain? terrain, IReadOnlyList<CourseTree>? trees = null, IReadOnlyList<CourseTree>? landmarked = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var sb = new StringBuilder();
@@ -72,6 +78,12 @@ public static class CourseFingerprint
         if (trees != null)
         {
             foreach (var t in trees) sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)}\n");
+            Flush();
+        }
+        if (landmarked != null)
+        {
+            sb.Append("L|\n");
+            foreach (var t in landmarked) sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)} {(TreeShape.IsConifer(t) ? 'c' : 'b')}\n");
             Flush();
         }
         return Convert.ToHexString(hash.GetHashAndReset(), 0, 8).ToLowerInvariant();

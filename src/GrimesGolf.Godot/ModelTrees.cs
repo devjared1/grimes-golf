@@ -285,25 +285,86 @@ public static class ModelTrees
 #else
             if (Graphics.Current == GraphicsQuality.Low) return null;
             foreach (string folder in TreePacks.Folders(_region))
-            {
-                if (!Packs.TryGetValue(folder, out var pack))
-                {
-                    try
-                    {
-                        pack = Load("res://" + folder);
-                    }
-                    catch (Exception ex)
-                    {
-                        GD.PushWarning($"The tree models in {folder} couldn't be loaded ({ex.Message}).");
-                        pack = null;
-                    }
-                    Packs[folder] = pack;
-                }
-                if (pack != null) return pack;
-            }
+                if (PackIn(folder) is { } pack) return pack;
             return null;
 #endif
         }
+    }
+
+    /// <summary>The pack in a folder of the project (<c>scenery/trees/…/</c>), loaded the first time it's asked for.</summary>
+    private static Pack? PackIn(string folder)
+    {
+        if (!Packs.TryGetValue(folder, out var pack))
+        {
+            try
+            {
+                pack = Load("res://" + folder);
+            }
+            catch (Exception ex)
+            {
+                GD.PushWarning($"The tree models in {folder} couldn't be loaded ({ex.Message}).");
+                pack = null;
+            }
+            Packs[folder] = pack;
+        }
+        return pack;
+    }
+
+    /// <summary>Species asked for by name that no pack here has, each told once.</summary>
+    private static readonly HashSet<string> Missing = [];
+
+    /// <summary>
+    /// Plants the trees a course's landmarks name (<see cref="CourseTree.Species"/>), each as its species from whichever
+    /// pack here has it, region's or not (so a Monterey cypress can stand on any course once the Pacific pack is
+    /// here). A species no pack has is drawn as the nearest there is (a conifer as a conifer, a broadleaf or palm as a
+    /// broadleaf, from the region's pack), and said so in the log. Returns the trees it couldn't draw at all (no models
+    /// in use) for <see cref="TreeFactory"/>.
+    /// </summary>
+    internal static List<CourseTree> PlantNamed(Node3D parent, IReadOnlyList<(Transform3D Xform, CourseTree Tree)> trees)
+    {
+        if (trees.Count == 0 || Current is not { } home) return trees.Select(t => t.Tree).ToList();
+        // The region's pack first, then the others (each loaded only once a tree asks for a species it doesn't have).
+        string root = "res://" + TreePacks.Root;
+        var folders = DirAccess.DirExistsAbsolute(root) ? DirAccess.GetDirectoriesAt(root).Order().Select(d => TreePacks.Root + d + "/").Append(TreePacks.Root).ToList() : [];
+        IEnumerable<Pack> Candidates() => folders.Select(PackIn).OfType<Pack>().Prepend(home).Distinct();
+
+        var rest = new List<CourseTree>();
+        var byModel = new Dictionary<Model, List<(Transform3D Xform, Color Tint)>>();
+        foreach (var (xform, tree) in trees)
+        {
+            bool conifer = TreeShape.IsConifer(tree);
+            double aspect = TreeShape.Width(tree, conifer) / Math.Max(tree.Height, 0.1);
+            Model? model = null;
+            foreach (var pack in Candidates())
+            {
+                int s = pack.Catalog.Species.ToList().FindIndex(sp => sp.Id == tree.Species);
+                if (s < 0) continue;
+                var variants = pack.Catalog.Species[s].Variants;
+                // The build most like the tree, of those whose files are all here.
+                model = Enumerable.Range(0, variants.Count).Where(v => pack.Models[s][v] != null)
+                    .OrderBy(v => Math.Abs(Math.Log(variants[v].Aspect / aspect))).Select(v => pack.Models[s][v]).FirstOrDefault();
+                if (model != null) break;
+            }
+            if (model == null)
+            {
+                if (tree.Species != null && Missing.Add(tree.Species))
+                    GD.Print($"Landmarks: no tree pack here has {tree.Species}; drawing the nearest {(conifer ? "conifer" : "broadleaf")} there is.");
+                if (home.Catalog.Choose(xform.Origin.X, xform.Origin.Z, conifer, aspect) is { } pick)
+                    model = home.Models[pick.Species][pick.Variant];
+            }
+            if (model == null) { rest.Add(tree); continue; }
+            if (!byModel.TryGetValue(model, out var list)) byModel[model] = list = new();
+            list.Add((xform, Colors.White));
+        }
+
+        _card ??= new QuadMesh { Size = Vector2.One };
+        foreach (var (model, planted) in byModel)
+        {
+            Add(parent, model.Detail, null, planted, DetailChunk, 0, MaxDetail + Band, shadows: true);
+            Add(parent, model.Light, null, planted, ModelChunk, Ranges(GraphicsQuality.Medium).Detail, MaxModel + Band, shadows: true);
+            Add(parent, _card, model.Card, planted, CardChunk, MinModel, 0, shadows: false);
+        }
+        return rest;
     }
 
     /// <summary>

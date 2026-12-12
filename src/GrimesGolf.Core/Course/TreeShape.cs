@@ -26,6 +26,7 @@ public static class TreeShape
     /// </summary>
     public static bool IsConifer(CourseTree t)
     {
+        if (t.Conifer is { } named) return named;
         double slender = t.Crown / Math.Max(t.Height, 0.1);
         double chance = Math.Clamp((0.42 - slender) / 0.22, 0.1, 0.9);
         return Unit(t.At) < chance;

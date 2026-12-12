@@ -168,7 +168,7 @@ public partial class NativeScatter : Node3D
         }
     }
 
-    private static ShaderMaterial Material(bool plant)
+    internal static ShaderMaterial Material(bool plant)
     {
         var m = new ShaderMaterial { Shader = new Shader { Code = ShaderCode.Replace("CULL_MODE", plant ? "cull_disabled" : "cull_back") } };
         m.SetShaderParameter("sway", plant ? 0.05f : 0f);
