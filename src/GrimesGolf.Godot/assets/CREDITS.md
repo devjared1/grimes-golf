@@ -23,6 +23,11 @@ hole's name, after the map's (it is stored in `horizon.cover`):
 - **ESA WorldCover 2021** (CC BY 4.0): "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data
   (2021) processed by ESA WorldCover consortium." Its classes are mapped onto NLCD's (tables in `tools/GeoRaster.cs`).
 
+The course tools' import check (`CourseTool scorecard`, see `docs/development.md`) compares each course with its
+published scorecard from [OpenGolfAPI](https://opengolfapi.org): "© OpenStreetMap contributors (ODbL 1.0) via
+OpenGolfAPI". It's saved beside the course as `scorecard.json`, with that credit in it; the game doesn't read it or
+ship it.
+
 `home/*.jpg` (the home screen's pictures) are screenshots of the app itself, one hole from each of five courses (taken
 with `--scenery-only`, see `Main.cs`): the courses are mapped from OpenStreetMap (© OpenStreetMap contributors, ODbL)
 with USGS 3DEP elevation and trees, as the courses themselves are.

@@ -217,6 +217,10 @@ public static class CoursePlace
             .All(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>The two-letter code of the US state a place is in ("AL" for "Moulton, AL" or "Alabama"); null if it isn't in one.</summary>
+    public static string? StateCode(string? place) =>
+        State(place) is { } state ? UsStates.FirstOrDefault(s => s.Value.Equals(state, StringComparison.OrdinalIgnoreCase)).Key : null;
+
     /// <summary>The states these places are in, in order, each once.</summary>
     public static List<string> States(IEnumerable<string?> places) =>
         places.Select(State).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();

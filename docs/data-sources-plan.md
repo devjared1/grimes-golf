@@ -10,7 +10,7 @@ NOAA Digital Coast and SatlasPretrain. This is what the course tools take from e
 | **OpenStreetMap** | Yes, the backbone | Every hole's layout: tees, fairways, greens, bunkers, water, cart paths, woods, buildings (`map.osm`, by Overpass: `find-course.ps1`, `overpass-local.ps1`) |
 | **USGS 3DEP** | Yes, twice | Ground elevation (`fetch-elevation.ps1` → `ground.dem`; lidar-grade about 1 m where flown) and the trees (`fetch-canopy.py`: canopy height from the lidar point clouds → `trees.csv.gz`). Also the land around in Alaska (`fetch-horizon.ps1`) |
 | **NOAA Digital Coast** | One product | C-CAP land cover is the land around in Hawaii (`fetch-horizon.ps1 -Source hawaii`, `GeoRaster.Cover.FromCcap`). Nothing else from Digital Coast |
-| **OpenGolfAPI** | No | |
+| **OpenGolfAPI** | For checking | Each course's published scorecard (`scorecard.json`, by `CourseTool scorecard`), to check the import (D1) |
 | **USDA NAIP** | No | |
 | **SatlasPretrain** | No | |
 
@@ -63,6 +63,27 @@ spec at `/openapi.json`). Rate limits aren't stated: requests go one at a time, 
 
 **Done when:** every local course has a report; the ones with pars that disagree are listed for a look; `course.json`
 can carry tee yardages and rating/slope from it.
+
+**Progress (December 2026):** `CourseTool scorecard` is built (see "Checking a course against its scorecard" in
+`docs/development.md`; the comparison is `Scorecard.cs`, tested in `ScorecardTests`). The first run over the 418 local
+courses is `docs/scorecard-check.md`:
+
+- 409 matched and checked (385 surely, 24 fairly surely); 9 matched only loosely, left for `--id` by hand. Every card
+  fetched had hole-by-hole data.
+- 39 cards don't look like our course at all (most pars disagree), mostly OpenGolfAPI giving one card for a club of
+  several courses, or mixing up two cards; listed apart.
+- Of the rest, 84 courses disagree on at least one par (258 holes), and 122 have holes whose lengths fit another hole
+  of the card better. Five fit their card with the nines swapped (DuPont Championship, Caves Valley, Great River,
+  Forest Ridge, Buffalo Dunes): the likeliest real numbering mistakes, in the map or in the card.
+- Hole lengths agree well where the card is right: ours are 3 yd shorter than the back tees on the median, 17 yd apart
+  on average.
+
+Not done yet: reading the card's tee yardages and rating/slope into the game. The game could show them, but the
+published course zip only takes the files older builds know (they refuse one with a file they don't), so it waits for
+a change to the zip's file list; it never goes into the fingerprint either way. Climate normals are saved in
+`scorecard.json` for when weather follows the place. OpenGolfAPI allows 500 requests a day without a key: the run
+took about 470 (one state list per state, then one card per course), so a full refresh from nothing is a day's
+allowance.
 
 ### D2. NOAA Digital Coast: the shoreline and coastal lidar (medium)
 

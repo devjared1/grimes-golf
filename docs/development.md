@@ -234,7 +234,8 @@ tuner can still save presets beside the exe. It isn't code-signed, so Windows Sm
    openstreetmap.org and running the command again helps everyone. Each run raises the course's version. To publish a
    course's shape under another name, add `-PublicName`: the map then keeps only what the game plays from, without
    hole names or anything else identifying the club. The downloaded lidar is deleted once the course is made
-   (`-KeepLidar` keeps it).
+   (`-KeepLidar` keeps it). To check the holes against the published scorecard without finding it by hand, see
+   [Checking a course against its scorecard](#checking-a-course-against-its-scorecard).
 3. Try it: `./tools/publish-courses.ps1` writes the zips and `catalog.json` to `dist\courses`. Serve that folder and
    point a debug run at it:
 
@@ -250,6 +251,39 @@ tuner can still save presets beside the exe. It isn't code-signed, so Windows Sm
    GitHub CLI). It only uploads courses that are new or have a higher version than the live list; everything else stays
    as it is, even if it's not on this PC, and zips nothing lists any more are deleted. `-Remove <id>` takes a course
    off the list. A published course is credited to OpenStreetMap under the ODbL, as the app does for Deer Run.
+
+### Checking a course against its scorecard
+
+`CourseTool scorecard` (`src/GrimesGolf.CourseTool/Scorecards.cs`, the comparison in `Scorecard.cs`) finds the course on
+[OpenGolfAPI](https://opengolfapi.org) (every US course, with hole-by-hole par and yardage per tee and the tees'
+ratings and slopes; ODbL, credit "© OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI"), saves its card beside the
+course as `scorecard.json` (with where it came from, when, the credit and how sure the match was), and compares it
+hole by hole:
+
+```bash
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/anchorage-golf-course
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/some-course --id <OpenGolfAPI course id>
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard --all courses --report docs/scorecard-check.md
+```
+
+- **The match** is by name (the words that tell courses apart: "Golf Club" doesn't count) and by distance from the
+  middle of our map, among the courses on OpenGolfAPI's list for the course's state. It says how sure it is: high,
+  medium, low. Low ones aren't fetched; it prints the guess and its id, and `--id` takes it (or any other id) instead.
+  Where OpenGolfAPI has the club twice and the card first matched has no holes, the run tries the next best match.
+- **The check**, per hole: our par against the card's; our length (measured the way the game measures a hole, along
+  its line from its own tee, which is the back tee) against the card's longest tees, off past 30 yd and 10%; for each
+  of the card's tees, its yardage and the nearest of our mapped tees' lengths; and holes probably out of order, whose
+  length fits another hole of the same par on the card far better, or a course that fits the card numbered from another
+  hole (nines swapped). `--all` writes a summary with the courses whose pars disagree and the worst ones first.
+- **Requests** go one at a time with a pause between, under a generic user agent, with a wait and retry on errors and
+  on 429. Every answer is cached in `courses/.opengolfapi/`, and a course with a `scorecard.json` isn't asked about
+  again (`--rematch` matches it again, from the cache where it can, keeping a card chosen with `--id`; `--offline`
+  never asks; `--match-only` matches without fetching cards; delete the cache folder to fetch afresh). OpenGolfAPI
+  allows 500 requests a day without a key; the run stops asking with a few left, and running it again the next day
+  carries on where it stopped.
+
+`scorecard.json` is for the tools: the game doesn't read it, it isn't in the published zip (older builds refuse a zip
+with files they don't know), and it isn't part of the course's fingerprint (that is worked out from the loaded holes).
 
 ### Publishing scenery packs
 

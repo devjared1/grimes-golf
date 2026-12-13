@@ -15,8 +15,12 @@ using GrimesGolf.Core.Course;
 //   anonymize <map.osm> <name in the map> <name to publish it under>
 //   scenery <out folder> <live catalog.json, or "none"> <pack id> <version> <platform> <pack file>
 //   tees <folder of courses> [course id]...
+//   scorecard <course folder> [--id <OpenGolfAPI id>] [--rematch] [--offline] [--match-only] [--report <file.md>]
+//   scorecard --all <folder of courses> [--rematch] [--offline] [--match-only] [--report <file.md>]
 switch (args)
 {
+    case ["scorecard", .. var rest]:
+        return Scorecards.Run(rest);
     case ["tees", var root, .. var ids]:
         return Tees(root, ids);
     case ["check", var folder]:
@@ -46,7 +50,7 @@ switch (args)
     case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
         return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  sea <folder of courses> [course id]  |  needs <course folder>  |  trees-kind <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
+        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  sea <folder of courses> [course id]  |  needs <course folder>  |  trees-kind <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>  |  scorecard <course folder> [--id <OpenGolfAPI id>]  |  scorecard --all <folder of courses> [--report <file.md>]");
         return 2;
 }
 
