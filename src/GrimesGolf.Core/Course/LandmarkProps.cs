@@ -11,8 +11,11 @@ public enum PropKind { Grandstand, Tent, Leaderboard, TvTower, RopeLine, Lightho
 /// <c>right</c>; everything about its size and shape is in those, in world units, from its middle, upward from
 /// <see cref="PropShapes.Footing"/>'s base.
 /// </summary>
-public sealed record PlacedProp(PropKind Kind, P2 At, double Facing, int Seats, bool Crowd)
+public sealed record PlacedProp(PropKind Kind, P2 At, double Facing, int Seats, bool Crowd, string? Style = null)
 {
+    /// <summary>Painted white all over, in place of the usual red and white bands (a lighthouse's <c>"style": "white"</c>).</summary>
+    public bool White => Style is "white" or "plain";
+
     public P2 Forward => new(Math.Cos(Facing), Math.Sin(Facing));
     public P2 Right => new(-Math.Sin(Facing), Math.Cos(Facing));
     /// <summary>A point given in the prop's own axes.</summary>
@@ -264,7 +267,7 @@ public static class LandmarkProps
             int seats = p.Seats ?? (kind != PropKind.Grandstand ? 0
                 : size.EndsWith("small") ? PropShapes.Small : size.EndsWith("large") ? PropShapes.Large : PropShapes.DefaultSeats);
             // (A compass bearing and a course heading are the same angle: 0 is north, +X, and 90 east, +Z.)
-            placed.Add(new PlacedProp(kind, p.At, p.Facing * Math.PI / 180, seats, p.Crowd));
+            placed.Add(new PlacedProp(kind, p.At, p.Facing * Math.PI / 180, seats, p.Crowd, p.Style));
         }
         return placed;
     }

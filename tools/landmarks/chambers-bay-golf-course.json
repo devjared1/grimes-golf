@@ -1,0 +1,10 @@
+{
+  "trees": [
+    {
+      "species": "douglas-fir",
+      "at": [47.209129, -122.579522],
+      "height": 21,
+      "crown": 5.5
+    }
+  ]
+}
