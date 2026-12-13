@@ -6,7 +6,9 @@
   Runs fetch-osm-course.ps1, fetch-elevation.ps1, fetch-horizon.ps1 and fetch-canopy.ps1 on the same box, all at
   once (their lines come mixed, each with its step's name in front), and puts the results in courses/<Id> at the top of the repository (not in git: they can be downloaded again). publish-courses.ps1 then
   makes them downloadable. Use find-course.ps1 to get the box. Making a course again raises its version, which is how
-  players get offered the update.
+  players get offered the update. A course with a sea beside it then gets the coast as a surveyed line
+  (CourseTool shore: NOAA's shoreline in the United States, OpenStreetMap's coastline elsewhere), kept in its
+  horizon.cover.
 
   A club's two courses mapped as one (36 holes or more) are made as two: courses/<Id> plays the first 18 and
   courses/<Id>-2 the second, each with the whole map on the ground.
@@ -149,6 +151,19 @@ try {
     # A map of two courses (36 holes) makes two: this folder plays the first 18, and the second goes in <Id>-2 beside it.
     dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- split $work ([System.IO.Path]::GetFullPath($Out)) --same-version
     if ($LASTEXITCODE -ne 0) { throw "Couldn't split the course's holes into its two courses, so $folder hasn't been changed." }
+
+    # A course with a sea beside it gets the coast as a surveyed line (NOAA's shoreline in the United States,
+    # OpenStreetMap's coastline elsewhere), kept in horizon.cover: the sea's edge follows it, in play and drawn. Each of
+    # a split course's parts gets its own, for its own ground. The course plays without it (the sea then follows the
+    # 30 m land cover), so a failure here isn't one.
+    if (Test-Path "$work/horizon.cover") {
+        $parts = @($work) + @(Get-ChildItem ([System.IO.Path]::GetFullPath($Out)) -Directory |
+            Where-Object { $_.Name -match "^$([regex]::Escape($Id))-[0-9]+$" } | ForEach-Object { $_.FullName })
+        foreach ($part in $parts) {
+            dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- shore $part
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Couldn't fetch the shoreline for $part; its sea will follow the land cover." }
+        }
+    }
 
     Write-Host ""
     dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- check $work

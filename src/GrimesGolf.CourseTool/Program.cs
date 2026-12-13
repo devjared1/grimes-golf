@@ -15,8 +15,11 @@ using GrimesGolf.Core.Course;
 //   anonymize <map.osm> <name in the map> <name to publish it under>
 //   scenery <out folder> <live catalog.json, or "none"> <pack id> <version> <platform> <pack file>
 //   tees <folder of courses> [course id]...
+//   shore <course folder, or folder of courses> [course id]... [--source=auto|cusp|osm]   (Shore.cs)
 switch (args)
 {
+    case ["shore", var root, .. var rest]:
+        return Shore.Run(root, rest.Where(a => !a.StartsWith("--source=")).ToArray(), rest.FirstOrDefault(a => a.StartsWith("--source="))?["--source=".Length..] ?? "auto");
     case ["tees", var root, .. var ids]:
         return Tees(root, ids);
     case ["check", var folder]:

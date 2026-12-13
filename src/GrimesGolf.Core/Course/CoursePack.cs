@@ -159,10 +159,15 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     }
 
     /// <summary>
-    /// Who must be credited for the land around the course (the Copernicus elevation model, ESA WorldCover), a line
-    /// each, as its cover file says; null when it's all public domain, or there's no land around.
+    /// Who must be credited for the land around the course (the Copernicus elevation model, ESA WorldCover) and its
+    /// shoreline (NOAA), a line each, as its cover file says; null when there's nobody to name, or no land around.
     /// </summary>
-    private string? HorizonCredit() => LoadCover()?.Credit is { Length: > 0 } credit ? credit : null;
+    private string? HorizonCredit()
+    {
+        if (LoadCover() is not { } cover) return null;
+        var lines = new[] { cover.Credit, cover.Shoreline?.Credit }.Where(c => !string.IsNullOrEmpty(c)).ToList();
+        return lines.Count > 0 ? string.Join("\n", lines) : null;
+    }
 
     private T? Optional<T>(string file, Func<Stream, T> read) where T : class
     {

@@ -23,6 +23,15 @@ hole's name, after the map's (it is stored in `horizon.cover`):
 - **ESA WorldCover 2021** (CC BY 4.0): "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data
   (2021) processed by ESA WorldCover consortium." Its classes are mapped onto NLCD's (tables in `tools/GeoRaster.cs`).
 
+A course with a sea beside it also keeps the coast as a surveyed line in its `horizon.cover` (fetched by
+`CourseTool shore`; see `Shore.cs`), which puts the sea's edge where the shore is:
+
+- **NOAA Continually Updated Shoreline Product (CUSP)**, National Geodetic Survey, in the United States: public domain
+  (U.S. government). Not required, but credited as a courtesy: such a course shows "Shoreline: NOAA National Geodetic
+  Survey, Continually Updated Shoreline Product" under the hole's name, stored with the line.
+- **OpenStreetMap's coastline** (© OpenStreetMap contributors, ODbL) elsewhere, or where CUSP has no line: covered by
+  the map's own credit, which every course already shows.
+
 `home/*.jpg` (the home screen's pictures) are screenshots of the app itself, one hole from each of five courses (taken
 with `--scenery-only`, see `Main.cs`): the courses are mapped from OpenStreetMap (© OpenStreetMap contributors, ODbL)
 with USGS 3DEP elevation and trees, as the courses themselves are.

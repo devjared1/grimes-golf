@@ -515,10 +515,31 @@ and 40 wu; twice that on Low), then flat ground past the survey's edge. Woods ar
 shaded as tree crowns; there are no tree models out there. The fog is thin enough for hills a few kilometers off to
 show through it.
 
-These files are **scenery only**. Physics never reads them, they aren't part of `CourseFingerprint` (a test pins
-Deer Run's), and a course without them, or with broken ones, loads and plays the same with the flat apron
-`TerrainGround.cs` always drew. The iPad build keeps the apron. `make-course.ps1` fetches them for new courses, and
-carries on without them if the services don't answer.
+These files are **scenery only**, but for the sea. Physics never reads the rest of them, they aren't part of
+`CourseFingerprint` (a test pins Deer Run's), and a course without them, or with broken ones, loads and plays the same
+with the flat apron `TerrainGround.cs` always drew. The iPad build keeps the apron. `make-course.ps1` fetches them for
+new courses, and carries on without them if the services don't answer.
+
+**The sea.** Open water in the cover (the sea, a great lake: `Sea` in Core) is drawn as an ocean (`Ocean.cs`), and
+where that ocean lies over the course's own ground the ground is water to the ball (`SeaSheet`, found once when the
+course loads and shared by play and drawing, so it is in the fingerprint of a course that has one). The cover's 30 m
+cells put the shore in steps, so a course with a sea also keeps the coast as a surveyed line, after the cells of its
+`horizon.cover` (`Shoreline`; versions of the app from before it stop reading after the cells or the credit, and play
+such a course with the cover's sea). Over the modeled ground and 250 wu round it, `ShoreField` turns the line into a
+distance from the shore every 4 wu, which `Sea.ShoreAt` and `Sea.At` read in place of the cells: the sheet stops 8 wu
+inland of the line (60 from the cover's shore), its surf follows the line, and the tees' clearance is cut from it
+smoothly. The line may move the cover's shore at most 90 wu, so a survey's line round a fish pond or up a creek the cover
+calls land doesn't make them sea; past 120 wu from any line, and at the field's edge, it eases back into the cover's.
+`CourseTool shore <course folder, or folder of courses> [id]...` fetches it (`make-course.ps1` runs it for a new course
+with a sea, and it adds one to courses made before): in the United States NOAA's Continually Updated Shoreline Product
+(mean high water from lidar and imagery, good to a few meters, Great Lakes included), read from the zoom-15 vector tiles
+NOAA's Shoreline Data Explorer draws (`nsde.ngs.noaa.gov/cusp/tiles`); anywhere else, or where CUSP has nothing,
+OpenStreetMap's `natural=coastline` from the Overpass API. Pieces are joined end to end and each line turned to run with
+the water on its right by asking the cover which side the sea is on: a closed line (an island, a pond) whole, an open one
+a stretch at a time (joined pieces run a beach on up a marsh's creeks, which mustn't outvote it), and what it can't place
+is left out. Past the end of a line that stops, the cover's shore takes over again within 40 wu. Requests go
+one at a time, with retries and timeouts, and are cached in `%LOCALAPPDATA%\SquareRange\shore-cache`. A course whose
+line is NOAA's shows "Shoreline: NOAA National Geodetic Survey, ..." under the hole's name.
 
 
 ## Graphics

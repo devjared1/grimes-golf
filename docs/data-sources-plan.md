@@ -80,6 +80,29 @@ can carry tee yardages and rating/slope from it.
 **Done when:** the Mauna Kea, Pebble Beach and Kiawah shorelines follow the coast within a few meters in a screenshot;
 the sea test (`SceneryInPlayTests`) covers a shoreline-cut sea.
 
+**Progress (December 2026): the shoreline is done; the lidar and the 1 m cover aren't started.**
+
+- Source: CUSP, read from the zoom-15 vector tiles NOAA's Shoreline Data Explorer draws
+  (`nsde.ngs.noaa.gov/cusp/tiles/{z}/{x}/{y}.pbf`): the full survey detail, fetched by tile, and quick to cache. NOAA's
+  WFS refuses requests (403), and the one ArcGIS copy found covers New York only. The medium-resolution shoreline is
+  too coarse to beat the cover's 30 m cells. OpenStreetMap's `natural=coastline` (Overpass) stands in outside the US
+  and where CUSP has nothing. Breakwaters, jetties, groins and piers are left out.
+- Stored: in `horizon.cover`, after the cells and the credit (a `SHORE1` section: source, credit, box, lines as
+  1e-7° steps). Older apps stop reading before it. Load never fetches. Without the section, the sea is the cover's
+  as before. `CourseTool shore` adds it (`make-course.ps1` runs it for new courses).
+- Play and drawing: `ShoreField` (4 wu grid over the ground and 250 wu round it) gives `Sea` a distance from the line.
+  The one `SeaSheet` stops 8 wu inland of the line instead of 60 wu from the cover's shore. The ocean's surf and edge
+  follow it. Tee clearance is taken from it. The line moves the cover's shore at most 90 wu.
+- Local courses: of the 160 with a sea, 71 got a CUSP line. 89 got none: most of those "seas" are big lakes and
+  rivers, which CUSP and OSM coastline don't cover. No course was outside the US. The fingerprint changed for 58
+  courses. The other 13 with a line keep theirs, because the line stays farther from the course than the field reaches.
+- Checked by eye: Mauna Kea 3, Cypress Point 16 and Kiawah 18. At Mauna Kea the band of checkered foam offshore is
+  gone, and the bay by the 3rd tee follows the coast. At Cypress the surf runs along the beach and the foot of the
+  cliffs, instead of in patches mid-water. At Kiawah the stepped foam among the dune trees is gone. Two things are
+  left as they were. Kiawah's wide beach stays dry at the drawn sea level, since the ground there is above the water
+  sheet. Kiawah's trees in the water are the tree layer's.
+- Still to do: the topobathy lidar and the C-CAP 1 m cover. There's no Pebble Beach among the local courses to check.
+
 ### D3. USDA NAIP: aerial photographs (medium to large, in steps)
 
 **What it has:** public-domain aerial photographs of the lower 48, 0.6 m (recent years) in red, green, blue and
