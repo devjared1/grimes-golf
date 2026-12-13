@@ -135,11 +135,16 @@ public static class TeeGround
         var box = pads.Select(p => p.Box).Aggregate((a, b) => a.Union(b)).Expand(reach);
         // (Only where a tee is by the sea: elsewhere the sea is as it was.)
         if (!pads.Any(p => sea.ShoreAt(frame.Lat(p.Box.Center), frame.Lon(p.Box.Center)) > -(reach + 200))) return sea;
-        return sea.Redrawn((lat, lon) =>
+        var cleared = sea.Redrawn((lat, lon) =>
         {
             var p = frame.Point(lat, lon);
             return box.Contains(p) && IsNear(pads, p, reach) ? false : null;
         });
+        // Where a surveyed line gives the shore (Sea.Line), it is drawn back smoothly instead: never nearer a pad than
+        // the clearance plus the little way inland the sheet still reaches (SeaSheet.ReachFor).
+        var near = box.Expand(SeaSheet.LandReach);
+        return cleared.KeptBack((p, weight) => near.Contains(p) ? DistanceTo(pads, p) - SeaClearance - SeaSheet.ReachFor(weight) : double.PositiveInfinity,
+            -(SeaClearance + SeaSheet.LandReach + 1));
     }
 
     /// <summary>

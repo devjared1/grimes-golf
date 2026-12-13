@@ -98,6 +98,14 @@ public static class CourseFingerprint
             foreach (bool wet in sea.Cells()) sb.Append(wet ? '1' : '0');
             sb.Append('\n');
             Flush();
+            // Its shore where a surveyed line gives it (Shoreline): only for a course with one, so the rest keep theirs.
+            if (s.Line is { } line)
+            {
+                sb.Append($"SL|{P(line.Origin)}|{line.CountX}|{line.CountZ}\n");
+                Flush();
+                var values = line.Values().ToArray();
+                hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes<int>(values));
+            }
         }
         if (landmarked != null)
         {

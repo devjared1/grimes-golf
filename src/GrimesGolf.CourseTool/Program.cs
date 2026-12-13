@@ -17,10 +17,13 @@ using GrimesGolf.Core.Course;
 //   tees <folder of courses> [course id]...
 //   scorecard <course folder> [--id <OpenGolfAPI id>] [--rematch] [--offline] [--match-only] [--report <file.md>]
 //   scorecard --all <folder of courses> [--rematch] [--offline] [--match-only] [--report <file.md>]
+//   shore <course folder, or folder of courses> [course id]... [--source=auto|cusp|osm]   (Shore.cs)
 switch (args)
 {
     case ["scorecard", .. var rest]:
         return Scorecards.Run(rest);
+    case ["shore", var root, .. var rest]:
+        return Shore.Run(root, rest.Where(a => !a.StartsWith("--source=")).ToArray(), rest.FirstOrDefault(a => a.StartsWith("--source="))?["--source=".Length..] ?? "auto");
     case ["tees", var root, .. var ids]:
         return Tees(root, ids);
     case ["check", var folder]:

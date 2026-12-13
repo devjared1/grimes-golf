@@ -33,7 +33,7 @@ public sealed class SceneryInPlayTests
     /// The land around: <paramref name="water"/> says which cells are water (the land cover's class 11) at
     /// <paramref name="level"/> wu above sea level, the rest is pasture <paramref name="land"/> wu up.
     /// </summary>
-    private static Horizon Around(Func<double, double, bool> water, double level, double land)
+    private static Horizon Around(Func<double, double, bool> water, double level, double land, Shoreline? shoreline = null)
     {
         var codes = new byte[Size * Size];
         var heights = new double[Size * Size];
@@ -45,7 +45,7 @@ public sealed class SceneryInPlayTests
                 heights[y * Size + x] = wet ? level : land;
             }
         using var cover = new MemoryStream();
-        LandCoverGrid.Save(cover, Size, Size, West, South, East, North, codes);
+        LandCoverGrid.Save(cover, Size, Size, West, South, East, North, codes, shoreline: shoreline);
         cover.Position = 0;
         double lowest = heights.Min();
         using var dem = new MemoryStream();
@@ -263,6 +263,137 @@ public sealed class SceneryInPlayTests
         // A sea at another level plays differently, so prints differently.
         var higher = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, Ground(0.3, 4))!;
         Assert.NotEqual(with, CourseFingerprint.Of([hole with { Sea = higher }], ground));
+    }
+
+    // ---- the sea cut by a surveyed shoreline -------------------------------------------------------------------------
+
+    /// <summary>Where the surveyed shore runs (course Z for a course X): a wavy coast 30 wu out from the cover's, which steps along Z = 300.</summary>
+    private static double LineZ(double x) => Shore + 30 + 25 * Math.Sin(x / 60);
+
+    /// <summary>The shoreline along <see cref="LineZ"/>, south to north (so the sea, to the east, is on its right), over all the land around.</summary>
+    private static Shoreline Line()
+    {
+        var points = new List<GeoPoint>();
+        for (double x = -Size * Cell / 2; x <= Size * Cell / 2; x += 10)
+        {
+            var p = new P2(x, LineZ(x));
+            points.Add(new GeoPoint(Frame.Lat(p), Frame.Lon(p)));
+        }
+        return new Shoreline("test", null, West, South, East, North, [points]);
+    }
+
+    /// <summary>Low ground right down to the sea: 4 wu up inland, falling to sea level by Z = 200 and flat on out, so it's the line that says where the water starts.</summary>
+    private static Terrain LowShore() => new(new Bounds(new P2(-600, -600), new P2(600, 600)), 2, p =>
+    {
+        double t = Math.Clamp((p.Z - 150) / 50, 0, 1);
+        return 4 * (1 - t * t * (3 - 2 * t));
+    });
+
+    private static SeaSheet Cut(Terrain ground, IReadOnlyList<Shape>? pads = null) =>
+        SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4, Line()), Frame, ground, pads)!;
+
+    [Fact]
+    public void A_shoreline_puts_the_seas_edge_where_the_line_runs_in_play_and_in_drawing()
+    {
+        var ground = LowShore();
+        var sea = Cut(ground);
+        Assert.NotNull(sea.Sea.Line);
+        Assert.Equal(SeaSheet.Lift, sea.Top, 2);
+        for (double x = -400; x <= 400; x += 37)
+        {
+            double z = LineZ(x);
+            var wet = new P2(x, z + 4);
+            var dry = new P2(x, z - 10);
+            Assert.True(sea.Covers(wet), $"water just off the line at {wet}");
+            Assert.False(sea.Covers(dry), $"land just inside the line at {dry}");
+            // What the sea is drawn from says the same (Ocean reads Sea.At and Sea.ShoreAt).
+            Assert.True(sea.Sea.At(Frame.Lat(wet), Frame.Lon(wet)));
+            Assert.False(sea.Sea.At(Frame.Lat(dry), Frame.Lon(dry)));
+            Assert.InRange(sea.Sea.ShoreAt(Frame.Lat(new P2(x, z)), Frame.Lon(new P2(x, z))), -2, 2);
+            Assert.InRange(sea.Sea.LineWeightAt(Frame.Lat(wet), Frame.Lon(wet)), 0.99, 1);
+        }
+        // Inland, and out at sea, it's as it was.
+        Assert.False(sea.Covers(new P2(0, 0)));
+        Assert.True(sea.Covers(new P2(0, 500)));
+        Assert.True(sea.Covers(new P2(0, 2000)));
+    }
+
+    [Fact]
+    public void Without_a_shoreline_the_sea_is_the_land_covers_as_before()
+    {
+        // The same coast with no line (a course made before shorelines, or abroad with none found): the shore steps
+        // along the cover's cells, and the sheet reaches well inland over ground as low as this.
+        var ground = LowShore();
+        var cover = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, ground)!;
+        Assert.Null(cover.Sea.Line);
+        Assert.True(cover.Covers(new P2(0, Shore - 30)));
+        Assert.False(Cut(ground).Covers(new P2(0, Shore - 30)));
+        // A broken shoreline in the file is no shoreline: the cover's sea, the same to the ball.
+        using var file = new MemoryStream();
+        LandCoverGrid.Save(file, 2, 2, West, South, East, North, new byte[] { 11, 11, 81, 81 }, shoreline: Line());
+        var bytes = Unzip(file.ToArray());
+        bytes[bytes.Length - 5] ^= 0xff;   // (a point's last byte)
+        bytes = bytes[..^3];               // and cut short
+        var broken = LandCoverGrid.Load(new MemoryStream(Zip(bytes)));
+        Assert.Null(broken.Shoreline);
+        Assert.Equal(LandCover.Water, broken.At(North - 1e-6, West + 1e-6));
+    }
+
+    [Fact]
+    public void A_shoreline_cut_sea_still_keeps_clear_of_every_tee()
+    {
+        // A tee built out on the low ground right at the water's edge, half in what the line calls sea.
+        var ground = LowShore();
+        var tee = new Ellipse(new P2(0, LineZ(0)), 6, 6);
+        var sea = Cut(ground, [tee]);
+        for (int k = 0; k < 48; k++)
+        {
+            var dir = new P2(Math.Cos(k * Math.PI / 24), Math.Sin(k * Math.PI / 24));
+            for (double r = 0; r <= tee.RadiusX + TeeGround.SeaClearance; r += 1)
+                Assert.False(sea.Covers(tee.Center + dir * r), $"sea {r - tee.RadiusX:0} wu from the tee");
+        }
+        // The rest of the coast is as the line has it, and the sea goes on past the tee.
+        Assert.True(sea.Covers(new P2(0, LineZ(0) + tee.RadiusX + TeeGround.SeaClearance + SeaSheet.LineReach + 10)));
+        Assert.True(sea.Covers(new P2(200, LineZ(200) + 4)));
+    }
+
+    [Fact]
+    public void A_ball_on_the_beach_the_line_leaves_dry_stays_there_and_one_past_it_is_in_the_water()
+    {
+        var ground = LowShore();
+        var hole = Coastal(Cut(ground));
+        var beach = new P2(0, LineZ(0) - 15);
+        Assert.NotEqual(Lie.Water, hole.LieAt(beach));
+        Assert.Equal(Lie.Water, (hole with { Sea = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, ground) }).LieAt(beach));
+        var o = Play(hole, ground, new P2(0, 100), Driver);
+        Assert.Equal((Lie.Water, 1), (o.RestLie, o.Penalty));
+        Assert.True(Landing(o).Z > LineZ(Landing(o).X));
+        Assert.Equal(hole.Sea!.Top, hole.WaterSurfaceAt(Landing(o), ground));
+    }
+
+    [Fact]
+    public void A_shoreline_cut_sea_has_its_own_fingerprint()
+    {
+        var ground = LowShore();
+        var hole = Coastal(Cut(ground));
+        var cover = Coastal(SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, ground));
+        Assert.NotEqual(CourseFingerprint.Of([cover], ground), CourseFingerprint.Of([hole], ground));
+        Assert.Equal(CourseFingerprint.Of([hole], ground), CourseFingerprint.Of([Coastal(Cut(ground))], ground));
+    }
+
+    private static byte[] Unzip(byte[] data)
+    {
+        using var gz = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
+        using var o = new MemoryStream();
+        gz.CopyTo(o);
+        return o.ToArray();
+    }
+
+    private static byte[] Zip(byte[] data)
+    {
+        using var o = new MemoryStream();
+        using (var gz = new GZipStream(o, CompressionLevel.Fastest, leaveOpen: true)) gz.Write(data);
+        return o.ToArray();
     }
 
     // ---- native lies -----------------------------------------------------------------------------------------------

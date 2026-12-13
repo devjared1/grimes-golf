@@ -44,13 +44,43 @@ public sealed class Sea
     private readonly double _cell;
 
     private Sea(int width, int height, double west, double south, double east, double north, bool[] sea, double cell, double level)
+        : this(width, height, west, south, east, north, sea, cell, level, ShoreDistance(sea, width, height, cell), Openness(sea, width, height), null)
+    {
+    }
+
+    private Sea(int width, int height, double west, double south, double east, double north, bool[] sea, double cell, double level,
+        float[] shore, float[] open, ShoreField? line)
     {
         Width = width; Height = height; West = west; South = south; East = east; North = north;
-        _sea = sea; _cell = cell;
-        _shore = ShoreDistance(sea, width, height, cell);
-        _open = Openness(sea, width, height);
+        _sea = sea; _cell = cell; _shore = shore; _open = open;
         Level = level;
+        Line = line;
     }
+
+    /// <summary>
+    /// The shore where a surveyed line says it is, near the course (<see cref="ShoreField"/>); null where the course
+    /// has no line, and the cover's cells give the shore everywhere.
+    /// </summary>
+    public ShoreField? Line { get; }
+
+    /// <summary>
+    /// The same sea with its shore near the course where <paramref name="line"/> puts it, over <paramref name="area"/>
+    /// (course coordinates); as it was if the line doesn't reach there. The line moves the shore of <paramref name="cover"/>
+    /// (this sea if none is given): the land cover's own, where this one's has been drawn again from something the line
+    /// knows better than (<see cref="SeaSheet.Find"/>).
+    /// </summary>
+    public Sea WithShoreline(Shoreline line, GeoFrame frame, Bounds area, Sea? cover = null) =>
+        ShoreField.Build(line, cover ?? this, frame, area) is { } field
+            ? new Sea(Width, Height, West, South, East, North, _sea, _cell, Level, _shore, _open, field)
+            : this;
+
+    /// <summary>
+    /// The same sea with the line's shore drawn back wherever <paramref name="limit"/> (given a course point and how
+    /// much the line decides the shore there) is lower than its distance from the shore: see <see cref="ShoreField.KeptBack"/>.
+    /// The cover's cells are as they were (<see cref="Redrawn"/> draws those).
+    /// </summary>
+    public Sea KeptBack(Func<P2, double, double> limit, double from) =>
+        Line is { } field ? new Sea(Width, Height, West, South, East, North, _sea, _cell, Level, _shore, _open, field.KeptBack(limit, from)) : this;
 
     /// <summary>
     /// The same sea with its shore drawn again wherever <paramref name="isSea"/> knows better than the land cover
@@ -64,7 +94,8 @@ public sealed class Sea
             for (int x = 0; x < Width; x++)
                 if (isSea(North - (y + 0.5) * (North - South) / Height, West + (x + 0.5) * (East - West) / Width) is { } known)
                     sea[y * Width + x] = known;
-        return new Sea(Width, Height, West, South, East, North, sea, _cell, Level);
+        var redrawn = new Sea(Width, Height, West, South, East, North, sea, _cell, Level);
+        return Line == null ? redrawn : new Sea(Width, Height, West, South, East, North, sea, _cell, Level, redrawn._shore, redrawn._open, Line);
     }
 
     public int Width { get; }
@@ -80,10 +111,17 @@ public sealed class Sea
     /// <summary>Whether a cover cell (column from the west, row from the north) is open water.</summary>
     public bool IsSea(int x, int y) => _sea[y * Width + x];
 
-    /// <summary>Whether a point is on open water: its cell's answer (the nearest cell's beyond the edges).</summary>
-    public bool At(double lat, double lon) => IsSea(
-        Math.Clamp((int)((lon - West) / (East - West) * Width), 0, Width - 1),
-        Math.Clamp((int)((North - lat) / (North - South) * Height), 0, Height - 1));
+    /// <summary>
+    /// Whether a point is on open water: which side of the line's shore it is on, where there is one (<see cref="Line"/>),
+    /// else its cell's answer (the nearest cell's beyond the edges).
+    /// </summary>
+    public bool At(double lat, double lon)
+    {
+        if (Line is { } line && line.Frame.Point(lat, lon) is var p && line.Contains(p)) return line.ShoreAt(p) > 0;
+        return IsSea(
+            Math.Clamp((int)((lon - West) / (East - West) * Width), 0, Width - 1),
+            Math.Clamp((int)((North - lat) / (North - South) * Height), 0, Height - 1));
+    }
 
     /// <summary>
     /// Distance from the shore at a cell's middle (wu): positive out on the water, negative inland, smoothed so the
@@ -97,8 +135,22 @@ public sealed class Sea
     /// </summary>
     public float Open(int x, int y) => _open[y * Width + x];
 
-    /// <summary>Distance from the shore at a point (see <see cref="Shore"/>), blended between cells; the nearest cell's beyond the edges.</summary>
-    public double ShoreAt(double lat, double lon) => Blend(_shore, lat, lon);
+    /// <summary>
+    /// Distance from the shore at a point: the line's where there is one (<see cref="Line"/>), else the cover's
+    /// (see <see cref="Shore"/>), blended between cells; the nearest cell's beyond the edges.
+    /// </summary>
+    public double ShoreAt(double lat, double lon)
+    {
+        if (Line is { } line && line.Frame.Point(lat, lon) is var p && line.Contains(p)) return line.ShoreAt(p);
+        return Blend(_shore, lat, lon);
+    }
+
+    /// <summary>The cover's own distance from the shore at a point (see <see cref="Shore"/>), whatever the line says.</summary>
+    public double CoverShoreAt(double lat, double lon) => Blend(_shore, lat, lon);
+
+    /// <summary>How much a surveyed line decides the shore at a point (0..1: see <see cref="ShoreField.Weight"/>); 0 without one.</summary>
+    public double LineWeightAt(double lat, double lon) =>
+        Line is { } line && line.Frame.Point(lat, lon) is var p && line.Contains(p) ? line.WeightAt(p) : 0;
 
     /// <summary>How open the water is round a point (see <see cref="Open"/>), blended between cells.</summary>
     public double OpenAt(double lat, double lon) => Blend(_open, lat, lon);

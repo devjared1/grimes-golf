@@ -214,7 +214,8 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     their trunks stop it); named trees, stands and clear rings.
   - **Scenery only, by design:** `NativeScatter` brush and rock, snow and the treeline. Scatter changes with the
     graphics setting and isn't drawn on the iPad, so it can't play the same for every player online.
-  - **Not yet:** OSM coastlines aren't used (`fetch-osm` doesn't keep them); the sea comes from the land cover alone.
+  - **Not yet:** (Since done, as D2 of [the data sources plan](data-sources-plan.md): the sea's edge now follows a
+    surveyed shoreline, NOAA's or OpenStreetMap's, where a course has one.)
     A ball dropping onto a grandstand from above is seen falling through its seats to the ground (where it gets
     relief), rather than landing on them.
     The desert lie sounds like sand and marsh like rough. The iPad ocean hasn't been looked at on a device.

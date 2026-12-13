@@ -56,6 +56,16 @@ public sealed class Ocean
         uniform vec3 deep_color : source_color;
         uniform vec3 shoal_color : source_color;
         uniform float land_reach;
+        uniform float land_fade;
+        #ifdef HAS_LINE
+        // Near the course, the shore where a surveyed line puts it (Sea.Line, ShoreField): r the distance from it (wu,
+        // + at sea), g how much the line decides it. A texel per grid point, columns along x (east), rows along -z.
+        uniform sampler2D line_map : filter_linear, repeat_disable;
+        uniform vec3 line_box;     // course X and Z (north, east) of the grid's first point, and its spacing (wu)
+        uniform vec2 line_size;    // its points along Z and along X
+        uniform float line_reach;
+        uniform float line_fade;
+        #endif
         // The water's depth where the bed was lowered (Sea.Bed): at the shore, where that step starts and ends
         // (wu from the shore), then how much more for each wu out, as far as the shelf goes.
         uniform vec4 bed;
@@ -75,6 +85,16 @@ public sealed class Ocean
             TANGENT = vec3(1.0, 0.0, 0.0);
             BINORMAL = vec3(0.0, 0.0, 1.0);
         }
+        // The distance from the shore at a world point (x, z), and how much a surveyed line decides it: the line's grid
+        // where it reaches, the cover's map everywhere else.
+        vec2 shore_at(vec2 p) {
+            #ifdef HAS_LINE
+            vec2 cell = (vec2(p.x - line_box.y, -p.y - line_box.x) / line_box.z + 0.5) / line_size;
+            vec2 inner = 0.5 / line_size;
+            if (all(greaterThanEqual(cell, inner)) && all(lessThanEqual(cell, 1.0 - inner))) return textureLod(line_map, cell, 0.0).rg;
+            #endif
+            return vec2(textureLod(sea_map, (p - sea_box.xy) / sea_box.zw, 0.0).r, 0.0);
+        }
         // The slope of one train of waves (length and height in wu) running along dir, gone once a wave is a few pixels long.
         vec2 train(vec2 p, vec2 dir, float len, float high, float t, float px) {
             float k = 6.2832 / len;
@@ -92,8 +112,15 @@ public sealed class Ocean
             vec2 p = world_pos.xz;
             vec2 uv = (p - sea_box.xy) / sea_box.zw;
             vec2 map = textureLod(sea_map, uv, 0.0).rg;
-            float shore = map.r;
-            if (shore < -land_reach) discard;
+            vec2 here = shore_at(p);
+            float shore = here.x;
+            // (How far inland the sheet still reaches, and fades in over: a few wu from a surveyed line, more from the cover's.)
+            float reach = land_reach, fade = land_fade;
+            #ifdef HAS_LINE
+            reach = mix(land_reach, line_reach, here.y);
+            fade = mix(land_fade, line_fade, here.y);
+            #endif
+            if (shore < -reach) discard;
             #ifdef KEEP_DRY
             vec2 dry_uv = vec2((p.x - dry_origin.y) / dry_size.y, (-p.y - dry_origin.x) / dry_size.x);
             if (all(greaterThanEqual(dry_uv, vec2(0.0))) && all(lessThanEqual(dry_uv, vec2(1.0)))) {
@@ -102,7 +129,7 @@ public sealed class Ocean
             #endif
             // Which way is out to sea, from how the distance changes a little way along x and z.
             const float e = 20.0;
-            vec2 seaward = vec2(textureLod(sea_map, uv + vec2(e / sea_box.z, 0.0), 0.0).r, textureLod(sea_map, uv + vec2(0.0, e / sea_box.w), 0.0).r) - shore;
+            vec2 seaward = vec2(shore_at(p + vec2(e, 0.0)).x, shore_at(p + vec2(0.0, e)).x) - shore;
             seaward /= max(length(seaward), 0.2 * e);
             // Open water has swell and surf; a river, a creek or a harbor is nearly still.
             float open = smoothstep(0.26, 0.42, map.g);
@@ -141,7 +168,14 @@ public sealed class Ocean
                 float seen = max(along, 0.0) * abs(dot(ray, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
                 // (The modeled ground's sea is a flat floor just under the sheet, not a bed: once the water is
                 // nearly that deep it's the sea proper, as deep as the shelf says.)
-                seen += depth * smoothstep(0.45 * lift, 0.9 * lift, seen);
+                // Where a surveyed line says where the shore is, well out from it is the sea proper however near the
+                // sheet the floor is: surveys flatten the sea at a tide or two, and a floor a few cm under the sheet
+                // out there isn't a shoal.
+                float offshore = 0.0;
+                #ifdef HAS_LINE
+                offshore = smoothstep(8.0, 25.0, shore);
+                #endif
+                seen += depth * max(smoothstep(0.45 * lift, 0.9 * lift, seen), offshore);
                 depth = mix(seen, depth, smoothstep(700.0, 1500.0, away));
             }
             #endif
@@ -185,7 +219,7 @@ public sealed class Ocean
             SPECULAR = mix(0.5, 0.2, blurred);
             #ifdef SEE_BED
             float alpha = clamp(mix(0.3, 1.0, murk) + foam * 0.5, 0.0, 1.0);
-            ALPHA = mix(alpha, 1.0, fresnel) * smoothstep(0.0, 0.04, depth) * smoothstep(-land_reach, 12.0 - land_reach, shore);
+            ALPHA = mix(alpha, 1.0, fresnel) * smoothstep(0.0, 0.04, depth) * smoothstep(-reach, fade - reach, shore);
             #endif
         }
         """;
@@ -238,7 +272,7 @@ public sealed class Ocean
 #else
         bool seeBed = Graphics.Current != GraphicsQuality.Low;
 #endif
-        string defines = (seeBed ? "#define SEE_BED\n" : "") + (dry != null ? "#define KEEP_DRY\n" : "");
+        string defines = (seeBed ? "#define SEE_BED\n" : "") + (dry != null ? "#define KEEP_DRY\n" : "") + (sea.Line != null ? "#define HAS_LINE\n" : "");
         var material = new ShaderMaterial { Shader = new Shader { Code = Shader.Replace("shader_type spatial;", "shader_type spatial;\n" + defines) } };
         if (dry is { } keep)
         {
@@ -256,6 +290,15 @@ public sealed class Ocean
         material.SetShaderParameter("deep_color", Deep);
         material.SetShaderParameter("shoal_color", Shoal);
         material.SetShaderParameter("land_reach", LandReach);
+        material.SetShaderParameter("land_fade", (float)SeaSheet.LandFade);
+        if (sea.Line is { } line)
+        {
+            material.SetShaderParameter("line_map", LineMap(line));
+            material.SetShaderParameter("line_box", new Vector3((float)line.Origin.X, (float)line.Origin.Z, (float)ShoreField.Cell));
+            material.SetShaderParameter("line_size", new Vector2(line.CountZ, line.CountX));
+            material.SetShaderParameter("line_reach", (float)SeaSheet.LineReach);
+            material.SetShaderParameter("line_fade", (float)SeaSheet.LineFade);
+        }
         material.SetShaderParameter("bed", new Vector4((float)(Lift + _step), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
         material.SetShaderParameter("shelf_width", (float)Sea.ShelfWidth);
         material.SetShaderParameter("lift", (float)Lift);
@@ -276,7 +319,7 @@ public sealed class Ocean
         {
             for (int cy = Math.Max(ty * Tile - 2, 0); cy < Math.Min((ty + 1) * Tile + 2, sea.Height); cy++)
                 for (int cx = Math.Max(tx * Tile - 2, 0); cx < Math.Min((tx + 1) * Tile + 2, sea.Width); cx++)
-                    if (sea.Shore(cx, cy) > -LandReach) return true;
+                    if (sea.Shore(cx, cy) > -LandReach - ShoreField.MaxShift) return true;
             return false;
         }
         var verts = new List<Vector3>();
@@ -303,6 +346,24 @@ public sealed class Ocean
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         parent.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+    }
+
+    /// <summary>
+    /// A surveyed line's shore as a texture, a texel per grid point (columns along Z, rows along X): distance from the
+    /// shore (wu) in red, how much the line decides it in green.
+    /// </summary>
+    private static ImageTexture LineMap(ShoreField line)
+    {
+        var values = new float[line.CountX * line.CountZ * 2];
+        for (int i = 0; i < line.CountX; i++)
+            for (int j = 0; j < line.CountZ; j++)
+            {
+                values[(i * line.CountZ + j) * 2] = line.Shore(i, j);
+                values[(i * line.CountZ + j) * 2 + 1] = line.Weight(i, j);
+            }
+        var data = new byte[values.Length * sizeof(float)];
+        Buffer.BlockCopy(values, 0, data, 0, data.Length);
+        return ImageTexture.CreateFromImage(Image.CreateFromData(line.CountZ, line.CountX, false, Image.Format.Rgf, data));
     }
 
     /// <summary>The sea's grid as a texture, a texel per cell: distance from the shore (wu) in red, how open the water is in green.</summary>

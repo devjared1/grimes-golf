@@ -25,21 +25,31 @@ public enum LandCover { Unknown, Water, Developed, Barren, Forest, Evergreen, Sh
 /// Outside the lower 48, and where the national data has gaps, the land comes from sources that must be credited
 /// (the Copernicus elevation model, ESA WorldCover). Then the cells are followed by "CREDIT", the credit's length in
 /// bytes and its UTF-8 text (<see cref="Credit"/>). Versions of the app from before it stop reading after the cells.
+/// After that (or straight after the cells, where there's no credit) may come the coast as a surveyed line
+/// (<see cref="Shoreline"/>), which versions from before it don't read either.
 /// </para>
 /// </summary>
 public sealed class LandCoverGrid
 {
     private readonly byte[] _codes;
 
-    private LandCoverGrid(int width, int height, double west, double south, double east, double north, byte[] codes, string? credit)
+    private LandCoverGrid(int width, int height, double west, double south, double east, double north, byte[] codes, string? credit,
+        Shoreline? shoreline = null)
     {
         Width = width; Height = height; West = west; South = south; East = east; North = north;
         _codes = codes;
         Credit = credit;
+        Shoreline = shoreline;
     }
 
     /// <summary>Who to credit for the land around (its heights and cover), if anyone must be; null for public domain data.</summary>
     public string? Credit { get; }
+
+    /// <summary>The coast as a surveyed line, where the course has one; null for most (see <see cref="GrimesGolf.Core.Course.Shoreline"/>).</summary>
+    public Shoreline? Shoreline { get; }
+
+    /// <summary>The same cover with this shoreline after its cells (or none).</summary>
+    public LandCoverGrid WithShoreline(Shoreline? shoreline) => new(Width, Height, West, South, East, North, _codes, Credit, shoreline);
 
     public int Width { get; }
     public int Height { get; }
@@ -59,30 +69,41 @@ public sealed class LandCoverGrid
         if (!(east > west && north > south)) throw new InvalidDataException("Bad .cover edges.");
         var codes = new byte[width * height];
         r.BaseStream.ReadExactly(codes);
-        return new LandCoverGrid(width, height, west, south, east, north, codes, ReadCredit(r));
+        var (credit, shoreline) = ReadAfterCells(r);
+        return new LandCoverGrid(width, height, west, south, east, north, codes, credit, shoreline);
     }
 
-    /// <summary>The credit after the cells, if there is one (a broken one is none: it's never worth failing over).</summary>
-    private static string? ReadCredit(BinaryReader r)
+    /// <summary>
+    /// The credit and the shoreline after the cells, where there are any (a broken one is none: it's never worth failing
+    /// over). The credit comes first if there is one.
+    /// </summary>
+    private static (string? Credit, Shoreline? Shoreline) ReadAfterCells(BinaryReader r)
     {
+        string? credit = null;
         try
         {
             var tag = r.ReadBytes(6);
-            if (tag.Length < 6 || !tag.AsSpan().SequenceEqual("CREDIT"u8)) return null;
-            int length = r.ReadInt32();
-            if (length <= 0 || length > 4096) return null;
-            var text = r.ReadBytes(length);
-            return text.Length == length ? System.Text.Encoding.UTF8.GetString(text) : null;
+            if (tag.Length == 6 && tag.AsSpan().SequenceEqual("CREDIT"u8))
+            {
+                int length = r.ReadInt32();
+                if (length <= 0 || length > 4096) return (null, null);
+                var text = r.ReadBytes(length);
+                if (text.Length != length) return (null, null);
+                credit = System.Text.Encoding.UTF8.GetString(text);
+                tag = r.ReadBytes(6);
+            }
+            if (tag.Length == 6 && tag.AsSpan().SequenceEqual(Shoreline.Tag)) return (credit, Shoreline.Read(r));
+            return (credit, null);
         }
         catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or IOException)
         {
-            return null;
+            return (credit, null);
         }
     }
 
     /// <summary>Writes the .cover format (tests and tools), with a credit after the cells if one is given.</summary>
     public static void Save(Stream stream, int width, int height, double west, double south, double east, double north, ReadOnlySpan<byte> codes,
-        string? credit = null)
+        string? credit = null, Shoreline? shoreline = null)
     {
         if (codes.Length != width * height) throw new ArgumentException("One code per cell.", nameof(codes));
         using var gz = new GZipStream(stream, CompressionLevel.Optimal, leaveOpen: true);
@@ -91,12 +112,18 @@ public sealed class LandCoverGrid
         w.Write(width); w.Write(height);
         w.Write(west); w.Write(south); w.Write(east); w.Write(north);
         w.Write(codes);
-        if (string.IsNullOrEmpty(credit)) return;
-        var text = System.Text.Encoding.UTF8.GetBytes(credit);
-        w.Write("CREDIT"u8);
-        w.Write(text.Length);
-        w.Write(text);
+        if (!string.IsNullOrEmpty(credit))
+        {
+            var text = System.Text.Encoding.UTF8.GetBytes(credit);
+            w.Write("CREDIT"u8);
+            w.Write(text.Length);
+            w.Write(text);
+        }
+        shoreline?.Write(w);
     }
+
+    /// <summary>Writes this cover in the .cover format, its credit and shoreline included.</summary>
+    public void Save(Stream stream) => Save(stream, Width, Height, West, South, East, North, _codes, Credit, Shoreline);
 
     /// <summary>The cover of the cell holding a point (the nearest cell beyond the edges).</summary>
     public LandCover At(double lat, double lon) => FromNlcd(CodeAt(lat, lon));

@@ -25,6 +25,21 @@ public sealed class SeaSheet
     /// <summary>The sheet fades in over this much of <see cref="LandReach"/> (wu), and counts as water once half there.</summary>
     public const double LandFade = 12;
 
+    /// <summary>
+    /// Where a surveyed line gives the shore (<see cref="Shoreline"/>), the sheet reaches only this far inland of it (wu),
+    /// for the few meters a survey of the shore and one of the ground can disagree by.
+    /// </summary>
+    public const double LineReach = 8;
+
+    /// <summary>And fades in over this much of it (wu).</summary>
+    public const double LineFade = 4;
+
+    /// <summary>How far inland of the shore the sheet reaches where a line decides the shore this much (<see cref="Sea.LineWeightAt"/>).</summary>
+    public static double ReachFor(double lineWeight) => LandReach + (LineReach - LandReach) * Math.Clamp(lineWeight, 0, 1);
+
+    /// <summary>Over how much of that it fades in.</summary>
+    public static double FadeFor(double lineWeight) => LandFade + (LineFade - LandFade) * Math.Clamp(lineWeight, 0, 1);
+
     /// <summary>How far inland of the mapped shore the modeled ground can move the shore (wu): see <see cref="Find"/>.</summary>
     public const double InlandReach = 120;
 
@@ -73,7 +88,8 @@ public sealed class SeaSheet
         // (The land around is drawn, and the sea with it, only with a good margin of it on every side.)
         if (covered.Min.X > area.Min.X - Margin || covered.Min.Z > area.Min.Z - Margin || covered.Max.X < area.Max.X + Margin || covered.Max.Z < area.Max.Z + Margin)
             return null;
-        if (Sea.Find(horizon, frame) is not { } sea) return null;
+        if (Sea.Find(horizon, frame) is not { } found) return null;
+        var sea = found;
         double level = sea.Level - terrain.Datum;
         // The modeled ground's own height for the sea: what most of it has, a little out from the shore.
         var heights = new List<double>();
@@ -103,21 +119,27 @@ public sealed class SeaSheet
                 return under >= 5;
             });
         }
+        // Where the course has the coast as a surveyed line, that is the shore, over the modeled ground and a margin
+        // round it: smooth, and where the survey of the shore puts it (the cover's cells, eased into, everywhere else).
+        // It moves the land cover's own shore: it knows better than the modeled ground where the shore is.
+        if (horizon.Cover?.Shoreline is { } line) sea = sea.WithShoreline(line, frame, area.Expand(ShoreField.Margin), found);
         if (teePads is { Count: > 0 }) sea = TeeGround.ClearOfTees(sea, frame, teePads);
         // Where that is lower than the horizon's sea, the horizon's sea bed is lowered to match (never raised).
         return new SeaSheet(sea, frame, terrain, surface, Math.Max(level - surface, 0));
     }
 
     /// <summary>
-    /// Whether the sheet covers a course point: within its reach of the shore, with the ground there under the water's
-    /// surface (on the modeled ground; beyond it, wherever the sea's cells are). Land above the water is never
-    /// covered: the sheet is level, and runs under it.
+    /// Whether the sheet covers a course point: within its reach of the shore (<see cref="ReachFor"/>: a few wu where a
+    /// surveyed line gives the shore, more where only the land cover does), with the ground there under the water's
+    /// surface (on the modeled ground; beyond it, wherever the sea is). Land above the water is never covered: the
+    /// sheet is level, and runs under it.
     /// </summary>
     public bool Covers(P2 p)
     {
         double lat = _frame.Lat(p), lon = _frame.Lon(p);
         if (!_area.Contains(p)) return Sea.At(lat, lon);
-        if (Sea.ShoreAt(lat, lon) < -(LandReach - LandFade / 2)) return false;
+        double weight = Sea.LineWeightAt(lat, lon);
+        if (Sea.ShoreAt(lat, lon) < -(ReachFor(weight) - FadeFor(weight) / 2)) return false;
         return _terrain.HeightAt(p) < Top - Shallowest;
     }
 
