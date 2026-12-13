@@ -14,8 +14,11 @@ using GrimesGolf.Core.Course;
 //   merge <out folder> <live catalog.json, or "none"> [id to remove]...
 //   anonymize <map.osm> <name in the map> <name to publish it under>
 //   scenery <out folder> <live catalog.json, or "none"> <pack id> <version> <platform> <pack file>
+//   tees <folder of courses> [course id]...
 switch (args)
 {
+    case ["tees", var root, .. var ids]:
+        return Tees(root, ids);
     case ["check", var folder]:
         return Check(folder);
     case ["split", var folder, var root, .. var rest] when rest is [] or ["--same-version"]:
@@ -45,6 +48,103 @@ switch (args)
     default:
         Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  sea <folder of courses> [course id]  |  needs <course folder>  |  trees-kind <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
         return 2;
+}
+
+// For every course (or those named): how steep its tees were and are now they're built level, how much ground that
+// moved, and how near the nearest scenery is to any tee (changes nothing). Naming courses also lists each tee.
+static int Tees(string root, string[] ids)
+{
+    var (packs, problems) = CourseLibrary.Find(root);
+    foreach (var problem in problems) Console.Error.WriteLine(problem);
+    var chosen = packs.Where(p => ids.Length == 0 || ids.Contains(p.Id)).ToList();
+    bool each = ids.Length > 0;
+    var lines = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+    var rows = new System.Collections.Concurrent.ConcurrentBag<double[]>();
+    static double Pct(double v) => Math.Round(v * 100, 1);
+    Parallel.ForEach(chosen, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, pack =>
+    {
+        try
+        {
+            var before = pack.Load(ground: true, trees: false, shapeWater: true, levelTees: false);
+            var after = pack.Load();
+            var pads = after.TeePads;
+            var props = LandmarkProps.Of(after).Where(pr => pr.Kind != PropKind.RopeLine).ToList();
+            var named = after.Landmarks.Trees.Select(n => n.At).ToHashSet();
+            var trees = after.StandingTrees?.Where(t => !named.Contains(t.At)).ToList();
+            var sb = new System.Text.StringBuilder();
+            double slopeBefore = 0, slopeAfter = 0, cut = 0, shoulderBefore = 0, shoulderAfter = 0;
+            double tree = double.PositiveInfinity, prop = double.PositiveInfinity, seaBefore = double.NaN, seaAfter = double.NaN, aboveSea = double.NaN;
+            Sea? sea = null, cleared = null;
+            if (after.Frame is { } frame && pack.LoadHorizon() is { } horizon && Sea.Find(horizon, frame) is { } found)
+            {
+                sea = found;
+                cleared = TeeGround.ClearOfTees(found, frame, pads);
+            }
+            foreach (var pad in pads)
+            {
+                double padBefore = 0, padAfter = 0, padCut = 0, ringBefore = 0, ringAfter = 0;
+                var b = pad.Box.Expand(TeeGround.FlatMargin + TeeGround.Blend);
+                double level = double.NaN;
+                for (double x = Math.Floor(b.Min.X); x <= b.Max.X; x += 1)
+                    for (double z = Math.Floor(b.Min.Z); z <= b.Max.Z; z += 1)
+                    {
+                        var p = new P2(x, z);
+                        double d = pad.DistanceTo(p);
+                        if (d > TeeGround.FlatMargin + TeeGround.Blend) continue;
+                        double gb = before.Terrain is { } tb ? tb.Gradient(p).Length : 0, ga = after.Terrain is { } ta ? ta.Gradient(p).Length : 0;
+                        if (d <= 0)
+                        {
+                            padBefore = Math.Max(padBefore, gb); padAfter = Math.Max(padAfter, ga);
+                            if (before.Terrain != null && after.Terrain != null) padCut = Math.Max(padCut, Math.Abs(after.Terrain.HeightAt(p) - before.Terrain.HeightAt(p)));
+                            level = after.Terrain?.HeightAt(p) ?? 0;
+                        }
+                        else { ringBefore = Math.Max(ringBefore, gb); ringAfter = Math.Max(ringAfter, ga); }
+                    }
+                slopeBefore = Math.Max(slopeBefore, padBefore); slopeAfter = Math.Max(slopeAfter, padAfter); cut = Math.Max(cut, padCut);
+                shoulderBefore = Math.Max(shoulderBefore, ringBefore); shoulderAfter = Math.Max(shoulderAfter, ringAfter);
+                double padTree = trees == null || trees.Count == 0 ? double.PositiveInfinity : trees.Min(t => pad.DistanceTo(t.At));
+                tree = Math.Min(tree, padTree);
+                foreach (var pr in props)
+                {
+                    var (f, r) = PropShapes.Footprint(pr);
+                    prop = Math.Min(prop, pad.DistanceTo(pr.At) - Math.Sqrt(f * f + r * r));
+                }
+                string seaText = "";
+                if (sea != null && cleared != null && after.Frame is { } fr)
+                {
+                    double s0 = TeeGround.SeaDistance(sea, fr, pad), s1 = TeeGround.SeaDistance(cleared, fr, pad);
+                    seaBefore = double.IsNaN(seaBefore) ? s0 : Math.Min(seaBefore, s0);
+                    seaAfter = double.IsNaN(seaAfter) ? s1 : Math.Min(seaAfter, s1);
+                    if (!double.IsNaN(level) && after.Terrain != null)
+                    {
+                        double up = level + after.Terrain.Datum - sea.Level;
+                        if (s0 < 300) aboveSea = double.IsNaN(aboveSea) ? up : Math.Min(aboveSea, up);
+                        seaText = $"  sea {s0,6:0} -> {s1,6:0} wu, pad {up,6:0.0} wu above it";
+                    }
+                }
+                if (each)
+                    sb.AppendLine($"    {(pad is Polygon ? "mapped" : "pad   ")} at {pad.Box.Center.X,7:0},{pad.Box.Center.Z,7:0}  slope {Pct(padBefore),5}% -> {Pct(padAfter),4}%  cut/fill {padCut,4:0.0}  shoulder {Pct(ringBefore),5}% -> {Pct(ringAfter),5}%  tree {(double.IsPositiveInfinity(padTree) ? "    -" : padTree.ToString("0.0").PadLeft(5))}{seaText}{string.Concat(after.Holes.Where(h => pad.DistanceTo(h.Tee) <= 1).Select(h => $"  (hole {h.Number}'s tee)"))}");
+            }
+            rows.Add([slopeBefore, slopeAfter, cut, tree, prop, seaBefore, seaAfter, shoulderBefore, shoulderAfter]);
+            string F(double v) => double.IsPositiveInfinity(v) || double.IsNaN(v) ? "    -" : $"{v,5:0.0}";
+            lines[pack.Id] = $"{pack.Id,-48} {pads.Count,3} pads{(after.Terrain == null ? " (flat)" : "       ")}  slope {Pct(slopeBefore),5}% -> {Pct(slopeAfter),4}%  cut/fill {cut,4:0.0}  shoulder {Pct(shoulderBefore),5}% -> {Pct(shoulderAfter),5}%  tree {F(tree)}  prop {F(prop)}  sea {F(seaBefore)} -> {F(seaAfter)} (pad above it {F(aboveSea)})\n" + sb;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or System.Xml.XmlException)
+        {
+            lines[pack.Id] = $"{pack.Id}: {ex.Message}\n";
+        }
+    });
+    foreach (var id in lines.Keys.Order()) Console.Write(lines[id]);
+    var all = rows.ToList();
+    if (all.Count > 0)
+    {
+        Console.WriteLine($"{all.Count} courses. Steepest tee before: {Pct(all.Max(r => r[0]))}%, after: {Pct(all.Max(r => r[1]))}%. Most ground moved on a tee: {all.Max(r => r[2]):0.0} wu.");
+        Console.WriteLine($"Courses with a tee steeper than 2% before: {all.Count(r => r[0] > 0.02)}, after: {all.Count(r => r[1] > 0.02)}. Steepest shoulder before: {Pct(all.Max(r => r[7]))}%, after: {Pct(all.Max(r => r[8]))}%; courses with a shoulder steeper than 100% before: {all.Count(r => r[7] > 1)}, after: {all.Count(r => r[8] > 1)}, steeper than 200%: {all.Count(r => r[7] > 2)} -> {all.Count(r => r[8] > 2)}.");
+        Console.WriteLine($"Nearest standing tree to any tee: {all.Min(r => r[3]):0.0} wu; nearest prop: {(all.Any(r => !double.IsPositiveInfinity(r[4])) ? all.Min(r => r[4]).ToString("0.0") : "none")}.");
+        var coastal = all.Where(r => !double.IsNaN(r[5])).ToList();
+        if (coastal.Count > 0) Console.WriteLine($"Courses by open water: {coastal.Count}; nearest sea to a tee before: {coastal.Min(r => r[5]):0} wu, after: {coastal.Min(r => r[6]):0} wu.");
+    }
+    return 0;
 }
 
 static int Anonymize(string map, string mappedName, string publicName)

@@ -83,6 +83,24 @@ public sealed class SeaTests
     }
 
     [Fact]
+    public void TheSeaIsKeptBackFromATeeByTheShore()
+    {
+        var sea = Sea.Find(Coast(), Frame)!;
+        // A tee right on the shore (column 70 is the first of the sea), a little way into the water; another far inland.
+        var shore = Frame.Point(Lat(60), West + 70 * (East - West) / Size);
+        var onShore = new Ellipse(shore + new P2(0, 5), TeeGround.PadRadius, TeeGround.PadRadius);
+        var inland = new Ellipse(Frame.Point(Lat(60), Lon(20)), TeeGround.PadRadius, TeeGround.PadRadius);
+        Assert.True(TeeGround.SeaDistance(sea, Frame, onShore) < 0, "the sea was over the tee");
+
+        var kept = TeeGround.ClearOfTees(sea, Frame, new Shape[] { onShore, inland });
+        Assert.True(TeeGround.SeaDistance(kept, Frame, onShore) >= TeeGround.SeaClearance, $"{TeeGround.SeaDistance(kept, Frame, onShore):0} wu");
+        // Only round the tee: along the coast the shore is where it was, and the sea is the same out to sea.
+        Assert.InRange(kept.ShoreAt(Lat(10), West + 70 * (East - West) / Size), -8, 8);
+        Assert.True(kept.IsSea(100, 60));
+        Assert.Equal(sea.ShoreAt(Lat(10), Lon(50)), kept.ShoreAt(Lat(10), Lon(50)), 1);
+    }
+
+    [Fact]
     public void ThePondAndTheRiverAreNotTheSea()
     {
         // A pond a few hundred wu across, in the middle of the land.

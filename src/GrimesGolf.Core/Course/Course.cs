@@ -13,7 +13,21 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     public IReadOnlyList<Hole> Holes
     {
         get => _holes;
-        init { _holes = value; _standing = null; _obstacles = null; _named = null; }
+        init { _holes = value; _standing = null; _obstacles = null; _named = null; _padsFound = null; }
+    }
+
+    private readonly IReadOnlyList<Shape>? _pads;
+    private IReadOnlyList<Shape>? _padsFound;
+
+    /// <summary>
+    /// The ground every tee stands on (<see cref="TeeGround.Pads"/>): built level, and kept clear of trees, props and
+    /// the sea. A mapped course has them from its holes as mapped (<see cref="OsmCourse"/>), so they stay the same
+    /// whichever tees it's played from; otherwise they're found from the holes.
+    /// </summary>
+    public IReadOnlyList<Shape> TeePads
+    {
+        get => _pads ?? (_padsFound ??= TeeGround.Pads(Holes));
+        init { _pads = value; _standing = null; _obstacles = null; _named = null; }
     }
 
     /// <summary>The tees the holes are played from (<see cref="TeeBoxes.Play(Course, TeeColor)"/>).</summary>
@@ -71,17 +85,29 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
 
     /// <summary>
     /// The surveyed trees that stand on the course: all but those near a tee or just behind it, which are cleared
-    /// so the camera there has a view, with the course's landmarks in (<see cref="CourseLandmarks.Plant"/>: named
-    /// trees and stands added, clear rings taken out). These are the trees drawn, and the only ones a ball can hit.
+    /// so the camera there has a view, and those too near any tee box (<see cref="TooNearTee"/>), with the course's
+    /// landmarks in (<see cref="CourseLandmarks.Plant"/>: named trees and stands added, clear rings taken out; a
+    /// stand plants nothing too near a tee either, but a named tree stays where it was put). These are the trees
+    /// drawn, and the only ones a ball can hit.
     /// </summary>
     public IReadOnlyList<CourseTree>? StandingTrees =>
-        Trees == null ? null : _standing ??= Landmarks.Plant(Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At))), Holes.FirstOrDefault()).ToList();
+        Trees == null ? null : _standing ??= ClearOfTees(Landmarks.Plant(Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At)) && !TooNearTee(t)), Holes.FirstOrDefault()));
+
+    /// <summary>Whether a tree stands too near a tee box: its trunk within <see cref="TeeGround.TreeClearance"/> of one, or its crown within a couple of wu.</summary>
+    public bool TooNearTee(CourseTree t) => TeeGround.IsNear(TeePads, t.At, Math.Max(TeeGround.TreeClearance, t.Crown + 2));
+
+    /// <summary>The trees less those a stand planted too near a tee (<see cref="TooNearTee"/>); the named trees are all kept.</summary>
+    private List<CourseTree> ClearOfTees(IEnumerable<CourseTree> trees)
+    {
+        var named = Landmarks.Trees.Select(t => t.At).ToHashSet();
+        return trees.Where(t => t.Species == null || named.Contains(t.At) || !TooNearTee(t)).ToList();
+    }
 
     /// <summary>
     /// The trees the landmarks name (<see cref="CourseTree.Species"/> set: named trees and stands), surveyed course or
     /// not. Drawn as their species; on a course without a survey they are its only trees in play.
     /// </summary>
-    public IReadOnlyList<CourseTree> NamedTrees => _named ??= (StandingTrees ?? (Landmarks.ChangesTrees ? Landmarks.Plant(null, Holes.FirstOrDefault()) : []))
+    public IReadOnlyList<CourseTree> NamedTrees => _named ??= (StandingTrees ?? (Landmarks.ChangesTrees ? ClearOfTees(Landmarks.Plant(null, Holes.FirstOrDefault())) : []))
         .Where(t => t.Species != null).ToList();
 
     /// <summary>

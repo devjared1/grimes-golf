@@ -61,9 +61,11 @@ public sealed class SeaSheet
     /// ground to show one. Its surface is put at the height the sea has in <paramref name="terrain"/>, where the
     /// modeled ground reaches over the water: the course's own survey and the horizon's are flown at different states
     /// of the tide and can put the sea a wu or two apart, and it is the beach in front of the player that the water
-    /// has to meet. Elsewhere it's the horizon's level.
+    /// has to meet. Elsewhere it's the horizon's level. Its shore is drawn back from the course's tees
+    /// (<paramref name="teePads"/>, <see cref="TeeGround.ClearOfTees"/>), so there is land round every one, to the eye and
+    /// to the ball alike.
     /// </summary>
-    public static SeaSheet? Find(Horizon horizon, GeoFrame frame, Terrain terrain)
+    public static SeaSheet? Find(Horizon horizon, GeoFrame frame, Terrain terrain, IReadOnlyList<Shape>? teePads = null)
     {
         var area = terrain.Area;
         var h = horizon.Heights;
@@ -101,6 +103,7 @@ public sealed class SeaSheet
                 return under >= 5;
             });
         }
+        if (teePads is { Count: > 0 }) sea = TeeGround.ClearOfTees(sea, frame, teePads);
         // Where that is lower than the horizon's sea, the horizon's sea bed is lowered to match (never raised).
         return new SeaSheet(sea, frame, terrain, surface, Math.Max(level - surface, 0));
     }

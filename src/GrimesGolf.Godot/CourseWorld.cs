@@ -619,6 +619,7 @@ public partial class CourseWorld : Node3D
         // Keep the line of play open on mapped holes (par 3s have no fairway between tee and green).
         var corridors = holes.Where(t => t.Route != null).Select(t => new Strip(t.Route!, 64)).ToList();
         var spots = new List<Vector3>();
+        var pads = _courseDef.TeePads;
         const double margin = 45, step = 8;
         for (double x = area.Min.X - margin; x <= area.Max.X + margin; x += step)
             for (double z = area.Min.Z - margin; z <= area.Max.Z + margin; z += step)
@@ -626,6 +627,8 @@ public partial class CourseWorld : Node3D
                 var p = new P2(x + (rng.NextDouble() - 0.5) * step, z + (rng.NextDouble() - 0.5) * step);
                 double roll = rng.NextDouble();
                 if (holes.Any(t => BehindTee(t, p)) || corridors.Any(c => c.IsNear(p, 0)) || h.Water.Any(w => w.IsNear(p, 2))) continue;
+                // Nor near any tee box, the crown with it (a planted tree's crown reaches a few wu).
+                if (TeeGround.IsNear(pads, p, TeeGround.TreeClearance + 3)) continue;
                 // Nor where the landmarks clear the trees, or stand their own.
                 if (marks.Clear.Any(c => c.Contains(p)) || named.Any(t => t.At.DistanceTo(p) < t.Crown + 2)
                     || marks.Areas.Any(a => a.Kind == LandmarkAreaKind.Stand && a.Ring.Contains(p))) continue;

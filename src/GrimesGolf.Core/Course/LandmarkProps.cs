@@ -300,7 +300,23 @@ public static class LandmarkProps
         return placed;
     }
 
-    /// <summary>A course's props in its own frame.</summary>
+    /// <summary>
+    /// A course's props in its own frame, each moved back from the tees where it stood too near one
+    /// (<see cref="TeeGround.PropClearance"/>; rope lines may line a tee, as they do at a tournament).
+    /// </summary>
     public static IReadOnlyList<PlacedProp> Of(Course course) =>
-        course.Landmarks.Props.Count > 0 ? Place(course.Landmarks.Props) : [];
+        course.Landmarks.Props.Count > 0 ? ClearOfTees(Place(course.Landmarks.Props), course.TeePads) : [];
+
+    /// <summary>The props, each moved straight back from the nearest tee pad until its footprint is <see cref="TeeGround.PropClearance"/> from all of them.</summary>
+    public static IReadOnlyList<PlacedProp> ClearOfTees(IReadOnlyList<PlacedProp> props, IReadOnlyList<Shape> pads)
+    {
+        if (pads.Count == 0) return props;
+        return props.Select(p =>
+        {
+            if (p.Kind == PropKind.RopeLine) return p;
+            var (f, r) = PropShapes.Footprint(p);
+            var at = TeeGround.PushedClear(pads, p.At, Math.Sqrt(f * f + r * r), TeeGround.PropClearance);
+            return at == p.At ? p : p with { At = at };
+        }).ToList();
+    }
 }

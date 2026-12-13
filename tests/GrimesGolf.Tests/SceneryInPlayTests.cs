@@ -364,10 +364,11 @@ public sealed class SceneryInPlayTests
         Assert.StartsWith("Off a tree", blocked.Message);
         Assert.True(blocked.Rest.X < 32, $"stopped at {blocked.Rest.X:0.0}");
 
-        // A surveyed tree on the line, then the same with a clear ring round it.
-        var surveyed = new[] { new CourseTree(new P2(30, 0), 15, 4, TreeKind.Single) };
+        // A surveyed tree on the line, then the same with a clear ring round it. (Past the forward tees, which keep
+        // the trees back from them: TeeGround.TreeClearance.)
+        var surveyed = new[] { new CourseTree(new P2(50, 0), 15, 4, TreeKind.Single) };
         Assert.NotNull(Through("{}", Punch, surveyed).Flight.TreeHitIndex);
-        string ring = $$"""{ "clear": [[{{At(20, -10)}}, {{At(40, -10)}}, {{At(40, 10)}}, {{At(20, 10)}}]] }""";
+        string ring = $$"""{ "clear": [[{{At(40, -10)}}, {{At(60, -10)}}, {{At(60, 10)}}, {{At(40, 10)}}]] }""";
         var open = Through(ring, Punch, surveyed);
         Assert.Null(open.Flight.TreeHitIndex);
         Assert.True(open.Rest.X > 60);
