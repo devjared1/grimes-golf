@@ -57,7 +57,7 @@ public static class PropLibrary
             case PropKind.Leaderboard: Leaderboard(b, node, down); break;
             case PropKind.TvTower: TvTower(b, down); break;
             case PropKind.RopeLine: RopeLine(b, p, spots); break;
-            case PropKind.Lighthouse: Lighthouse(b, down); break;
+            case PropKind.Lighthouse: Lighthouse(b, down, p.White); break;
             case PropKind.Windmill: Windmill(b, node, down); break;
             case PropKind.CoveredBridge: CoveredBridge(b, down); break;
         }
@@ -403,8 +403,8 @@ public static class PropLibrary
 
     // ---- lighthouse --------------------------------------------------------------------------------------------------
 
-    /// <summary>A tapering tower in white and red bands on a stone footing, a gallery round the top and a lit lantern under a dark dome.</summary>
-    private static void Lighthouse(Builder b, float down)
+    /// <summary>A tapering tower in white and red bands (or all white) on a stone footing, a gallery round the top and a lit lantern under a dark dome.</summary>
+    private static void Lighthouse(Builder b, float down, bool white)
     {
         float r0 = (float)PropShapes.LighthouseBase, r1 = (float)PropShapes.LighthouseTop, h = (float)PropShapes.LighthouseHeight;
         b.Cylinder("stone", new Vector3(0, down, 0), r0 + 0.6f, r0 + 0.6f, 1.2f - down, 20);
@@ -413,7 +413,7 @@ public static class PropLibrary
         {
             float y0 = 1.2f + (h - 1.2f) * i / Bands, y1 = 1.2f + (h - 1.2f) * (i + 1) / Bands;
             float ra = Mathf.Lerp(r0, r1, (y0 - 1.2f) / (h - 1.2f)), rb = Mathf.Lerp(r0, r1, (y1 - 1.2f) / (h - 1.2f));
-            b.Cylinder(i % 2 == 1 ? "red" : "white", new Vector3(0, y0, 0), ra, rb, y1 - y0, 20, cap: false);
+            b.Cylinder(i % 2 == 1 && !white ? "red" : "white", new Vector3(0, y0, 0), ra, rb, y1 - y0, 20, cap: false);
         }
         b.Box("dark", new Vector3(0, 1.2f + 1.1f, -r0 + 0.05f), new Vector3(1.0f, 2.2f, 0.2f));
         b.Cylinder("dark", new Vector3(0, h, 0), r1 + 0.9f, r1 + 0.9f, 0.25f, 20);

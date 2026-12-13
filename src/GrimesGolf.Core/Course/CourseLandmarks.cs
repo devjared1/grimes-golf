@@ -191,7 +191,8 @@ public sealed record CourseLandmarks(IReadOnlyList<P2> StoneBridges, IReadOnlyLi
             {
                 if (Text(p, "kind") is not { } kind || At(p) is not { } at) continue;
                 props.Add(new LandmarkProp(kind.ToLowerInvariant(), at, Facing(Number(p, "facing")),
-                    Number(p, "seats") is >= 0 and var s ? (int)Math.Min(s, 100000) : null, Flag(p, "crowd") ?? false));
+                    Number(p, "seats") is >= 0 and var s ? (int)Math.Min(s, 100000) : null, Flag(p, "crowd") ?? false,
+                    Text(p, "style")?.ToLowerInvariant()));
             }
             var marks = new CourseLandmarks(bridges, beds) { Trees = trees, Areas = areas, Clear = clear, Props = props };
             return marks.IsEmpty ? None : marks;
@@ -254,6 +255,7 @@ public sealed record CourseLandmarks(IReadOnlyList<P2> StoneBridges, IReadOnlyLi
             var o = new JsonObject { ["kind"] = p.Kind, ["at"] = Point(p.At), ["facing"] = R(p.Facing, 0) };
             if (p.Seats is { } s) o["seats"] = s;
             if (p.Crowd) o["crowd"] = true;
+            if (p.Style != null) o["style"] = p.Style;
             return (JsonNode)o;
         }));
         return Compact(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -299,9 +301,11 @@ public sealed record LandmarkArea(LandmarkAreaKind Kind, Polygon Ring)
 /// <summary>
 /// An object from the shared prop library (<paramref name="Kind"/>: "grandstand", "tent", "leaderboard"…) standing at
 /// a place, facing a compass bearing (degrees). <paramref name="Seats"/> for a grandstand; <paramref name="Crowd"/>: people
-/// in it, who react to shots. No real names, logos or signs (docs/regional-scenery-plan.md, open question 3).
+/// in it, who react to shots. <paramref name="Style"/>: a look the kind comes in where it has more than one (a
+/// lighthouse is banded red and white, or "white"); null, or one the kind doesn't know, is its usual look. No real
+/// names, logos or signs (docs/regional-scenery-plan.md, open question 3).
 /// </summary>
-public sealed record LandmarkProp(string Kind, P2 At, double Facing = 0, int? Seats = null, bool Crowd = false);
+public sealed record LandmarkProp(string Kind, P2 At, double Facing = 0, int? Seats = null, bool Crowd = false, string? Style = null);
 
 /// <summary>
 /// What a landmark needs to know about a species by its name alone, before (or without) its pack being loaded: whether

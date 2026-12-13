@@ -97,8 +97,8 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     checkout. A development run reads that folder in place of the copy in `course.json`, so edits show without
     making the course again; `make-course.ps1` still carries the file into `course.json` as before.
   - Georgia Pines has dogwoods behind the 12th green. The tall loblollies 2.5 asks for would change how the hole
-    plays (and its fingerprint for older versions of the app), so they wait for a decision. No other course has a
-    landmarks file: per open question 3, none is added for the famous courses without deciding how close is too close.
+    plays (and its fingerprint for older versions of the app), so they wait for a decision. (Open question 3 was
+    since decided yes: the famous courses have landmark files, below.)
 - **Done: the mountain and northeast tree packs** (R4, part). `trees-mountain` (ponderosa and lodgepole pine,
   Douglas fir, Engelmann spruce, quaking aspen, narrowleaf cottonwood) and `trees-northeast` (sugar maple, northern
   red oak, eastern white pine, eastern hemlock, paper birch, American beech), with the existing generators. Birch is
@@ -219,6 +219,26 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     relief), rather than landing on them.
     The desert lie sounds like sand and marsh like rough. The iPad ocean hasn't been looked at on a device.
 - **Not yet:** R4's other packs (desert, boreal, tropical). None of the new tree packs is published.
+- **Done: the famous courses' landmarks** (open question 3, decided yes). Nine downloaded courses have a
+  `tools/landmarks/<id>.json`, each landmark placed from the course's map and tree survey, OpenStreetMap or a
+  public description to within about 10 m; `tools/landmarks/README.md` lists each with its source, and what was
+  left out and why. Harbour Town's striped lighthouse behind the 18th (the survey had taken it for a 28 m tree, now
+  cleared) and its Liberty Oak; Chambers Bay's Lone Fir; Cypress Point's headland trees as Monterey cypress; TPC
+  Scottsdale's 16th stadium (six grandstands with crowds); TPC Sawgrass's 17th (a grandstand behind the tee,
+  hospitality tents toward the 16th green); the National's windmill between the 2nd and 16th; and white lighthouses
+  at Hokuala (Ninini Point) and Warwick, and Robertson's Windmill beside the Golden Horseshoe.
+  - A lighthouse takes `"style": "white"` (`LandmarkProp.Style`, `PlacedProp.White`) for the plain white towers;
+    without it, or in a version from before it, it's banded red and white as before.
+  - `LandmarkFilesTests` holds that every file reads, names only props and species the packs have, and puts no tree
+    or prop (nor most of an area) on a tee, fairway, green, bunker or water of its course where the course is on
+    the PC. Georgia Pines' 18th-green leaderboard, rope line and big stand were on the mown ground and were moved off it.
+  - `tools/landmarks/refresh-courses.ps1` puts the files into the courses' `course.json` without making them again,
+    raising the version of each it changes; run on this PC's `courses/`, not published.
+  - Harbour Town, Chambers Bay, Cypress Point, Scottsdale and Sawgrass now hash their trees into their fingerprint
+    (named trees, stands and clear rings change which trees stand); the others have props only and keep theirs.
+  - Not yet: fewer than the 15 hoped for, because few famous features are things the library has (statues, signs,
+    baskets and bunkers aren't), and Kiawah's dunes and Pinehurst's wiregrass have nowhere to go in their maps. The
+    lighthouse is 18 m whatever the real one's height (Harbour Town's is 27 m).
 
 ## Where things stand
 
@@ -230,7 +250,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 | Turf | Colour constants in `Scenery.cs` and one texture set | The same green everywhere |
 | Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean (both since done: R3, R6) |
 | Sky | `SkyDome`, changed only by the weather setting | Same sun and haze at every latitude |
-| Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines only), placed with the landmark editor; props and their crowds (L2) | No famous course but Georgia Pines has a file |
+| Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines and nine famous courses since), placed with the landmark editor; props and their crowds (L2) | Features with no prop (statues, signs, baskets) |
 | Sound | Club, landing and crowd-reaction clips | No ambience at all; crowd reactions aren't tied to a place on the course |
 
 ## Part 1: regions
@@ -408,6 +428,7 @@ After that the tree packs and the landmark work don't depend on each other and c
 3. **Published under other names.** Georgia Pines is a real course under another name. Landmarks make a course
    more recognisable, which is the point, but it is also what the renaming was for. Worth deciding how close is
    too close before making many; keep logos, signs and real names out of the prop pack either way.
+   **Decided: yes**, the downloaded famous courses get their landmarks, with no names, logos or signs (see Progress).
 4. **iPad:** more species and crowds cost memory. The Low preset already swaps to simpler trees; crowds would be
    off there.
 5. **Seasons** (autumn colour, dormant bermuda, snow on the course) aren't in this plan. The region record is
