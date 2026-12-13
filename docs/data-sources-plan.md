@@ -1,0 +1,142 @@
+# More data sources for course making
+
+A list of data sources came up (from the sources Zomma Golf credits): OpenStreetMap, OpenGolfAPI, USDA NAIP, USGS 3DEP,
+NOAA Digital Coast and SatlasPretrain. This is what the course tools take from each now, and a plan for the rest.
+
+## What's used now
+
+| Source | Used? | For |
+| --- | --- | --- |
+| **OpenStreetMap** | Yes, the backbone | Every hole's layout: tees, fairways, greens, bunkers, water, cart paths, woods, buildings (`map.osm`, by Overpass: `find-course.ps1`, `overpass-local.ps1`) |
+| **USGS 3DEP** | Yes, twice | Ground elevation (`fetch-elevation.ps1` → `ground.dem`; lidar-grade about 1 m where flown) and the trees (`fetch-canopy.py`: canopy height from the lidar point clouds → `trees.csv.gz`). Also the land around in Alaska (`fetch-horizon.ps1`) |
+| **NOAA Digital Coast** | One product | C-CAP land cover is the land around in Hawaii (`fetch-horizon.ps1 -Source hawaii`, `GeoRaster.Cover.FromCcap`). Nothing else from Digital Coast |
+| **OpenGolfAPI** | No | |
+| **USDA NAIP** | No | |
+| **SatlasPretrain** | No | |
+
+The land around in the lower 48 comes from the NLCD (MRLC), abroad from Copernicus GLO-30 and ESA WorldCover, and in
+Alaska from the CEC's 2010 land cover, none of which are on the list.
+
+## The Zomma Golf comparison
+
+The suggestion was to fetch Zomma's `geo.json` for each of our courses and compare. That isn't workable as it stands:
+
+- `https://zommagolf.com/courses/ak/anchorage-golf-course/geo.json` (and the course page and `/terms`) answer
+  automated requests with **403 Forbidden**. Their robots.txt allows assistants to read the site but says bulk reuse
+  of the data is "not a use we grant" and points at terms that couldn't be read. Downloading it for 400+ courses
+  shouldn't happen without their say-so.
+- Their geometry is almost certainly OpenStreetMap again (they credit it first), so a comparison would mostly measure
+  how much newer their copy of OSM is than ours.
+
+What gets the same answer without them:
+
+1. **Compare against today's OSM.** Each course's `map.osm` is a snapshot from when it was made. A `tools/osm-diff.ps1`
+   fetches the box again and reports per hole what was added, moved or deleted since (greens, bunkers, tees,
+   fairways), so courses whose mapping has improved can be remade. Cheap, and the likeliest real gain.
+2. **Compare against OpenGolfAPI** (below): its scorecards are independent of the geometry, which is what finds holes
+   that are wrong rather than just old.
+3. If a comparison with Zomma itself is still wanted, ask them for an export or an API key; their robots.txt names
+   an `/api/mcp` path, which suggests they have one.
+
+## Plan for the unused sources
+
+In order of value for the effort.
+
+### D1. OpenGolfAPI: scorecards to check the import (small)
+
+**What it has:** every US course (about 16,800), with hole-by-hole par, yardage per tee, tee ratings and slopes,
+architect, and NOAA climate normals; geometry from OSM. ODbL 1.0 (the same as OSM; credit "© OpenStreetMap
+contributors (ODbL 1.0) via OpenGolfAPI"). Reads need no key (`https://api.opengolfapi.org/v1/courses/search?q=…`,
+spec at `/openapi.json`). Rate limits aren't stated: requests go one at a time, cached, with a generic user agent.
+
+**Use:**
+
+- This is the ROADMAP's **import check** ("compare the OpenStreetMap import log with the course's published
+  scorecard and flag mismatched pars or yardages, or holes that are probably out of order"), without needing an AI
+  or a hand-found scorecard. A `CourseTool scorecard <id>` matches the course (name + location), fetches its card,
+  and reports per hole: par (ours vs. theirs), length from each tee (ours measured along the line of play), and holes
+  whose lengths fit a different number better (out of order).
+- Fill what OSM leaves out: tee names and colors, yardages for the tee picker, the course rating and slope for the
+  handicap side of scoring.
+- Climate normals as the default weather for a course (wind and temperature by month) once weather follows the place.
+- Stores what it used beside the course (`scorecard.json`), so the check and the game don't need the API again.
+
+**Done when:** every local course has a report; the ones with pars that disagree are listed for a look; `course.json`
+can carry tee yardages and rating/slope from it.
+
+### D2. NOAA Digital Coast: the shoreline and coastal lidar (medium)
+
+**Use:**
+
+- **Shoreline vectors** (NOAA's Continually Updated Shoreline Product, or the medium-resolution shoreline) to cut the
+  sea's edge. The sea is found today from 30 m land cover, which is why the shore next to a tee is blocky. A real
+  shoreline line, clipped against the land cover, gives a smooth edge in play and in drawing (`SeaSheet.Find` takes
+  the line where it has one; the fingerprint changes for the ~160 sea courses).
+- **Coastal topobathy lidar** where 3DEP has none or is old (parts of Hawaii, island courses, some coasts). The same
+  Entwine/LAZ path `fetch-canopy.py` already reads, pointed at NOAA's bucket, for elevation and trees.
+- **C-CAP high-resolution (1 m) land cover** where it exists: tree canopy and impervious cover at 1 m, for the trees on
+  courses without lidar and for the land just outside the course boundary.
+
+**Done when:** the Mauna Kea, Pebble Beach and Kiawah shorelines follow the coast within a few meters in a screenshot;
+the sea test (`SceneryInPlayTests`) covers a shoreline-cut sea.
+
+### D3. USDA NAIP: aerial photographs (medium to large, in steps)
+
+**What it has:** public-domain aerial photographs of the lower 48, 0.6 m (recent years) in red, green, blue and
+near-infrared, flown every two to three years. Free on AWS and Microsoft's Planetary Computer as cloud-optimized
+GeoTIFFs.
+
+**Use, in order:**
+
+1. **Trees where there's no lidar.** Some courses have no lidar survey, or one too old to trust (the first step is
+   counting them). Vegetation index from the
+   near-infrared (NDVI) plus texture finds canopy; tree tops are spaced by canopy size. Also a second opinion on lidar
+   that predates construction (trees cut since show as grass in the photo).
+2. **Checking OSM's shapes.** Bunkers (bright sand), water (dark, near-infrared low) and greens (smooth, high NDVI)
+   found in the photo, compared with OSM's polygons; a report of shapes that are missing, moved or the wrong size.
+   This is the same kind of report as `osm-diff`, and it finds mistakes no newer copy of OSM would.
+3. **Colors of the ground.** The color of the rough, native areas and waste ground per course (sampled from the photo
+   by surface) instead of one color per region: desert courses tan, links courses straw.
+4. **A picture for the course list and the map** (the hole view in the menu), cropped to the course boundary.
+
+**Done when:** step 1 adds trees to the courses without lidar, checked by screenshot against the photo; step 2's
+report runs over every local course.
+
+### D4. More from USGS 3DEP (small)
+
+Already the main source. Two cheap extras from the point clouds `fetch-canopy.py` downloads anyway:
+
+- **Buildings** (lidar class 6) with their heights: the clubhouse, houses along the fairway and the halfway house as
+  boxes of the right size, where OSM has only a footprint or nothing.
+- **Hydro-flattened water levels:** the lake and pond surfaces' heights from the lidar, so water sits at its real
+  level instead of the lowest ground point of the polygon.
+
+### D5. SatlasPretrain (research; last)
+
+SatlasPretrain (Allen Institute for AI) is a large labelled set of Sentinel-2 and NAIP images for training models,
+with published model weights and global outputs (tree cover among them). It isn't course data in itself. Its use here
+would be training or fine-tuning a model to segment golf features (greens, bunkers, fairways, tees) from NAIP for
+courses OSM maps badly, and so making new courses where nobody has traced the holes. That's a project of its own;
+it waits until D3's NAIP reading exists and there's a list of courses that need it. Its license needs checking
+before any use (the project page could not be read when this was written).
+
+## Credits and licenses
+
+| Source | License | Credit needed |
+| --- | --- | --- |
+| OpenGolfAPI | ODbL 1.0 | "© OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI"; share-alike if a derived database is published (the courses we publish already carry OSM's) |
+| NOAA Digital Coast | Public domain (U.S. government) | Courtesy credit to NOAA |
+| USDA NAIP | Public domain | Courtesy credit to USDA FPAC |
+| USGS 3DEP | Public domain | Already credited |
+| SatlasPretrain | To check | |
+
+New credits go in `assets/CREDITS.md` and, for data stored in a course, the course's own credit line the way
+`horizon.cover` carries its source.
+
+## Order
+
+1. D1 (scorecards) and `osm-diff`: a few days together; they answer "which of our courses are wrong".
+2. D2's shoreline: fixes the one visible flaw left from the last round.
+3. D3 steps 1–2, then D4.
+4. D3 steps 3–4 and D2's lidar and 1 m cover as time allows.
+5. D5 only if a list of badly mapped courses worth making comes out of the above.
