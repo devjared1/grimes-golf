@@ -548,7 +548,7 @@ A tree is the full model up close, a light model further off and a card with a p
 lit by baked normals) beyond that; each tree chooses by its own distance in the vertex shader and cross-fades with a
 dither. The distances per preset are `Ranges` in `ModelTrees.cs`; leaves and limbs move with the hole's wind.
 
-The models are **not in git** (about 150 MB), and not in the installer: the app downloads them as a scenery pack
+The models are in git with **Git LFS** (`scenery/trees/<pack>`, several hundred MB; `git lfs pull` fetches them), but not in the installer: the app downloads them as a scenery pack
 (see [Publishing scenery packs](#publishing-scenery-packs)). Until it has, and on the Low preset and the iPad, the
 trees `TreeFactory.cs` builds in code are drawn. Every model sits inside the shape `TreeShape` flies balls past (the build checks it,
 and a test checks the build's copy of the shape), so which tree is drawn changes nothing about play.

@@ -18,7 +18,7 @@ Needs Blender 4.2 or newer (made with 4.5 LTS; `-Blender`, the `BLENDER` variabl
 comes with Blender) and, to finish, Godot on the PATH to bring the files into the project.
 
 The output goes to `src/GrimesGolf.Godot/scenery/trees/<pack>` (about 200 MB of sources, 150 MB as the game ships
-them). It is **not kept in git**: without it, on the Low preset and on the iPad the game draws the trees
+them). It is kept in git with **Git LFS** (see `.gitattributes`; `git lfs pull` fetches it, and the build's working folder `.tmp` is left out). Without it, on the Low preset and on the iPad the game draws the trees
 `TreeFactory.cs` builds in code, as it always did.
 
 Trees built before packs had folders are in `scenery/trees` itself. The game still draws them from there, but

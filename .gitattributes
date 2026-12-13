@@ -9,3 +9,8 @@
 
 # Shell scripts run on a Mac (the iPad build), whatever PC they were checked out on
 *.sh text eol=lf
+
+# The tree packs' models and pictures (tools/trees/build.ps1, several hundred MB) are kept with Git LFS
+src/GrimesGolf.Godot/scenery/trees/**/*.glb filter=lfs diff=lfs merge=lfs -text
+src/GrimesGolf.Godot/scenery/trees/**/*.png filter=lfs diff=lfs merge=lfs -text
+src/GrimesGolf.Godot/scenery/trees/**/*.jpg filter=lfs diff=lfs merge=lfs -text
