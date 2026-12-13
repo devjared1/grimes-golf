@@ -149,18 +149,20 @@ public partial class Main
             string stats;
             Course? c = null;
             Dictionary<TeeColor, IReadOnlyList<Hole>>? teed = null;
+            ShownCard? card = null;
             try
             {
                 c = entry.Load();
-                // (The holes from each set of tees, for the lengths Game Setup shows.)
+                // (The holes from each set of tees, for the lengths Game Setup shows, and the scorecard's names and yardages for them.)
                 teed = Enum.GetValues<TeeColor>().ToDictionary(t => t, t => TeeBoxes.Play(c, t).Holes);
+                card = c.Card?.Value;
                 stats = CourseSummary.Of(c).ToString();
             }
             catch (Exception ex) { stats = $"Couldn't load: {ex.Message}"; }
             Post(() =>
             {
                 _hud.MainMenu.SetCourseStats(index, stats);
-                if (c != null) _hud.MainMenu.SetCourseHoles(index, c.Holes, CourseAltitudeUnits(c) / Units.FeetToWorld, teed);
+                if (c != null) _hud.MainMenu.SetCourseHoles(index, c.Holes, CourseAltitudeUnits(c) / Units.FeetToWorld, teed, card);
             });
         });
     }

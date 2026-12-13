@@ -9,8 +9,9 @@ namespace GrimesGolf.Core.Course;
 /// <summary>
 /// A course's published scorecard, as OpenGolfAPI has it (hole-by-hole par and yardage per tee, the tees' ratings and
 /// slopes), saved beside the course as <see cref="FileName"/> so nothing needs the API again. It checks the import
-/// (<see cref="ScorecardCheck"/>); the game doesn't play from it, and it isn't part of the course's fingerprint (that
-/// is worked out from the loaded holes, which never read it).
+/// (<see cref="ScorecardCheck"/>), and the game shows its tee yardages, ratings and slopes where it fits the course
+/// (<see cref="ShownCard"/>; a published course carries a copy in its <c>course.json</c>). The game doesn't play from
+/// it, and it isn't part of the course's fingerprint (that is worked out from the loaded holes, which never read it).
 /// </summary>
 /// <param name="Source">Where it came from ("OpenGolfAPI").</param>
 /// <param name="SourceId">The course's id there.</param>
@@ -33,7 +34,9 @@ public sealed record Scorecard(
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new JsonStringEnumConverter<MatchConfidence>() },
+        // (The game reads it too, the iPad's included: see CoreJsonContext.)
+        TypeInfoResolver = Storage.CoreJsonContext.Resolver,
     };
 
     public string ToJson() => JsonSerializer.Serialize(this, Options);
@@ -43,7 +46,14 @@ public sealed record Scorecard(
     {
         try
         {
-            return JsonSerializer.Deserialize<Scorecard>(json, Options) ?? throw new InvalidDataException("It's empty.");
+            var card = JsonSerializer.Deserialize<Scorecard>(json, Options) ?? throw new InvalidDataException("It's empty.");
+            // (Lists left out read as empty: the game reads a copy that came off the internet, in a downloaded course.)
+            return card with
+            {
+                Tees = card.Tees ?? [],
+                Holes = (card.Holes ?? []).Select(h => h.Yards == null ? h with { Yards = new Dictionary<string, int>() } : h).ToList(),
+                Climate = card.Climate ?? [],
+            };
         }
         catch (JsonException ex)
         {
@@ -376,6 +386,9 @@ public static class ScorecardCheck
         return new Report(rows.OrderBy(r => r.Number).ToList(), ours.Count, card.Holes.Count, ours.Count == 0 ? null : ours.Sum(o => o.Par), cardPar, back,
             shift, doubtful);
     }
+
+    /// <summary>Whether our length (yd) is off the card's: by more than <see cref="LengthYards"/> and <see cref="LengthShare"/> of it.</summary>
+    public static bool IsOff(double ours, int card) => Off(ours, card);
 
     private static bool Off(double ours, int card) => Math.Abs(ours - card) > Math.Max(LengthYards, LengthShare * card);
 

@@ -37,7 +37,11 @@ public partial class MainMenu
     private readonly Dictionary<int, double> _altitudeFeet = new();
     /// <summary>Each loaded course's holes as played from each set of tees.</summary>
     private readonly Dictionary<int, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>> _teed = new();
+    /// <summary>Each loaded course's scorecard as the game shows it, where it has one that fits (<see cref="ShownCard"/>).</summary>
+    private readonly Dictionary<int, ShownCard> _courseCards = new();
     private List<(TeeColor Value, Button Button)> _teeButtons = new();
+    /// <summary>The tee buttons' tooltips as built (a course's card adds to them).</summary>
+    private readonly Dictionary<TeeColor, string> _teeTips = new();
     private readonly Dictionary<GameType, Button> _typeButtons = new();
     private Button _courseAltitude = null!;
     /// <summary>Puts every row's buttons back to match <see cref="_setup"/>.</summary>
@@ -71,6 +75,7 @@ public partial class MainMenu
                 TeeColor.Red => "The forward tees: about 20% shorter than the blue ones",
                 _ => "The back tees: the course at its full length",
             });
+        foreach (var (t, b) in _teeButtons) _teeTips[t] = b.TooltipText;
         _holesNote = Note(v);
 
         v.AddChild(new HSeparator());
@@ -321,26 +326,39 @@ public partial class MainMenu
         if (_holes.TryGetValue(_selected, out var all))
         {
             var teed = _teed.GetValueOrDefault(_selected);
+            var card = _courseCards.GetValueOrDefault(_selected);
             var holes = _setup.Pick(teed?.GetValueOrDefault(_setup.Tees) ?? all);
-            // Each tee button says how long these holes are from there.
+            // How long holes are from a set of tees: the course's scorecard where it has the yardage, else as measured.
+            double Yards(TeeColor tees, IEnumerable<Hole> from) => card?.Yards(tees, from) ?? from.Sum(h => h.LengthYards);
+            // Each tee button says how long these holes are from there, under the name the scorecard gives those tees.
             foreach (var (color, button) in _teeButtons)
-                button.Text = teed?.GetValueOrDefault(color) is { } from ? $"{color}  {_setup.Pick(from).Sum(h => h.LengthYards):#,0} yd" : color.ToString();
+            {
+                var named = card?.For(color);
+                string name = named?.Name ?? color.ToString();
+                button.Text = teed?.GetValueOrDefault(color) is { } from ? $"{name}  {Yards(color, _setup.Pick(from)):#,0} yd" : name;
+                button.TooltipText = named == null ? _teeTips.GetValueOrDefault(color, "")
+                    : $"The scorecard's {named.Name} tees{(named.RatingText.Length > 0 ? $" ({named.RatingText})" : "")}. {_teeTips.GetValueOrDefault(color, "")}";
+            }
             string which = holes.Count == all.Count ? "" : holes.Count <= 6 ? $" ({string.Join(", ", holes.Select(h => h.Number))})" : $" ({holes[0].Number}-{holes[^1].Number})";
-            _holesNote.Text = $"{holes.Count} hole{(holes.Count == 1 ? "" : "s")}{which}  ·  Par {holes.Sum(h => h.Par)}  ·  {holes.Sum(h => h.LengthYards):#,0} yd";
+            _holesNote.Text = $"{holes.Count} hole{(holes.Count == 1 ? "" : "s")}{which}  ·  Par {holes.Sum(h => h.Par)}  ·  {Yards(_setup.Tees, holes):#,0} yd";
+            // The chosen tees' rating and slope, and the credit the scorecard's numbers need wherever they're shown.
+            if (card != null)
+                _holesNote.Text += (card.For(_setup.Tees)?.RatingText is { Length: > 0 } rating ? $"  ·  {rating}" : "") + $"\n{card.CreditLine}";
         }
         else
         {
             _holesNote.Text = "Loading the course…";
-            foreach (var (color, button) in _teeButtons) button.Text = color.ToString();
+            foreach (var (color, button) in _teeButtons) { button.Text = color.ToString(); button.TooltipText = _teeTips.GetValueOrDefault(color, ""); }
         }
         _courseAltitude.Text = _altitudeFeet.TryGetValue(_selected, out var ft) ? $"Course ({ft:#,0} ft)" : "Course";
     }
 
-    /// <summary>A course's holes and height above sea level (ft), once it's loaded, for Game Setup.</summary>
-    public void SetCourseHoles(int index, IReadOnlyList<Hole> holes, double altitudeFeet, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>? teed = null)
+    /// <summary>A course's holes and height above sea level (ft), once it's loaded, for Game Setup; and its scorecard as the game shows it, if any.</summary>
+    public void SetCourseHoles(int index, IReadOnlyList<Hole> holes, double altitudeFeet, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>? teed = null, ShownCard? card = null)
     {
         _holes[index] = holes;
         if (teed != null) _teed[index] = teed; else _teed.Remove(index);
+        if (card != null) _courseCards[index] = card; else _courseCards.Remove(index);
         _altitudeFeet[index] = altitudeFeet;
         if (index == _selected && OnSubPage) RefreshSetupNotes();
         if (index == _pinCourse && _pinLeft.Visible) RefreshPinHoles();

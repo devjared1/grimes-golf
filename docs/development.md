@@ -282,8 +282,50 @@ dotnet run --project src/GrimesGolf.CourseTool -- scorecard --all courses --repo
   allows 500 requests a day without a key; the run stops asking with a few left, and running it again the next day
   carries on where it stopped.
 
-`scorecard.json` is for the tools: the game doesn't read it, it isn't in the published zip (older builds refuse a zip
-with files they don't know), and it isn't part of the course's fingerprint (that is worked out from the loaded holes).
+#### The scorecard in the game
+
+The game shows a course's card where it fits (`ShownCard.cs` in Core): its tee names, yardages, course rating and
+slope. Our own measured lengths stay the fallback everywhere.
+
+- **Which cards.** Only one matched surely (high or medium, or chosen with `--id`), with holes, that doesn't look like
+  another course (`Doubtful` in the check) and isn't numbered from another hole. `scorecard <folder>` ends with what the
+  game shows from the card, and `--all`'s summary counts them (in December 2026: 330 of the 409 cards, 192 with all
+  three of our tees fitted).
+- **Which tees.** Each of our tees (blue, white, red), from the back, takes the card's tee set whose yardages are
+  typically (the median over the holes) within 8% of ours from that tee, the best fit first, a set named like ours where
+  it fits nearly as well, each set once. Its name and rating go with it (the men's rating where a set is rated for
+  both). Then each hole shows the set's yardage where it agrees with ours from that tee (off past 30 yd and 10%, as the
+  check counts it); a hole it doesn't agree on, and tees nothing fits, show our length.
+- **Where.** Game Setup's tee buttons carry the card's names and yardages, with the chosen tees' rating and slope and
+  the credit under them; the hole card and the flyover line show the card's yardage for the hole; the scorecard has a
+  yardage row named for the tees played, with their rating and slope and the credit under it; and the hole card's
+  credits line adds "Yardages, rating and slope © OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI". The course
+  list's tiles keep our lengths (they're read from the map alone, for hundreds of courses).
+- **Where it's read from.** `scorecard.json` beside the course if there is one, else the copy in the course's
+  `course.json` under `scorecard` (what a downloaded course has: see below). It's worked out when first asked for
+  (`Course.Card`), on the loading screen's worker thread.
+- **Play.** None of it changes play: the holes are played from where they're mapped, and neither the file nor the copy
+  in `course.json` is part of the course's fingerprint (`ScorecardTests` checks both).
+
+#### Course zips and older versions of the app
+
+Every version of the app up to this one refuses a course zip holding any file but the six it knows (`course.json`,
+`map.osm`, `ground.dem`, `trees.csv.gz`, `horizon.dem`, `horizon.cover`), and the catalog has no "needs app version"
+field per course: its `format` is for the whole catalog, and raising it takes Get More Courses away from every older
+app. So a new file in a zip breaks downloading that course for everyone who hasn't updated. Instead:
+
+- **The card rides in `course.json`.** Every version reads the manifest by the keys it knows and passes over the rest
+  (as it does `landmarks`), so `publish-courses.ps1` (`CourseStore.Publish`) writes the card into the zipped
+  `course.json` under `scorecard`, only for a card the game would show. Any app can download such a zip; older ones
+  just don't show the card. `scorecard.json` itself never goes in the zip, and the local `course.json` isn't changed
+  (`make-course.ps1` rewrites it each time; `scorecard.json` beside it survives a remake).
+- **To get the card to players,** raise the course's version (make it again, or raise `version` in its `course.json`)
+  and publish: a course at the same version as the live one keeps the live zip.
+- **From this version on, the app passes over files it doesn't know** in a zip instead of refusing it (only the six
+  names are ever written, so nothing can land outside the folder). That makes a new optional file possible later, but
+  only once the apps that refuse are gone: until then, put anything new in `course.json`. A file a course can't be
+  played without must never be added this way, as an app that passes over it would play the course without it; that
+  needs the catalog's `format` raised (or a new catalog file) so older apps don't offer the course at all.
 
 ### Publishing scenery packs
 

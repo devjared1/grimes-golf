@@ -292,7 +292,7 @@ public partial class Main
             catch (Exception ex) { problem = $"Couldn't load {entry.Name}: {ex.Message}"; return; }
             _course?.QueueFree();
             _course = null;
-            _hud.SetCredit(_courseDef.Credit);
+            _hud.SetCredit(ShownCard.CreditOf(_courseDef));
             var holes = config.HoleNumbers.Length > 0
                 ? config.HoleNumbers.Select(n => _courseDef.Holes.FirstOrDefault(h => h.Number == n)).OfType<Hole>().ToList()
                 : config.Setup.Pick(_courseDef.Holes);

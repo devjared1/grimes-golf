@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using Godot;
 using GrimesGolf.Core;
 using GrimesGolf.Core.Audio;
@@ -143,8 +143,11 @@ public partial class Main
         }
         _course?.QueueFree();
         _course = null;
-        _hud.SetCredit(_courseDef.Credit);
+        // (The scorecard's credit joins the map's wherever its yardages are shown.)
+        _hud.SetCredit(ShownCard.CreditOf(_courseDef));
         Log($"{_courseDef.Name}: {_courseDef.Holes.Count} holes, par {_courseDef.Holes.Sum(h => h.Par)}, {_courseDef.Holes.Sum(h => h.LengthYards):0} yd from the {_courseDef.Tees.ToString().ToLowerInvariant()} tees.");
+        if (_courseDef.Card?.Value?.For(_courseDef.Tees) is { } cardTees)
+            Log($"  On its scorecard: the {cardTees.Name} tees, {_courseDef.Card.Value.Yards(_courseDef.Tees, _courseDef.Holes):#,0} yd{(cardTees.RatingText.Length > 0 ? ", " + cardTees.RatingText.ToLowerInvariant() : "")}.");
         foreach (var note in _courseDef.Notes) Log("  " + note);
 
         if (saved != null)
@@ -231,7 +234,8 @@ public partial class Main
         try
         {
             await NextFrames(2);   // the screen is drawn before the work starts
-            try { await Task.Run(entry.Load); }
+            // (With the course's scorecard, which takes the holes from every set of tees to fit.)
+            try { await Task.Run(() => entry.Load().Card?.Value); }
             catch (Exception) { /* LoadCourse tries again and reports it */ }
             _hud.Loading.SetStep("Building the course…");
             await NextFrames(2);
@@ -329,7 +333,7 @@ public partial class Main
     {
         var route = hole.Route is { Count: >= 2 } r ? r : new[] { hole.Tee, hole.TeeAim, hole.Pin };
         _camera.Flyover(route.Select(p => BallAt(p)).ToList());
-        _hud.SetHint($"Hole {hole.Number}  ·  Par {hole.Par}  ·  {hole.LengthYards:0} yd      Space to skip");
+        _hud.SetHint($"Hole {hole.Number}  ·  Par {hole.Par}  ·  {ShownCard.YardsOf(_courseDef!, hole):0} yd      Space to skip");
     }
 
     // ---- next hole by itself -----------------------------------------------------------------
@@ -669,14 +673,19 @@ public partial class Main
             scoreNote = round.Holed && !round.PickedUp ? HoleRound.ScoreName(round.Strokes, hole.Par) : thru == 0 ? "" : $"thru {thru}";
             if (match.Teams) scoreNote = scoreNote.Length == 0 ? "team" : $"team, {scoreNote}";
         }
-        _hud.SetHoleCard(hole.Number, hole.Name, hole.Par, hole.LengthYards, stroke, score, scoreNote);
+        _hud.SetHoleCard(hole.Number, hole.Name, hole.Par, ShownCard.YardsOf(_courseDef!, hole), stroke, score, scoreNote);
         _hud.SetActivePlayer(golfer.Name, UiTheme.PlayerColor(match.Turn), several);
         _hud.SetTurn(several && !match.HoleComplete ? golfer.Name : null, UiTheme.PlayerColor(match.Turn), several ? Standings(match) : "");
         _hud.SetLeaderboard(match.Type == GameType.MatchPlay ? match.MatchText() : "Leaderboard", LeaderboardRows(match));
         var mulliganFor = match.LastToPlay is { } lp ? match.Rounds[lp] : round;
         _hud.SetMulligans(match.Rules.Mulligans, mulliganFor.MulligansLeft, match.CanMulligan && _outcome == null);
-        _hud.SetScorecard($"{_courseDef!.Name}  ·  {GameSetup.Name(match.Type)}", match.Holes.Select(h => h.Number).ToList(),
-            match.Holes.Select(h => h.Par).ToList(), ScorecardRows(match), match.HoleIndex);
+        // The yardage row is from the tees played, under the scorecard's name for them (with their rating and slope, and its credit) where it has them.
+        var card = _courseDef!.Card?.Value;
+        var cardTees = card?.For(_courseDef.Tees);
+        _hud.SetScorecard($"{_courseDef.Name}  ·  {GameSetup.Name(match.Type)}", match.Holes.Select(h => h.Number).ToList(),
+            match.Holes.Select(h => h.Par).ToList(), ScorecardRows(match), match.HoleIndex,
+            cardTees?.Name ?? _courseDef.Tees.ToString(), match.Holes.Select(h => (int)Math.Round(ShownCard.YardsOf(_courseDef, h))).ToList(),
+            card == null ? "" : string.Join("  ·  ", new[] { cardTees == null ? "" : $"{cardTees.Name} tees", cardTees?.RatingText ?? "", card.CreditLine }.Where(s => s.Length > 0)));
         SaveRound();
     }
 
@@ -996,6 +1005,6 @@ public partial class Main
         _online?.LocalAim(_aimHeading, _hud.ClubCode, _hud.Shot.Power);
     }
 
-    private static string HoleTitle(Hole h) =>
-        string.Join(" · ", new[] { $"Hole {h.Number}", h.Name, $"Par {h.Par}", $"{h.LengthYards:0} yd" }.Where(s => s.Length > 0));
+    private string HoleTitle(Hole h) =>
+        string.Join(" · ", new[] { $"Hole {h.Number}", h.Name, $"Par {h.Par}", $"{(_courseDef == null ? h.LengthYards : ShownCard.YardsOf(_courseDef, h)):0} yd" }.Where(s => s.Length > 0));
 }

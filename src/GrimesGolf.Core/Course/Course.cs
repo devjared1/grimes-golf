@@ -157,6 +157,12 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// <summary>Attribution to show for the map data, if any.</summary>
     public string? Credit { get; init; }
 
+    /// <summary>
+    /// What the game shows from the course's published scorecard (worked out the first time it's asked for; its value
+    /// is null if the course has no card, or none that fits it). Not used by play, and no part of the fingerprint.
+    /// </summary>
+    public Lazy<ShownCard?>? Card { get; init; }
+
     /// <summary>Problems found while importing (and how they were handled).</summary>
     public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
 }

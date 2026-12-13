@@ -235,6 +235,15 @@ public sealed class ScorecardTests
             string before = CourseFingerprint.Of(CoursePack.Read(folder).Load());
             File.WriteAllText(Path.Combine(folder, Scorecard.FileName), Card().ToJson());
             Assert.Equal(before, CourseFingerprint.Of(CoursePack.Read(folder).Load()));
+            // Nor is the copy a published course carries in its course.json.
+            string manifest = Path.Combine(folder, CoursePack.ManifestFile);
+            var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
+            json[CoursePack.CardKey] = System.Text.Json.Nodes.JsonNode.Parse(Card().ToJson());
+            File.WriteAllText(manifest, json.ToJsonString());
+            File.Delete(Path.Combine(folder, Scorecard.FileName));
+            var pack = CoursePack.Read(folder);
+            Assert.Equal("abc-123", pack.LoadScorecard()!.SourceId);
+            Assert.Equal(before, CourseFingerprint.Of(pack.Load()));
         }
         finally
         {

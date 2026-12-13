@@ -165,12 +165,67 @@ public sealed class CourseStoreTests : IDisposable
     [InlineData("../evil.txt")]
     [InlineData("subfolder/map.osm")]
     [InlineData("evil.dll")]
-    public async Task AZipWithAnythingUnexpectedIsRefused(string name)
+    public async Task AZipOfNothingButUnexpectedFilesIsRefused(string name)
     {
         var entry = ServeZip("test-course", 1, (name, Encoding.UTF8.GetBytes("x")));
         await Assert.ThrowsAsync<InvalidDataException>(() => NewStore().Install(entry));
         Assert.False(File.Exists(Path.Combine(_root, "evil.txt")));
         Assert.False(NewStore().Has("test-course"));
+    }
+
+    [Fact]
+    public async Task FilesAZipHoldsForANewerAppArePassedOver()
+    {
+        var pack = MakePack("test-course", 1);
+        byte[] F(string file) => File.ReadAllBytes(Path.Combine(pack.Folder, file));
+        var entry = ServeZip("test-course", 1, (CoursePack.ManifestFile, F(CoursePack.ManifestFile)), (CoursePack.MapFile, F(CoursePack.MapFile)),
+            (Scorecard.FileName, Encoding.UTF8.GetBytes("{}")), ("future.bin", new byte[] { 1, 2, 3 }), ("sub/../../evil.txt", Encoding.UTF8.GetBytes("x")));
+        await NewStore().Install(entry);
+        Assert.Equal(new[] { CoursePack.ManifestFile, CoursePack.MapFile }.Order(), Directory.GetFiles(Path.Combine(Store, "test-course")).Select(Path.GetFileName).Order());
+        Assert.False(File.Exists(Path.Combine(_root, "evil.txt")));
+    }
+
+    /// <summary>A scorecard that fits a course: its holes' pars, and their lengths as the back tees' yardages.</summary>
+    private static Scorecard CardFor(CourseDef course, MatchConfidence confidence = MatchConfidence.High) =>
+        new(Scorecard.OpenGolfApi, "x", "2026-12-12T10:00:00Z", Scorecard.OpenGolfApiCredit, new ScorecardMatchInfo(confidence, 1, 0.2, "name and place"),
+            "Deer Run", null, null, 0, 0, null, null, null, null, [new ScorecardTee("Black", "black", "Male", 71.0, 125, null, null)],
+            course.Holes.Select(h => new ScorecardHole(h.Number, h.Par, null, new Dictionary<string, int> { ["black"] = (int)Math.Round(h.LengthYards) })).ToList(), []);
+
+    [Fact]
+    public async Task APublishedCourseCarriesItsScorecardInItsManifest()
+    {
+        var pack = MakePack("test-course", 1);
+        var course = pack.Load();
+        File.WriteAllText(Path.Combine(pack.Folder, Scorecard.FileName), CardFor(course).ToJson());
+        var entry = Serve(pack);
+
+        // Only the files every version of the app takes go in the zip: the card rides in course.json, whose keys an
+        // older app passes over if it doesn't know them.
+        string[] older = { "course.json", "map.osm", "ground.dem", "trees.csv.gz", "horizon.dem", "horizon.cover" };
+        using (var zip = new ZipArchive(new MemoryStream(_served[entry.File])))
+            Assert.All(zip.Entries, e => Assert.Contains(e.FullName, older));
+
+        await NewStore().Install(entry);
+        string installed = Path.Combine(Store, "test-course");
+        Assert.False(File.Exists(Path.Combine(installed, Scorecard.FileName)));
+        var again = CoursePack.Read(installed);
+        Assert.NotEqual("", again.CardText);
+        var shown = again.Load().Card!.Value!;
+        Assert.Equal("Black", shown.For(TeeColor.Blue)!.Name);
+        Assert.Equal("Rating 71.0 · Slope 125", shown.For(TeeColor.Blue)!.RatingText);
+        // The card changes nothing about how the course plays.
+        Assert.Equal(CourseFingerprint.Of(course), CourseFingerprint.Of(again.Load()));
+    }
+
+    [Fact]
+    public void A_scorecard_the_game_wouldnt_show_isnt_published()
+    {
+        var pack = MakePack("test-course", 1);
+        var course = pack.Load();
+        Assert.Null(CourseStore.ManifestWithCard(pack, course));
+        File.WriteAllText(Path.Combine(pack.Folder, Scorecard.FileName), CardFor(course, MatchConfidence.Low).ToJson());
+        Assert.Null(CourseStore.ManifestWithCard(pack, course));
+        Assert.Null(CoursePack.Read(pack.Folder).Load().Card!.Value);
     }
 
     [Fact]

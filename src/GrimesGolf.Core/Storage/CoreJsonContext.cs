@@ -19,6 +19,7 @@ namespace GrimesGolf.Core.Storage;
 [JsonSerializable(typeof(OpenConnectMessage))]
 [JsonSerializable(typeof(OpenConnectResponse))]
 [JsonSerializable(typeof(CourseCatalog.Document))]
+[JsonSerializable(typeof(Scorecard))]
 // (Two nested types share a name, so each is given its own.)
 [JsonSerializable(typeof(SavedRound.Position), TypeInfoPropertyName = "SavedRoundPosition")]
 [JsonSerializable(typeof(MatchSnapshot.Position), TypeInfoPropertyName = "MatchSnapshotPosition")]

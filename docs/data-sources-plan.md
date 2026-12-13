@@ -10,7 +10,7 @@ NOAA Digital Coast and SatlasPretrain. This is what the course tools take from e
 | **OpenStreetMap** | Yes, the backbone | Every hole's layout: tees, fairways, greens, bunkers, water, cart paths, woods, buildings (`map.osm`, by Overpass: `find-course.ps1`, `overpass-local.ps1`) |
 | **USGS 3DEP** | Yes, twice | Ground elevation (`fetch-elevation.ps1` → `ground.dem`; lidar-grade about 1 m where flown) and the trees (`fetch-canopy.py`: canopy height from the lidar point clouds → `trees.csv.gz`). Also the land around in Alaska (`fetch-horizon.ps1`) |
 | **NOAA Digital Coast** | One product | C-CAP land cover is the land around in Hawaii (`fetch-horizon.ps1 -Source hawaii`, `GeoRaster.Cover.FromCcap`). Nothing else from Digital Coast |
-| **OpenGolfAPI** | For checking | Each course's published scorecard (`scorecard.json`, by `CourseTool scorecard`), to check the import (D1) |
+| **OpenGolfAPI** | For checking, and shown | Each course's published scorecard (`scorecard.json`, by `CourseTool scorecard`), to check the import, and its tee names, yardages, ratings and slopes in the game where it fits (D1) |
 | **USDA NAIP** | No | |
 | **SatlasPretrain** | No | |
 
@@ -78,9 +78,14 @@ courses is `docs/scorecard-check.md`:
 - Hole lengths agree well where the card is right: ours are 3 yd shorter than the back tees on the median, 17 yd apart
   on average.
 
-Not done yet: reading the card's tee yardages and rating/slope into the game. The game could show them, but the
-published course zip only takes the files older builds know (they refuse one with a file they don't), so it waits for
-a change to the zip's file list; it never goes into the fingerprint either way. Climate normals are saved in
+The game now shows the card where it fits (items 3 and 4; see "The scorecard in the game" in `docs/development.md`):
+330 of the 409 cards pass (matched surely, not doubtful, numbered as ours), and each of our blue, white and red tees
+takes the card's tee set that fits it, with its name, rating and slope, and its yardage on each hole where it agrees
+with ours. It shows on Game Setup's tee buttons, the hole card and the scorecard, with the credit. The published zip
+couldn't take `scorecard.json` (every app so far refuses a zip with a file it doesn't know, and the catalog has no
+per-course minimum app version), so a published course carries the card in its `course.json` under `scorecard`,
+which every version passes over if it doesn't know it; no zip change was needed. The app now also passes over unknown
+files in a zip rather than refusing it, for later. Neither the file nor the copy is in the fingerprint. Climate normals are saved in
 `scorecard.json` for when weather follows the place. OpenGolfAPI allows 500 requests a day without a key: the run
 took about 470 (one state list per state, then one card per course), so a full refresh from nothing is a day's
 allowance.

@@ -23,9 +23,19 @@ namespace GrimesGolf.Core.Course;
 /// The manifest's <c>region</c> ("lowcountry"), for a course that shouldn't look like where it is; without one the
 /// region is worked out from the course's latitude and longitude (<see cref="Regions.Of"/>).
 /// </param>
+/// <param name="CardText">
+/// The manifest's <c>scorecard</c>, as written: the copy of the course's <see cref="Scorecard"/> a published course
+/// carries (see <see cref="LoadScorecard"/>), or "".
+/// </param>
 public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version, string SceneryList = "", string Landmarks = "",
-    int Part = 0, string Layout = "", string RegionName = "")
+    int Part = 0, string Layout = "", string RegionName = "", string CardText = "")
 {
+    /// <summary>
+    /// The key in <c>course.json</c> a published course carries its scorecard under. Every version of the app reads the
+    /// manifest by the keys it knows and passes over the rest, so one from before this key reads the course as before.
+    /// </summary>
+    public const string CardKey = "scorecard";
+
     /// <summary>The name players see: the course's, and which of its 18s this is if it's one of two.</summary>
     public string ShownName => Part == 0 || Layout.Length == 0 ? Name : $"{Name}: {Layout}";
 
@@ -70,8 +80,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
             // (The course's own scenery, as written: see CourseLandmarks.)
             string landmarks = root.TryGetProperty("landmarks", out var marks) && marks.ValueKind == JsonValueKind.Object ? marks.GetRawText() : "";
             int part = root.TryGetProperty("part", out var p) && p.TryGetInt32(out int which) && which > 0 ? which : 0;
+            string card = root.TryGetProperty(CardKey, out var c) && c.ValueKind == JsonValueKind.Object ? c.GetRawText() : "";
             return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version, string.Join(",", scenery), landmarks,
-                part, part == 0 ? "" : Text("layout") ?? $"Course {part}", Text("region") ?? "");
+                part, part == 0 ? "" : Text("layout") ?? $"Course {part}", Text("region") ?? "", card);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -109,13 +120,40 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         if (ground && course.Terrain is { } terrain && course.Frame is { } where && horizon.Value is { } land
             && SeaSheet.Find(land, where, terrain, course.TeePads) is { } sea)
             course = course with { Holes = course.Holes.Select(h => h with { Sea = sea }).ToList() };
-        return course with
+        var built = course with
         {
             Region = region,
             Credit = HorizonCredit() is { } landCredit ? (course.Credit is { } mapCredit ? $"{mapCredit}\n{landCredit}" : landCredit) : course.Credit,
             Horizon = horizon,
             Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(LandmarksSource?.Invoke(Id) ?? Landmarks, frame) : CourseLandmarks.None,
         };
+        // (Worked out when first asked for: the course list reads hundreds of courses and shows none of it.)
+        return built with { Card = new Lazy<ShownCard?>(() => LoadCard(built)) };
+    }
+
+    /// <summary>
+    /// The course's scorecard: <c>scorecard.json</c> beside it (where <c>CourseTool scorecard</c> saves it), else the
+    /// copy in its manifest (a downloaded course has only that); null if there's neither, or it can't be read.
+    /// </summary>
+    public Scorecard? LoadScorecard()
+    {
+        try
+        {
+            string file = Path.Combine(Folder, Scorecard.FileName);
+            if (File.Exists(file)) return Scorecard.Parse(File.ReadAllText(file));
+            return CardText.Length > 0 ? Scorecard.Parse(CardText) : null;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>What the game shows from the course's scorecard (<see cref="ShownCard"/>). Never throws: a course never fails to load over its card.</summary>
+    private ShownCard? LoadCard(Course course)
+    {
+        try { return ShownCard.For(LoadScorecard(), course); }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or ArgumentException or KeyNotFoundException) { return null; }
     }
 
     /// <summary>

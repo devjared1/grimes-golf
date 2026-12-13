@@ -25,8 +25,11 @@ hole's name, after the map's (it is stored in `horizon.cover`):
 
 The course tools' import check (`CourseTool scorecard`, see `docs/development.md`) compares each course with its
 published scorecard from [OpenGolfAPI](https://opengolfapi.org): "© OpenStreetMap contributors (ODbL 1.0) via
-OpenGolfAPI". It's saved beside the course as `scorecard.json`, with that credit in it; the game doesn't read it or
-ship it.
+OpenGolfAPI". It's saved beside the course as `scorecard.json`, with that credit in it. Where the card fits the course
+(matched surely, and looking like it), the game shows its tee names, yardages, ratings and slopes (Game Setup's tees,
+the hole card and the scorecard), with the line "Yardages, rating and slope © OpenStreetMap contributors (ODbL 1.0)
+via OpenGolfAPI" beside them and in the course's credits on the hole card; a published course carries a copy of the
+card in its `course.json`. The game never plays from it.
 
 A course with a sea beside it also keeps the coast as a surveyed line in its `horizon.cover` (fetched by
 `CourseTool shore`; see `Shore.cs`), which puts the sea's edge where the shore is:

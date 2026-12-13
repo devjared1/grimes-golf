@@ -75,7 +75,11 @@ static class Scorecards
     }
 
     /// <summary>What happened to one course: its match (or why there's none), and the check if there's a scorecard.</summary>
-    sealed record Result(string Id, string Title, ScorecardMatch.Result? Match, Scorecard? Card, ScorecardCheck.Report? Check, string? Note, string? Error);
+    sealed record Result(string Id, string Title, ScorecardMatch.Result? Match, Scorecard? Card, ScorecardCheck.Report? Check, string? Note, string? Error)
+    {
+        /// <summary>What the game shows from the card (null if nothing: see <see cref="ShownCard"/>).</summary>
+        public ShownCard? Shown { get; init; }
+    }
 
     static Result One(string folder, string? givenId, bool rematch, bool matchOnly, bool tryRunnerUp, OpenGolfApi api, Dictionary<string, string> lists)
     {
@@ -147,7 +151,7 @@ static class Scorecards
                     File.WriteAllText(saved, card.ToJson());
                 }
             }
-            return new Result(pack.Id, pack.Title, match, card, check, note, null);
+            return new Result(pack.Id, pack.Title, match, card, check, note, null) { Shown = card == null ? null : ShownCard.For(card, course) };
         }
         catch (QuotaException ex)
         {
@@ -227,6 +231,10 @@ static class Scorecards
             Console.WriteLine($"  Hole {h.Number,2}: par {h.Par?.ToString() ?? "-"}/{h.CardPar?.ToString() ?? "-"}  {(h.Yards is { } y ? $"{y,4:0}" : "   -")}/{h.CardYards?.ToString() ?? "-",-4} yd   {tees}{(flags.Count > 0 ? "   <-- " + string.Join("; ", flags) : "")}");
         }
         Console.WriteLine("  (Lengths are ours/the card's; for each tee on the card, its yardage/the nearest of our mapped tees.)");
+        if (r.Shown == null) Console.WriteLine("  The game shows nothing from this card (not matched surely, or it doesn't fit the course).");
+        else
+            foreach (var (color, t) in r.Shown.Tees)
+                Console.WriteLine($"  The game shows our {color.ToString().ToLowerInvariant()} tees as the card's {t.Name} ({t.Key}): yardages on {t.Holes.Count} holes{(t.RatingText.Length > 0 ? ", " + t.RatingText.ToLowerInvariant() : "")}");
     }
 
     static string Summary(IReadOnlyList<Result> results, OpenGolfApi api)
@@ -259,6 +267,8 @@ static class Scorecards
         sb.AppendLine($"- Disagree on par on at least one hole: {parOff.Count} ({parOff.Sum(r => r.Check!.ParMismatches)} holes)");
         sb.AppendLine($"- With holes probably out of order: {withHoles.Count(r => r.Check!.OutOfOrder > 0 || r.Check.Shift != null)}");
         sb.AppendLine($"- With a different number of holes from the card: {withHoles.Count(r => r.Check!.OurHoles != r.Check.CardHoles)}");
+        var shown = checkedOnes.Where(r => r.Shown != null).ToList();
+        sb.AppendLine($"- Whose card the game shows (tee yardages, rating and slope): {shown.Count}; with all three of our tees fitted to the card's: {shown.Count(r => r.Shown!.Tees.Count == 3)}");
         var diffs = withHoles.SelectMany(r => r.Check!.Holes).Where(h => h.Difference != null).Select(h => h.Difference!.Value).ToList();
         if (diffs.Count > 0)
             sb.AppendLine($"- Hole lengths, ours minus the card's back tees, over {diffs.Count} holes: median {Signed(Median(diffs))} yd, mean |difference| {diffs.Average(Math.Abs):0} yd; off by more than the allowance: {withHoles.Sum(r => r.Check!.LengthsOff)} holes");
