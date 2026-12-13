@@ -12,6 +12,9 @@ public sealed record FlightResult(
 {
     /// <summary>The point on the path where the ball hit a tree, if it did.</summary>
     public int? TreeHitIndex { get; init; }
+
+    /// <summary>What it hit at <see cref="TreeHitIndex"/> was a prop (a grandstand, a tower), not a tree: it sounds like one.</summary>
+    public bool PropHit { get; init; }
 }
 
 /// <summary>

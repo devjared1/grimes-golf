@@ -4,7 +4,7 @@ using Xunit;
 
 namespace GrimesGolf.Tests;
 
-/// <summary>The land around a course (scenery only): its files, and that they change nothing about how the course plays.</summary>
+/// <summary>The land around a course: its files, and that they change nothing about how the course plays but by its sea.</summary>
 public sealed class HorizonTests : IDisposable
 {
     /// <summary>Deer Run as it plays (see <see cref="CourseFingerprint"/>). Scenery must never change this: PCs compare it before an online round.</summary>
@@ -142,6 +142,14 @@ public sealed class HorizonTests : IDisposable
         Assert.Equal(-456, q.Z, 6);
     }
 
+    /// <remarks>
+    /// With one exception: the sea. Where the land around has open water that the game draws over the course's own
+    /// ground (<see cref="SeaSheet"/>), that ground is water to the ball, since a ball that goes where the player sees
+    /// the sea must splash, not roll on along the bed under it. So a course with a sea plays by its horizon files, and
+    /// its fingerprint holds the sea (<see cref="CourseFingerprint"/>; see <see cref="SceneryInPlayTests"/>). Deer Run,
+    /// inland, has none: everything else
+    /// in its land around is scenery, and its fingerprint is the same with it and without.
+    /// </remarks>
     [Fact]
     public void TheLandAroundACourseDoesntChangeHowItPlays()
     {
@@ -149,6 +157,7 @@ public sealed class HorizonTests : IDisposable
         var without = Copy("without", CoursePack.GroundFile, CoursePack.TreesFile).Load();
         Assert.NotNull(with.Horizon!.Value);
         Assert.Null(without.Horizon!.Value);
+        Assert.All(with.Holes, h => Assert.Null(h.Sea));
         Assert.Equal(CourseFingerprint.Of(without), CourseFingerprint.Of(with));
         Assert.Equal(DeerRunFingerprint, CourseFingerprint.Of(with));
     }

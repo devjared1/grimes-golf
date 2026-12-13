@@ -193,9 +193,13 @@ public sealed class PropField
     /// is, <paramref name="away"/> is the way out of the face it went in by (a unit, across the ground) or, when it
     /// came down on top, zero. <paramref name="start"/> is where the shot was played from.
     /// </summary>
-    public bool Meets(P2 flat, double y, P2 start, out P2 away)
+    public bool Meets(P2 flat, double y, P2 start, out P2 away) => Meets(flat, y, start, out away, out _);
+
+    /// <summary>As <see cref="Meets(P2, double, P2, out P2)"/>, saying which prop was met.</summary>
+    public bool Meets(P2 flat, double y, P2 start, out P2 away, out PlacedProp? prop)
     {
         away = default;
+        prop = null;
         foreach (var s in _solids)
         {
             if (flat.DistanceTo(s.Prop.At) > s.Reach) continue;
@@ -203,6 +207,7 @@ public sealed class PropField
             if (up < s.Shape.Bottom || up > s.Shape.Top) continue;
             if (Inside(s, start, ClearOfStart)) continue;
             if (!Inside(s, flat, 0)) continue;
+            prop = s.Prop;
             var (f, r) = s.Prop.Local(flat);
             double df = f - s.Shape.Fwd, dr = r - s.Shape.Right;
             double fromTop = s.Shape.Top - up;
@@ -222,6 +227,29 @@ public sealed class PropField
         }
         return false;
     }
+
+    /// <summary>
+    /// Whether a ball on the ground at <paramref name="p"/> would be inside a prop (within <paramref name="margin"/>
+    /// of one standing on the ground), where it can't be seen or played from: it's dropped clear (<see cref="HoleRound"/>).
+    /// </summary>
+    public bool Covers(P2 p, double margin = 0) => Covering(p, margin) != null;
+
+    /// <summary>The prop a ball on the ground at <paramref name="p"/> would be inside (see <see cref="Covers"/>), or null.</summary>
+    public PlacedProp? Covering(P2 p, double margin = 0)
+    {
+        foreach (var s in _solids)
+            if (s.Shape.Bottom <= 0 && p.DistanceTo(s.Prop.At) <= s.Reach + margin && Inside(s, p, margin)) return s.Prop;
+        return null;
+    }
+
+    /// <summary>What a prop is called in a shot's message ("Off the grandstand").</summary>
+    public static string Name(PropKind kind) => kind switch
+    {
+        PropKind.TvTower => "TV tower",
+        PropKind.CoveredBridge => "covered bridge",
+        PropKind.RopeLine => "rope line",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
 
     private static bool Inside(in Solid s, P2 p, double margin)
     {

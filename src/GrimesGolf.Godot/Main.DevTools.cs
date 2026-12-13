@@ -28,6 +28,11 @@ public partial class Main
         _hud.SetScreenControls(_screenShots);
         _screenshotPath = Arg("--screenshot");
         if (double.TryParse(Arg("--screenshot-delay"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)) _screenshotAt = d;
+        // --shot=mph,launch,direction,spin,axis: the shot --demo-shots and D hit on the course, in place of one sized for it.
+        if (Arg("--shot") is { } shot && shot.Split(',') is { Length: 5 } s)
+            _devShot = new RangeShot(Number(s[0]), Number(s[1]), Number(s[2]), Number(s[3]), Number(s[4]), null, null, IsDemo: true);
+        // --snap-after-shot=2.5: the screenshot this long into the shot (as it lands, say), not once it's over.
+        if (Arg("--snap-after-shot") is { } snap) _snapAfterShot = Number(snap);
         if (int.TryParse(Arg("--demo-shots"), out var n)) _demoShotsLeft = n;
         if (args.Contains("--monitor-drawer")) _hud.ToggleDrawer();
         // --monitor-ui: the layout and status used with a monitor connected (to check how it looks without one).
@@ -206,6 +211,25 @@ public partial class Main
 
     private (string Key, double Value)? _devTune;
     private double[]? _devView;
+    private RangeShot? _devShot;
+    private double? _snapAfterShot;
+    private double _shotClock;
+
+    /// <summary>
+    /// --ball-at=x,z[,aimX,aimZ]: the ball at this course point (its lie whatever the ground is there), aimed at the
+    /// second point if given; with --shot, to hit a chosen shot from a chosen spot (into the sea, at a grandstand).
+    /// </summary>
+    private void PutBallAt(string spec)
+    {
+        if (_match?.Current is not { } round || spec.Split(',') is not { Length: 2 or 4 } v) return;
+        var ball = new P2(Number(v[0]), Number(v[1]));
+        var s = round.Save();
+        round.Restore(s with { Ball = ball, Lie = round.Hole.LieAt(ball), Strokes = Math.Max(s.Strokes, 1) });
+        _player.PlaceBall(RestingBall(round));
+        PrepareNextShot(snapCamera: true);
+        if (v.Length == 4) { _aimHeading = HoleRound.Heading(ball, new P2(Number(v[2]), Number(v[3]))); UpdateAim(snapCamera: true); }
+        Log($"--ball-at: ball at {ball.X:0.0},{ball.Z:0.0} ({HoleRound.LieName(round.Lie)}), aiming {_aimHeading * 180 / Math.PI:0} deg.");
+    }
     /// <summary>--scorecard: open the scorecard just before the screenshot.</summary>
     private bool _showScorecardForScreenshot, _openMenuAtStart, _ballCloseUp, _landingViewForScreenshot;
     private Queue<double>? _hitPresses;
@@ -224,6 +248,14 @@ public partial class Main
         OpenLandmarkEditor();
         if (_screenshotPath == null && _demoShotsLeft == 0 && _hitPresses == null) return;
         _devClock += delta;
+        if (_snapAfterShot is { } snap && _screenshotPath != null && _player.IsPlaying && (_shotClock += delta) >= snap)
+        {
+            GetViewport().GetTexture().GetImage().SavePng(_screenshotPath);
+            GD.Print($"Saved screenshot to {_screenshotPath}");
+            _screenshotPath = null;
+            GetTree().Quit();
+            return;
+        }
         if (_hitPresses is { Count: > 0 } presses && _devClock >= presses.Peek())
         {
             presses.Dequeue();

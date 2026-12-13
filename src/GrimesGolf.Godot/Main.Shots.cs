@@ -209,6 +209,7 @@ public partial class Main
     private RangeShot? CourseDemoShot()
     {
         if (_round == null || _round.Holed) return null;
+        if (_devShot is { } chosen) return chosen;
         // On the green, putt at the pace the read calls for (slopes included); elsewhere size the shot to the
         // distance it plays (uphill longer, downhill shorter).
         if (Putter && _round.Lie == Lie.Green) return Caddie.DemoPutt(_round.ReadPutt().Speed, _rng);

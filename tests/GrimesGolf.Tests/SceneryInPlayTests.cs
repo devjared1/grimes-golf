@@ -1,0 +1,426 @@
+using System.IO.Compression;
+using GrimesGolf.Core;
+using GrimesGolf.Core.Audio;
+using GrimesGolf.Core.Course;
+using Xunit;
+
+namespace GrimesGolf.Tests;
+
+/// <summary>
+/// Whole shots played into the scenery the regions brought: the sea and great lakes of the land around, the native
+/// lies, palms, named trees and clear rings, grandstands. What the player sees and what the ball does must agree.
+/// </summary>
+public sealed class SceneryInPlayTests
+{
+    // ---- the sea ---------------------------------------------------------------------------------------------------
+
+    // A coast: land around a course 4.8 km across in 30 m cells, centered on the course's origin, the sea to the east
+    // of Z = 300 (the cells from column 90).
+    private const int Size = 160;
+    private const double Cell = 30;
+    private const double Lat0 = 32.5, Lon0 = -80.1;
+    private static readonly double PerLat = 111320, PerLon = 111320 * Math.Cos(Lat0 * Math.PI / 180);
+    private static readonly GeoFrame Frame = new(Lat0, Lon0, PerLat, PerLon);
+    private static readonly double West = Lon0 - Size * Cell / 2 / PerLon, East = Lon0 + Size * Cell / 2 / PerLon;
+    private static readonly double South = Lat0 - Size * Cell / 2 / PerLat, North = Lat0 + Size * Cell / 2 / PerLat;
+    private const double Shore = 300;
+
+    /// <summary>Course Z of a cover column's middle, and course X of a row's.</summary>
+    private static double ZOf(int column) => -Size * Cell / 2 + (column + 0.5) * Cell;
+    private static double XOf(int row) => Size * Cell / 2 - (row + 0.5) * Cell;
+
+    /// <summary>
+    /// The land around: <paramref name="water"/> says which cells are water (the land cover's class 11) at
+    /// <paramref name="level"/> wu above sea level, the rest is pasture <paramref name="land"/> wu up.
+    /// </summary>
+    private static Horizon Around(Func<double, double, bool> water, double level, double land)
+    {
+        var codes = new byte[Size * Size];
+        var heights = new double[Size * Size];
+        for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                bool wet = water(XOf(y), ZOf(x));
+                codes[y * Size + x] = (byte)(wet ? 11 : 81);
+                heights[y * Size + x] = wet ? level : land;
+            }
+        using var cover = new MemoryStream();
+        LandCoverGrid.Save(cover, Size, Size, West, South, East, North, codes);
+        cover.Position = 0;
+        double lowest = heights.Min();
+        using var dem = new MemoryStream();
+        using (var gz = new GZipStream(dem, CompressionLevel.Fastest, leaveOpen: true))
+        using (var w = new BinaryWriter(gz))
+        {
+            w.Write("SQDEM1"u8);
+            w.Write(Size); w.Write(Size);
+            w.Write(West); w.Write(South); w.Write(East); w.Write(North);
+            w.Write((float)lowest);
+            for (int y = 0; y < Size; y++)
+            {
+                int before = 0;
+                for (int x = 0; x < Size; x++)
+                {
+                    int now = (int)Math.Round((heights[y * Size + x] - lowest) * 100);
+                    w.Write((short)(now - before));
+                    before = now;
+                }
+            }
+        }
+        dem.Position = 0;
+        return new Horizon(ElevationGrid.Load(dem), LandCoverGrid.Load(cover));
+    }
+
+    /// <summary>The course's own ground: <paramref name="land"/> up to Z = 250, a beach falling to <paramref name="level"/> at the shore, flat on out.</summary>
+    private static Terrain Ground(double level, double land) => new(new Bounds(new P2(-600, -600), new P2(600, 600)), 2, p =>
+    {
+        double t = Math.Clamp((p.Z - 250) / (Shore - 250), 0, 1);
+        return land + (level - land) * t * t * (3 - 2 * t);
+    });
+
+    /// <summary>
+    /// A hole toward the coast, its fairway along Z down to the top of the beach (Z = 250) and its green off to the
+    /// side, with the course's outline taking in the beach and 100 wu of the sea (Z up to 400); the sea from the land
+    /// around, or none.
+    /// </summary>
+    private static Hole Coastal(SeaSheet? sea) =>
+        new Hole(1, "Coastal", 4, Tee: new P2(0, -200), Pin: new P2(150, 200), TeeAim: new P2(0, 50),
+            Fairways: [new Strip([new P2(0, -150), new P2(0, 250)], 40)], Greens: [new Ellipse(new P2(150, 200), 12, 12)],
+            Bunkers: [], Water: [], Bounds: new Bounds(new P2(-50, -250), new P2(200, 250)))
+        {
+            Boundary = [new Polygon([new P2(-300, -300), new P2(300, -300), new P2(300, 400), new P2(-300, 400)])],
+            Sea = sea,
+        };
+
+    private static (Hole Hole, Terrain Ground) Coast()
+    {
+        var ground = Ground(0, 4);
+        var sea = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, ground);
+        Assert.NotNull(sea);
+        return (Coastal(sea), ground);
+    }
+
+    /// <summary>Plays one shot from <paramref name="from"/> along +Z (toward the sea).</summary>
+    private static ShotOutcome Play(Hole hole, Terrain ground, P2 from, RangeShot shot, bool putt = false)
+    {
+        var round = new HoleRound([hole], ground, HouseRules.Strict with { GimmeUnits = 0 });
+        round.StartHole(0);
+        round.Restore(new HoleRound.State(0, from, hole.LieAt(from), 1, false, null));
+        return round.Play(shot, putt, headingRad: Math.PI / 2);
+    }
+
+    private static RangeShot Roll(double unitsPerSecond) => new(unitsPerSecond * Units.WorldSpeedToMph, 0, 0, 0, 0, null, null);
+    private static readonly RangeShot Driver = new(160, 11.5, 0, 2700, 0, null, null);
+
+    /// <summary>The ground first struck by a flight (its landing), as the game shows it: what flies up, the sound.</summary>
+    private static P2 Landing(ShotOutcome o) => new(o.Flight.Points[o.Flight.LandingIndex].X, o.Flight.Points[o.Flight.LandingIndex].Z);
+
+    [Fact]
+    public void The_sea_is_found_with_its_surface_where_the_course_has_it_and_covers_only_ground_under_it()
+    {
+        var (hole, ground) = Coast();
+        var sea = hole.Sea!;
+        Assert.Equal(SeaSheet.Lift, sea.Top, 2);   // the course's sea is at 0: its surface half a wu above
+        Assert.True(sea.Covers(new P2(0, 350)));
+        Assert.True(sea.Covers(new P2(0, Shore - 3)));    // the last of the beach, a few cm under
+        Assert.False(sea.Covers(new P2(0, 280)));         // the beach above the water, though the sheet runs under it
+        Assert.False(sea.Covers(new P2(0, 0)));
+        Assert.True(sea.Covers(new P2(0, 2000)));         // beyond the modeled ground, the sea's own cells
+        Assert.False(sea.Covers(new P2(0, -2000)));
+        // Land at sea level a long way inland is not the sea, however low.
+        var lowland = Ground(0, 0.2);
+        var none = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, lowland)!;
+        Assert.False(none.Covers(new P2(0, -400)));
+    }
+
+    [Fact]
+    public void A_ball_rolled_down_the_beach_into_the_sea_splashes_in_and_is_replayed()
+    {
+        var (hole, ground) = Coast();
+        var from = new P2(0, 278);
+        var o = Play(hole, ground, from, Roll(20), putt: true);
+        Assert.Equal(Lie.Water, o.RestLie);
+        Assert.Equal(1, o.Penalty);
+        Assert.Equal(from, o.NextBall);
+        Assert.StartsWith("In the water", o.Message);
+        // It stops at the water's edge: never on along the bed under the surface.
+        Assert.InRange(o.Rest.Z, 280, Shore + 5);
+        Assert.True(ground.HeightAt(o.Rest) < hole.Sea!.Top);
+
+        // Before the sea played, the same roll went on under the water and stopped on the bed as dry ground.
+        var dry = Play(hole with { Sea = null }, ground, from, Roll(20), putt: true);
+        Assert.NotEqual(Lie.Water, dry.RestLie);
+        Assert.True(ground.HeightAt(dry.Rest) < hole.Sea!.Top - 0.4, "the old roll ended under the sheet");
+    }
+
+    [Fact]
+    public void A_drive_into_the_sea_in_bounds_splashes_where_it_lands_with_the_splash_sound()
+    {
+        var (hole, ground) = Coast();
+        var from = new P2(0, 100);
+        var o = Play(hole, ground, from, Driver);
+        Assert.Equal(Lie.Water, o.RestLie);
+        Assert.Equal(1, o.Penalty);
+        var landing = Landing(o);
+        Assert.True(landing.Z > Shore);
+        Assert.Equal(Lie.Water, hole.LieAt(landing));
+        Assert.Equal(SoundEffect.Splash, SoundClips.LandingOn(hole.LieAt(landing)));
+        // Stopped where it came down.
+        Assert.True(o.Rest.DistanceTo(landing) < 0.5);
+        // The splash is drawn on the water, not on the bed half a wu under it.
+        Assert.Equal(hole.Sea!.Top, hole.WaterSurfaceAt(landing, ground));
+    }
+
+    [Fact]
+    public void The_sea_out_of_bounds_is_water_too_with_the_same_penalty()
+    {
+        var (hole, ground) = Coast();
+        var from = new P2(0, 210);
+        var o = Play(hole, ground, from, Driver);
+        var landing = Landing(o);
+        Assert.False(hole.InBounds(landing));
+        Assert.Equal(Lie.Water, o.RestLie);
+        Assert.Equal(1, o.Penalty);
+        Assert.Equal(from, o.NextBall);
+        // Without the sea it was out of bounds: the same stroke and distance, only the words (and the splash) differ.
+        var dry = Play(hole with { Sea = null }, ground, from, Driver);
+        Assert.Equal((Lie.OutOfBounds, 1), (dry.RestLie, dry.Penalty));
+        // Out of bounds over land is still out of bounds.
+        Assert.Equal(Lie.OutOfBounds, hole.LieAt(new P2(0, -350)));
+    }
+
+    [Fact]
+    public void The_courses_built_surfaces_play_as_themselves_even_under_the_seas_level()
+    {
+        // A green and a mapped fairway on ground the sea's surface lies over: they're kept dry (and the sea isn't
+        // drawn over them), so a ball there is on the green and the fairway, not in the water.
+        var (hole, ground) = Coast();
+        var built = hole with
+        {
+            Greens = [.. hole.Greens, new Ellipse(new P2(0, 340), 10, 10)],
+            Fairways = [.. hole.Fairways, new Polygon([new P2(-60, 314), new P2(-20, 314), new P2(-20, 326), new P2(-60, 326)])],
+            Bunkers = [new Ellipse(new P2(60, 330), 6, 6)],
+        };
+        Assert.Equal(Lie.Green, built.LieAt(new P2(0, 340)));
+        Assert.Equal(Lie.Fringe, built.LieAt(new P2(0, 351)));
+        Assert.Equal(Lie.Fairway, built.LieAt(new P2(-40, 320)));
+        Assert.Equal(Lie.Bunker, built.LieAt(new P2(60, 330)));
+        Assert.Equal(Lie.Water, built.LieAt(new P2(0, 365)));
+        Assert.Null(built.WaterSurfaceAt(new P2(0, 340), ground));
+    }
+
+    [Fact]
+    public void A_generated_fairway_doesnt_keep_the_sea_dry()
+    {
+        // A fairway strip the game drew itself (the map had none) is a guess, not a surface someone built: where it
+        // runs under the sea it's water, and the sea is drawn over it.
+        var (hole, _) = Coast();
+        var guessed = hole with { Fairways = [.. hole.Fairways, new Strip([new P2(-60, 320), new P2(-20, 320)], 12)] };
+        Assert.Equal(Lie.Water, guessed.LieAt(new P2(-40, 320)));
+        Assert.Equal(Lie.Fairway, guessed.LieAt(new P2(0, 100)));
+    }
+
+    [Fact]
+    public void A_great_lake_in_the_land_around_plays_as_the_sea_does()
+    {
+        // A big lake (not touching the survey's edge) 100 wu above sea level, with land 4 wu above it.
+        bool Lake(double x, double z) => z >= Shore && z < 2000 && Math.Abs(x) < 1100;
+        var ground = Ground(100, 104);
+        var lake = SeaSheet.Find(Around(Lake, 100, 104), Frame, ground);
+        Assert.NotNull(lake);
+        Assert.Equal(100 + SeaSheet.Lift, lake!.Top, 2);
+        var hole = Coastal(lake);
+        var o = Play(hole, ground, new P2(0, 100), Driver);
+        Assert.Equal((Lie.Water, 1), (o.RestLie, o.Penalty));
+        Assert.Equal(Lie.Water, hole.LieAt(Landing(o)));
+    }
+
+    [Fact]
+    public void A_pond_in_the_land_around_is_no_sea_and_plays_as_the_ground()
+    {
+        // A small pond (well under the size open water has to be) where the course's beach would be.
+        bool Pond(double x, double z) => z >= Shore && z < Shore + 150 && Math.Abs(x) < 150;
+        var ground = Ground(0, 4);
+        Assert.Null(SeaSheet.Find(Around(Pond, 0, 4), Frame, ground));
+    }
+
+    [Fact]
+    public void A_sea_too_close_to_the_edge_of_the_land_around_is_not_drawn_so_doesnt_play()
+    {
+        // The land around has to reach well past the modeled ground for any of it, the sea included, to be drawn.
+        var big = new Terrain(new Bounds(new P2(-2300, -2300), new P2(2300, 2300)), 20, _ => 0);
+        Assert.Null(SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, big));
+    }
+
+    [Fact]
+    public void A_course_with_a_sea_has_it_in_its_fingerprint_and_one_without_keeps_its_own()
+    {
+        var (hole, ground) = Coast();
+        var with = CourseFingerprint.Of([hole], ground);
+        var without = CourseFingerprint.Of([hole with { Sea = null }], ground);
+        Assert.NotEqual(without, with);
+        Assert.Equal(with, CourseFingerprint.Of([hole], ground));
+        // A sea at another level plays differently, so prints differently.
+        var higher = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, Ground(0.3, 4))!;
+        Assert.NotEqual(with, CourseFingerprint.Of([hole with { Sea = higher }], ground));
+    }
+
+    // ---- native lies -----------------------------------------------------------------------------------------------
+
+    /// <summary>A flat hole: tee at the origin, a green 400 wu out, nothing mown between, and this ground from 120 to 330 wu.</summary>
+    private static Hole Native(NativeGround? kind, NativeGround region = NativeGround.Grass)
+    {
+        var patch = new Polygon([new P2(120, -60), new P2(330, -60), new P2(330, 60), new P2(120, 60)]);
+        return new Hole(1, "Native", 4, Tee: new P2(0, 0), Pin: new P2(400, 0), TeeAim: new P2(250, 0),
+            Fairways: [], Greens: [new Ellipse(new P2(400, 0), 12, 12)], Bunkers: [], Water: [],
+            Bounds: new Bounds(new P2(-50, -100), new P2(450, 100)))
+        {
+            Native = region,
+            NativeAreas = kind is { } k ? [new NativeArea(k, patch)] : [],
+        };
+    }
+
+    /// <summary>A mid iron off a tee (the lie it's played from doesn't change), landing about 150 wu out.</summary>
+    private static ShotOutcome Iron(Hole hole)
+    {
+        var round = new HoleRound([hole], null, HouseRules.Strict with { GimmeUnits = 0 });
+        round.StartHole(0);
+        return round.Play(new RangeShot(118, 16, 0, 5500, 0, null, null), putt: false, headingRad: 0);
+    }
+
+    /// <summary>How far the ball went on from where it first came down (wu).</summary>
+    private static double Run(ShotOutcome o) => Landing(o).DistanceTo(o.Rest);
+
+    [Theory]
+    [InlineData(null, NativeGround.Grass, Lie.DeepRough, "Deep rough", SoundEffect.LandRough)]
+    [InlineData(null, NativeGround.Desert, Lie.Desert, "Desert", SoundEffect.LandSand)]
+    [InlineData(NativeGround.PineStraw, NativeGround.Grass, Lie.PineStraw, "Pine straw", SoundEffect.LandRough)]
+    [InlineData(NativeGround.Sand, NativeGround.Grass, Lie.Waste, "Waste area", SoundEffect.LandSand)]
+    [InlineData(NativeGround.Marsh, NativeGround.Grass, Lie.Marsh, "Marsh", SoundEffect.LandRough)]
+    public void Each_native_ground_is_its_own_lie_named_and_heard_as_it_is(NativeGround? kind, NativeGround region, Lie lie, string name, SoundEffect sound)
+    {
+        var hole = Native(kind, region);
+        var o = Iron(hole);
+        Assert.Equal(lie, hole.LieAt(Landing(o)));
+        Assert.Equal(lie, o.RestLie);
+        Assert.StartsWith(name + ",", o.Message);
+        Assert.Equal(name, HoleRound.LieName(lie));
+        Assert.Equal(sound, SoundClips.LandingOn(lie));
+        Assert.Equal(0, o.Penalty);
+    }
+
+    [Fact]
+    public void Each_native_ground_bounces_and_runs_as_its_tuning_says()
+    {
+        double rough = Run(Iron(Native(null)));
+        double desert = Run(Iron(Native(null, NativeGround.Desert)));
+        double straw = Run(Iron(Native(NativeGround.PineStraw)));
+        double waste = Run(Iron(Native(NativeGround.Sand)));
+        double marsh = Run(Iron(Native(NativeGround.Marsh)));
+        string runs = $"rough {rough:0.0}, desert {desert:0.0}, pine straw {straw:0.0}, waste {waste:0.0}, marsh {marsh:0.0} wu";
+        // The desert floor is hard: it runs furthest. Pine straw takes the pace off the landing but slides on further
+        // than rough. Waste sand is sand: short. Marsh stops it nearly where it comes down.
+        Assert.True(desert > straw && desert > 3 * Math.Max(rough, 1), runs);
+        Assert.True(straw > rough + 1, runs);
+        Assert.True(waste < 2 && waste < straw, runs);
+        Assert.True(marsh <= rough && marsh <= waste, runs);
+        // Played from: waste sand as sand, marsh as deep rough (the lie model's).
+        Assert.Equal(GrimesGolf.Physics.LieKind.Sand, CourseGround.ToLieKind(Lie.Waste));
+        Assert.Equal(GrimesGolf.Physics.LieKind.DeepRough, CourseGround.ToLieKind(Lie.Marsh));
+    }
+
+    // ---- trees and props -------------------------------------------------------------------------------------------
+
+    // One world unit per 0.00001 degree each way, from 33 N 82 W (as the landmarks tests).
+    private static readonly GeoFrame Marks = new(33, -82, 100000, 100000);
+
+    private static Hole Open() => new(1, "Open", 4, Tee: new P2(0, 0), Pin: new P2(400, 0), TeeAim: new P2(250, 0),
+        Fairways: [new Strip([new P2(20, 0), new P2(390, 0)], 40)], Greens: [new Ellipse(new P2(400, 0), 12, 12)], Bunkers: [], Water: [],
+        Bounds: new Bounds(new P2(-50, -100), new P2(450, 100)));
+
+    /// <summary>Plays a shot down the hole on a course with these landmarks (and surveyed trees).</summary>
+    private static ShotOutcome Through(string landmarks, RangeShot shot, IReadOnlyList<CourseTree>? surveyed = null, P2? from = null, bool putt = false)
+    {
+        var hole = Open();
+        var course = new Course("Marks", [hole]) { SharedLayout = true, Frame = Marks, Trees = surveyed, Landmarks = CourseLandmarks.Parse(landmarks, Marks) };
+        var round = new HoleRound(course.Holes, null, HouseRules.Strict with { GimmeUnits = 0 }) { Trees = course.Obstacles };
+        round.StartHole(0);
+        if (from is { } at) round.Restore(new HoleRound.State(0, at, hole.LieAt(at), 1, false, null));
+        return round.Play(shot, putt, headingRad: 0);
+    }
+
+    /// <summary>"at" in a landmarks file for a course point (X north, Z east).</summary>
+    private static string At(double x, double z) => $"[{33 + x / 100000:0.000000}, {-82 + z / 100000:0.000000}]";
+
+    /// <summary>A low punch along the hole: under 2 wu high for its first 60 wu.</summary>
+    private static readonly RangeShot Punch = new(70, 3, 0, 2500, 0, null, null);
+
+    [Fact]
+    public void A_named_tree_in_the_way_stops_a_low_shot_and_a_clear_ring_takes_a_surveyed_one_out()
+    {
+        string pine = $$"""{ "trees": [{ "species": "loblolly-pine", "at": {{At(30, 0)}}, "height": 20 }] }""";
+        var blocked = Through(pine, Punch);
+        Assert.NotNull(blocked.Flight.TreeHitIndex);
+        Assert.StartsWith("Off a tree", blocked.Message);
+        Assert.True(blocked.Rest.X < 32, $"stopped at {blocked.Rest.X:0.0}");
+
+        // A surveyed tree on the line, then the same with a clear ring round it.
+        var surveyed = new[] { new CourseTree(new P2(30, 0), 15, 4, TreeKind.Single) };
+        Assert.NotNull(Through("{}", Punch, surveyed).Flight.TreeHitIndex);
+        string ring = $$"""{ "clear": [[{{At(20, -10)}}, {{At(40, -10)}}, {{At(40, 10)}}, {{At(20, 10)}}]] }""";
+        var open = Through(ring, Punch, surveyed);
+        Assert.Null(open.Flight.TreeHitIndex);
+        Assert.True(open.Rest.X > 60);
+    }
+
+    [Fact]
+    public void A_ball_passes_under_a_palms_fronds_but_not_through_its_trunk()
+    {
+        // A named sabal palmetto 14 wu tall, 1.2 wu off the line. A ball 6 wu up passes beside its bare trunk, where
+        // a live oak's crown would catch some of them.
+        static TreeField Obstacles(string species) => new Course("Marks", [Open()])
+        {
+            SharedLayout = true, Frame = Marks,
+            Landmarks = CourseLandmarks.Parse($$"""{ "trees": [{ "species": "{{species}}", "at": {{At(30, 1.2)}}, "height": 14, "crown": 6 }] }""", Marks),
+        }.Obstacles!;
+        var level = Enumerable.Range(0, 41).Select(i => new FlightPoint(i * 0.05, i * 2.0, 6 - TreeShape.Sunk, 0)).ToArray();
+        var palm = Obstacles("sabal-palmetto");
+        var oak = Obstacles("live-oak");
+        Assert.All(Enumerable.Range(0, 100), seed => Assert.Null(palm.FirstContact(level, new P2(0, 0), new Random(seed))));
+        Assert.True(Enumerable.Range(0, 100).Count(seed => oak.FirstContact(level, new P2(0, 0), new Random(seed)) != null) > 10);
+
+        // Rolled straight at the trunk, the ball comes back off it.
+        string onLine = $$"""{ "trees": [{ "species": "sabal-palmetto", "at": {{At(30, 0)}}, "height": 14 }] }""";
+        var trunk = Through(onLine, Roll(12), from: new P2(20, 0), putt: true);
+        Assert.True(trunk.Rest.X < 30, $"stopped at {trunk.Rest.X:0.0}");
+    }
+
+    [Fact]
+    public void A_ball_into_a_grandstand_comes_off_it_and_says_so()
+    {
+        // A 400-seat stand across the line at 60 wu, facing the tee.
+        string stand = $$"""{ "props": [{ "kind": "grandstand", "at": {{At(60, 0)}}, "facing": 180, "seats": 400 }] }""";
+        var o = Through(stand, Punch);
+        Assert.NotNull(o.Flight.TreeHitIndex);
+        Assert.StartsWith("Off the grandstand", o.Message);
+        Assert.True(o.Rest.X < 60 - PropShapes.StandSize(400).Depth / 2 + 0.5, $"stopped at {o.Rest.X:0.0}");
+    }
+
+    [Fact]
+    public void A_ball_that_comes_down_on_a_grandstand_is_dropped_clear_of_it()
+    {
+        // A wedge that comes down on top of the stand: it can't stay up there or inside it, so it's dropped beside
+        // it, no nearer the hole, with no penalty (as a temporary immovable obstruction is).
+        string stand = $$"""{ "props": [{ "kind": "grandstand", "at": {{At(62, 0)}}, "facing": 180, "seats": 1000 }] }""";
+        var props = new Course("Marks", [Open()]) { SharedLayout = true, Frame = Marks, Landmarks = CourseLandmarks.Parse(stand, Marks) }.Obstacles!.Props!;
+        int onTop = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            var o = Through(stand, new RangeShot(62 + i, 45, 0, 7000, 0, null, null));
+            Assert.False(props.Covers(o.NextBall), $"rests at {o.NextBall} inside the stand: {o.Message}");
+            Assert.Equal(0, o.Penalty);
+            if (o.Message.Contains("Free relief from the grandstand")) onTop++;
+        }
+        Assert.True(onTop > 0, "some came down on it");
+    }
+}

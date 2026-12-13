@@ -64,6 +64,7 @@ public partial class Main
         _outcome = null;
         _player.CupAt = null;
         _player.LieAt = null;
+        _player.WaterTop = null;
         _player.SetOtherBalls(Array.Empty<ShotPlayer.OtherBall>());
         _player.Clear();
         _rangeResult = null;
@@ -311,6 +312,7 @@ public partial class Main
         _camera.GroundAt = terrain == null ? null : v => (float)terrain.HeightAt(new P2(-v.Z, v.X));
         _player.CupAt = BallAt(round.Hole.Pin);
         _player.LieAt = v => round.Hole.LieAt(new P2(-v.Z, v.X));
+        _player.WaterTop = v => round.Hole.WaterSurfaceAt(new P2(-v.Z, v.X), terrain) is { } top ? (float)top : null;
         _player.Clear(RestingBall(round));
         if (_practice != null) FramePracticeMinimap(); else FrameMinimap(round.Hole);
         _hud.HideResult();

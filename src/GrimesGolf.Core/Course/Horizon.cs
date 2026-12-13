@@ -19,8 +19,8 @@ public enum LandCover { Unknown, Water, Developed, Barren, Forest, Evergreen, Sh
 /// <summary>
 /// Land cover on a latitude/longitude grid, read from the app's .cover format (made by <c>tools/fetch-horizon.ps1</c>
 /// from the USGS National Land Cover Database): gzipped, "SQCOV1", width, height, west/south/east/north edges
-/// (degrees), then a byte per cell (rows north to south) holding the NLCD class code. Scenery only: it colors the
-/// distant land and nothing a ball can reach.
+/// (degrees), then a byte per cell (rows north to south) holding the NLCD class code. Scenery, but for the open
+/// water in it (<see cref="Sea"/>, <see cref="SeaSheet"/>): it colors the distant land.
 /// <para>
 /// Outside the lower 48, and where the national data has gaps, the land comes from sources that must be credited
 /// (the Copernicus elevation model, ESA WorldCover). Then the cells are followed by "CREDIT", the credit's length in
@@ -131,7 +131,8 @@ public sealed class LandCoverGrid
 
 /// <summary>
 /// The land around a course, far beyond where a ball can go: coarse heights for several kilometers each way and,
-/// if it was fetched, what covers them. Scenery only (see <see cref="CoursePack.LoadHorizon"/>): it is never part of
-/// <see cref="CourseFingerprint"/> and physics never reads it.
+/// if it was fetched, what covers them. Scenery (see <see cref="CoursePack.LoadHorizon"/>), but for the sea it holds:
+/// where that is drawn over the course's ground, the ground plays as water (<see cref="SeaSheet"/>, which is in
+/// <see cref="CourseFingerprint"/>). Nothing else in it is part of the fingerprint, and physics never reads it.
 /// </summary>
 public sealed record Horizon(ElevationGrid Heights, LandCoverGrid? Cover);

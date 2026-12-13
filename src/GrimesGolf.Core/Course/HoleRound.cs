@@ -290,6 +290,7 @@ public sealed class HoleRound
         (P2 Stop, Lie Lie, bool Holed) end;
         LieAdjustment? lieEffect = null;
         int? treeHit = null;
+        PropKind? propHit = null;
 
         try
         {
@@ -297,6 +298,14 @@ public sealed class HoleRound
             {
                 double dir = headingRad + shot.DirectionDeg * Math.PI / 180;
                 end = RollFrom(path, start, new P2(Math.Cos(dir), Math.Sin(dir)) * (shot.BallMph / Units.WorldSpeedToMph), 0, cup: true);
+                // A putt (from off the green, say) meets a trunk or a grandstand as any rolling ball does.
+                var random = ShotRandom(shot, start, headingRad);
+                if (Trees?.FirstContact(path, start, random) is { } tree)
+                {
+                    treeHit = tree.Index + 1;
+                    propHit = tree.Prop;
+                    end = OffTheTree(path, tree, random, ref landing, ref carryYd, ref apexYd, ref hang, ref descent);
+                }
             }
             else
             {
@@ -325,6 +334,7 @@ public sealed class HoleRound
                 if (Trees?.FirstContact(path, start, random) is { } tree)
                 {
                     treeHit = tree.Index + 1;
+                    propHit = tree.Prop;
                     end = OffTheTree(path, tree, random, ref landing, ref carryYd, ref apexYd, ref hang, ref descent);
                 }
                 else end = Finish(path, rules.Event, CourseGround.ToCourse(r.FinalPosition), cup: true);
@@ -372,6 +382,12 @@ public sealed class HoleRound
             holed = true;
             message = $"Tapped in. {ScoreName(Strokes, Hole.Par)}";
         }
+        else if (Trees?.Props?.Covering(rest) is { } inside && PropRelief(rest, Trees.Props) is { } clear)
+        {
+            // Come down on top of a grandstand, or inside a tent: dropped beside it, free (an immovable obstruction).
+            relief = clear;
+            message = $"Free relief from the {PropField.Name(inside.Kind)}: {LieName(clear.Lie).ToLowerInvariant()}, {clear.At.DistanceTo(Hole.Pin) * Units.WorldToYards:0} yd to the pin";
+        }
         else if (restLie == Lie.CartPath && CartPathRelief(rest) is { } drop)
         {
             relief = drop;
@@ -395,9 +411,9 @@ public sealed class HoleRound
             if (pickedUp) { Holed = PickedUp = true; _scores[HoleIndex] = Strokes; }
         }
 
-        if (treeHit != null) message = "Off a tree. " + message;
+        if (treeHit != null) message = (propHit is { } kind ? $"Off the {PropField.Name(kind)}. " : "Off a tree. ") + message;
         var flight = new FlightResult(path, landing, carryYd, start.DistanceTo(rest) * Units.WorldToYards, apexYd,
-            Offline(start, rest, headingRad) * Units.WorldToYards, hang, descent) { TreeHitIndex = treeHit };
+            Offline(start, rest, headingRad) * Units.WorldToYards, hang, descent) { TreeHitIndex = treeHit, PropHit = propHit != null };
         return new ShotOutcome(flight, start, rest, restLie, Ball, holed, penalty, Strokes, message) { LieEffect = lieEffect, PickedUp = pickedUp };
     }
 
@@ -598,6 +614,37 @@ public sealed class HoleRound
                 if (d < toPin || d >= bestToPin || paths.Any(c => c.DistanceTo(p) < ReliefClearance)) continue;
                 var lie = hole.LieAt(p);
                 if (lie is Lie.Fairway or Lie.Rough or Lie.DeepRough or Lie.Fringe or Lie.Tee) { best = (p, lie); bestToPin = d; }
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    /// <summary>Furthest the search for relief from a prop looks (wu): the biggest grandstand is about 50 wu across.</summary>
+    private const double PropReliefSearch = 60;
+
+    /// <summary>
+    /// Free relief from a prop the ball came to rest inside (on top of a grandstand, under a tent): the nearest point
+    /// at least <see cref="ReliefClearance"/> clear of every prop, no nearer the hole, in bounds and not in water. Of
+    /// equally near points, the one closest to the hole. Null if there's none within <see cref="PropReliefSearch"/>.
+    /// </summary>
+    private (P2 At, Lie Lie)? PropRelief(P2 at, PropField props)
+    {
+        var hole = Hole;
+        double toPin = at.DistanceTo(hole.Pin);
+        for (double r = 0.5; r <= PropReliefSearch; r += 0.5)
+        {
+            (P2 At, Lie Lie)? best = null;
+            double bestToPin = double.MaxValue;
+            int steps = Math.Max(72, (int)Math.Ceiling(2 * Math.PI * r / 0.5));
+            for (int k = 0; k < steps; k++)
+            {
+                double a = 2 * Math.PI * k / steps;
+                var p = at + new P2(Math.Cos(a), Math.Sin(a)) * r;
+                double d = p.DistanceTo(hole.Pin);
+                if (d < toPin || d >= bestToPin || props.Covers(p, ReliefClearance)) continue;
+                var lie = hole.LieAt(p);
+                if (lie is not (Lie.Water or Lie.OutOfBounds or Lie.CartPath)) { best = (p, lie); bestToPin = d; }
             }
             if (best != null) return best;
         }

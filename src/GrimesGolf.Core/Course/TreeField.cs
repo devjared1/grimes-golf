@@ -1,7 +1,11 @@
 namespace GrimesGolf.Core.Course;
 
 /// <summary>Where a shot met a tree: on the path's segment from <see cref="Index"/>, at this point and moving at this velocity (wu/s).</summary>
-public readonly record struct TreeContact(int Index, FlightPoint At, double VelocityX, double VelocityY, double VelocityZ, bool Trunk, P2 TreeAt);
+public readonly record struct TreeContact(int Index, FlightPoint At, double VelocityX, double VelocityY, double VelocityZ, bool Trunk, P2 TreeAt)
+{
+    /// <summary>The prop met, when it wasn't a tree (a grandstand, a tower).</summary>
+    public PropKind? Prop { get; init; }
+}
 
 /// <summary>
 /// The course's trees as things a ball can hit, shaped as they're drawn (<see cref="TreeShape"/>: a conifer narrows
@@ -77,8 +81,8 @@ public sealed class TreeField
                 var at = new FlightPoint(a.T + dt * f, a.X + (b.X - a.X) * f, a.Y + (b.Y - a.Y) * f, a.Z + (b.Z - a.Z) * f);
                 var flat = new P2(at.X, at.Z);
                 // L2 (props): off the face it met (as a trunk: `TreeAt` is a step back through it), or about in it from the top (as a branch).
-                if (Props != null && Props.Meets(flat, at.Y, start, out var away))
-                    return new TreeContact(i, at, (b.X - a.X) / dt, (b.Y - a.Y) / dt, (b.Z - a.Z) / dt, away.Length > 0, flat - away);
+                if (Props != null && Props.Meets(flat, at.Y, start, out var away, out var prop))
+                    return new TreeContact(i, at, (b.X - a.X) / dt, (b.Y - a.Y) / dt, (b.Z - a.Z) / dt, away.Length > 0, flat - away) { Prop = prop?.Kind };
                 if (!_cells.TryGetValue(Cell(flat), out var cell)) continue;
                 double fromStart = flat.DistanceTo(start);
                 foreach (var tree in cell)
