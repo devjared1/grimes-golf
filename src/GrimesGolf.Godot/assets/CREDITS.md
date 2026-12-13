@@ -40,6 +40,18 @@ A course with a sea beside it also keeps the coast as a surveyed line in its `ho
 - **OpenStreetMap's coastline** (© OpenStreetMap contributors, ODbL) elsewhere, or where CUSP has no line: covered by
   the map's own credit, which every course already shows.
 
+Each course's `ground.dem` and `trees.csv.gz` come from the USGS 3D Elevation Program (its elevation service and its
+lidar), public domain. Where 3DEP has no lidar over a course (or only a much older survey), and where its elevation
+service has only coarse data, they come from NOAA instead (`tools/fetch-canopy.py`), public domain too (U.S.
+government) and credited as a courtesy in the first line of the course's `trees.csv.gz`, as 3DEP's survey is:
+
+- **NOAA Office for Coastal Management, Digital Coast lidar** (the public bucket `noaa-nos-coastal-lidar-pds`): "Lidar:
+  NOAA Office for Coastal Management, Digital Coast (dataset N, year)". Its ground returns are also the course's
+  ground where the elevation service is coarse.
+- **NOAA C-CAP High Resolution Land Cover** (1 m tree canopy, NOAA's image service), where no lidar covers a course:
+  "Tree canopy: NOAA Office for Coastal Management, C-CAP High Resolution Land Cover". Those trees are estimated (placed
+  over the canopy, heights a regional default), and the file says so.
+
 `home/*.jpg` (the home screen's pictures) are screenshots of the app itself, one hole from each of five courses (taken
 with `--scenery-only`, see `Main.cs`): the courses are mapped from OpenStreetMap (© OpenStreetMap contributors, ODbL)
 with USGS 3DEP elevation and trees, as the courses themselves are.

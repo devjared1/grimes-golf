@@ -85,6 +85,48 @@ public sealed class TreeKindTests : IDisposable
         Assert.Equal((12.0, 4.0, TreeKind.Dense), (trees[2].Height, trees[2].Crown, trees[2].Kind));
     }
 
+    // The first lines of the files tools/fetch-canopy.py writes from NOAA's coastal lidar and from C-CAP's canopy.
+    private const string NoaaSurvey =
+        "# Trees from NOAA coastal lidar, Digital Coast dataset 6209 (2015) (public domain, U.S. government). Credit: Lidar: NOAA Office for Coastal Management, Digital Coast (dataset 6209, 2015).\n" +
+        "lat,lon,height_m,crown_m,cluster,kind\n" +
+        "34.4000000,-87.3000000,20.0,3.0,0,single\n";
+
+    private const string EstimatedSurvey =
+        "# Trees estimated from NOAA C-CAP high resolution (1 m) tree canopy (public domain, U.S. government). Credit: Tree canopy: NOAA Office for Coastal Management, C-CAP High Resolution Land Cover.\n" +
+        "# estimated: no lidar covers the box, so positions are spread over the canopy's outline and heights come from a regional default of 18 world units, not measured.\n" +
+        "# crown_m = crown radius; trees with the same cluster touch; kind: single, group (2-5), dense (6+).\n" +
+        "lat,lon,height_m,crown_m,cluster,kind\n" +
+        "34.4000000,-87.3000000,20.6,4.0,0,dense\n" +
+        "34.4000600,-87.3000000,15.1,2.5,0,dense\n";
+
+    [Fact]
+    public void SurveysFromNoaaLidarAndCcapCanopyReadAsAnyOther()
+    {
+        var noaa = TreeSurvey.Load(new MemoryStream(Gz(NoaaSurvey)));
+        Assert.Equal(new TreeSurvey.Tree(34.4, -87.3, 20, 3, TreeKind.Single), Assert.Single(noaa));
+        var estimated = TreeSurvey.Load(new MemoryStream(Gz(EstimatedSurvey)));
+        Assert.Equal(new[] { (20.6, 4.0), (15.1, 2.5) }, estimated.Select(t => (t.Height, t.Crown)));
+        Assert.All(estimated, t => Assert.Equal(TreeKind.Dense, t.Kind));
+    }
+
+    /// <summary>
+    /// Marking conifers (the course tool's trees-kind, run on every course as it's made) keeps the lines that say where
+    /// the trees came from: NOAA's courtesy credit, and the mark that C-CAP's trees are estimated, not measured.
+    /// </summary>
+    [Fact]
+    public void MarkingConifersKeepsTheCreditAndTheEstimatedMark()
+    {
+        foreach (var survey in new[] { NoaaSurvey, EstimatedSurvey })
+        {
+            using var output = new MemoryStream();
+            TreeSurvey.MarkConifers(new MemoryStream(Gz(survey)), output, Uniform(42));
+            var lines = Gunzip(output.ToArray()).Split('\n');
+            foreach (var comment in survey.Split('\n').Where(l => l.StartsWith('#')))
+                Assert.Contains(comment, lines);
+            Assert.Contains("lat,lon,height_m,crown_m,cluster,kind,conifer", lines);
+        }
+    }
+
     /// <summary>The reader in versions of the app from before the conifer column, as it was (TreeSurvey.Load).</summary>
     private static List<(double Lat, double Lon, double Height, double Crown, TreeKind Kind)> OldLoad(Stream stream)
     {

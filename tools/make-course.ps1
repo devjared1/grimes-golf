@@ -18,7 +18,11 @@
   southeast, lowcountry, tropical, northeast, plains, mountain, desert, california, pacific-northwest, boreal, hawaii
   or links. A region set this way stays when the course is made again without it.
 
-  Elevation and trees come from USGS surveys, so outside the United States use -NoElevation -NoTrees (the course is
+  The trees come from lidar: USGS 3DEP's, or NOAA's coastal lidar where 3DEP has none or only a much older survey; where
+  the elevation service has only coarse data over the box, the ground comes from that lidar too (see fetch-canopy.ps1).
+  Where no lidar covers the box, the trees are estimated from NOAA C-CAP's 1 m tree canopy where it has one.
+
+  Elevation and trees come from US surveys, so outside the United States use -NoElevation -NoTrees (the course is
   then flat, with trees planted at random that a ball passes through; -NoElevation also skips the land around, though
   fetch-horizon.ps1 can fetch that anywhere and may be run on its own). Trees need Python and download several hundred
   MB of lidar; without them the course still plays, with planted trees (-NoTrees). The lidar is only needed to find the
@@ -69,7 +73,13 @@ try {
         $fetch["ground"] = @("fetch-elevation.ps1", @{ Bbox = $Bbox; Out = "$work/ground.dem" })
         $fetch["horizon"] = @("fetch-horizon.ps1", @{ Bbox = $Bbox; Out = $work })
     }
-    if (-not $NoTrees) { $fetch["trees"] = @("fetch-canopy.ps1", @{ Bbox = $Bbox; Out = "$work/trees.csv.gz"; Cache = $lidar }) }
+    if (-not $NoTrees) {
+        # The lidar's ground is kept too (where the elevation service has only coarse data over the box), and where
+        # no lidar covers the box the trees are estimated from NOAA C-CAP's 1 m canopy where it has one.
+        $trees = @{ Bbox = $Bbox; Out = "$work/trees.csv.gz"; Cache = $lidar; CcapFallback = $true }
+        if (-not $NoElevation) { $trees.GroundOut = "$work/ground-lidar.npz" }
+        $fetch["trees"] = @("fetch-canopy.ps1", $trees)
+    }
     $jobs = [ordered]@{}
     foreach ($step in $fetch.Keys) {
         $jobs[$step] = Start-Job -ArgumentList (Join-Path $PSScriptRoot $fetch[$step][0]), $fetch[$step][1] -ScriptBlock {
@@ -114,6 +124,17 @@ try {
     }
     if ($failed.Count -gt 0) { throw "Making the course stopped at '$(@($failed.Keys)[0])': $(@($failed.Values)[0]) $folder hasn't been changed." }
 
+    # Where the elevation service had only coarse data (10 m, or 1/3 or 1/9 arc-second) over the box, the trees' lidar
+    # kept its ground: it goes into ground.dem where it has ground returns, eased into the service's heights elsewhere.
+    $lidarGround = $false
+    if ((Test-Path "$work/ground-lidar.npz") -and (Test-Path "$work/ground.dem")) {
+        $python = @("python", "python3", "py") | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+        & $python -I "$PSScriptRoot/fetch-canopy.py" "--merge-ground=$work/ground-lidar.npz" "--dem=$work/ground.dem"
+        if ($LASTEXITCODE -ne 0) { throw "Couldn't put the lidar's ground into ground.dem, so $folder hasn't been changed." }
+        $lidarGround = $true
+    }
+    Remove-Item "$work/ground-lidar.npz" -ErrorAction SilentlyContinue
+
     if ($PublicName) {
         dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- anonymize "$work/map.osm" $Name $PublicName
         if ($LASTEXITCODE -ne 0) { throw "Couldn't rename the course in its map, so $folder hasn't been changed." }
@@ -125,6 +146,8 @@ try {
     $entries = [ordered]@{ id = $Id; name = $shownName; place = $Place; description = $Description; version = $version }
     if (-not $Region -and (Test-Path $manifest)) { $Region = "$((Get-Content -Raw $manifest | ConvertFrom-Json).region)" }
     if ($Region) { $entries.region = $Region.ToLowerInvariant() }
+    # (For the course tools only, so update-lidar.ps1 knows the ground has its lidar already; the game doesn't read it.)
+    if ($lidarGround) { $entries.groundFrom = "lidar" }
     # The course's own scenery (stone bridges, flowers, named trees, props: see CourseLandmarks.cs) is hand-made, so it's kept in
     # tools/landmarks and put into the manifest each time the course is made.
     $landmarks = "$PSScriptRoot/landmarks/$Id.json"
