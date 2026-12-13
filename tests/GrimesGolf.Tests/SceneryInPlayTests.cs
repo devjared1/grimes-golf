@@ -381,6 +381,92 @@ public sealed class SceneryInPlayTests
         Assert.Equal(CourseFingerprint.Of([hole], ground), CourseFingerprint.Of([Coastal(Cut(ground))], ground));
     }
 
+    /// <summary>
+    /// A wide beach flown at low tide: 4 wu up inland, falling to <paramref name="atLine"/> at the surveyed line (high
+    /// water), then on down a gentle sand flat to the survey's water at 0, 60 wu out from the line, and flat beyond.
+    /// With <paramref name="cliff"/>, the land stays 4 wu up to the line and drops straight to the water there.
+    /// </summary>
+    private static Terrain TidalBeach(double atLine, bool cliff = false) => new(new Bounds(new P2(-600, -600), new P2(600, 600)), 2, p =>
+    {
+        double d = p.Z - LineZ(p.X);
+        if (cliff) return d < 0 ? 4 : d < 3 ? 4 * (1 - d / 3) : 0;
+        if (d < -50) return 4;
+        if (d < 0) return atLine + (4 - atLine) * (-d / 50);
+        return d < 60 ? atLine * (1 - d / 60) : 0;
+    });
+
+    [Fact]
+    public void On_a_wide_beach_the_water_comes_up_to_the_line_in_play_and_in_drawing()
+    {
+        // The survey's water is at 0, but the line (high water) runs where the sand is 1.5 up: the sheet is raised to
+        // meet the sand at the line, instead of leaving 60 wu of dry flat in front of it.
+        var ground = TidalBeach(1.5);
+        var sea = Cut(ground);
+        Assert.InRange(sea.Top, 1.4, 1.6);
+        var hole = Coastal(sea);
+        for (double x = -400; x <= 400; x += 37)
+        {
+            double z = LineZ(x);
+            foreach (var wet in new[] { new P2(x, z + 8), new P2(x, z + 30), new P2(x, z + 55) })
+            {
+                Assert.True(sea.Covers(wet), $"water on the flat at {wet}");
+                Assert.True(sea.Sea.At(Frame.Lat(wet), Frame.Lon(wet)));
+            }
+            Assert.False(sea.Covers(new P2(x, z - 10)), $"the beach above the line at {x:0}");
+        }
+        // A ball on the flat is in the water, and its splash is drawn on the raised sheet.
+        var flat = new P2(0, LineZ(0) + 30);
+        Assert.Equal(Lie.Water, hole.LieAt(flat));
+        Assert.Equal(sea.Top, hole.WaterSurfaceAt(flat, ground));
+        // The same beach without a line keeps the cover's sea at the survey's level.
+        Assert.Equal(SeaSheet.Lift, SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, ground)!.Top, 2);
+    }
+
+    [Fact]
+    public void Only_a_beach_raises_the_water_and_never_far()
+    {
+        // At the foot of a cliff the line says nothing of the tide: the water stays at the survey's level.
+        Assert.Equal(SeaSheet.Lift, Cut(TidalBeach(0, cliff: true)).Top, 2);
+        // Nor where the sand at the line is no higher than the survey's water.
+        Assert.Equal(SeaSheet.Lift, Cut(LowShore()).Top, 2);
+        // And a line on ground far above the water (a line put on the wrong ground) raises it only so much.
+        var high = Cut(TidalBeach(3.8));
+        Assert.Equal(SeaSheet.Lift + SeaSheet.MostRise, high.Top, 2);
+        // The raised sheet is in the fingerprint: it plays differently.
+        var ground = TidalBeach(1.5);
+        Assert.NotEqual(CourseFingerprint.Of([Coastal(Cut(LowShore()))], ground), CourseFingerprint.Of([Coastal(Cut(ground))], ground));
+    }
+
+    [Fact]
+    public void No_surveyed_tree_stands_in_the_sea_or_at_its_edge_but_a_named_one_does()
+    {
+        var ground = LowShore();
+        var sea = Cut(ground);
+        double edge = LineZ(0) - (SeaSheet.LineReach - SeaSheet.LineFade / 2);   // where the water stops on this low shore
+        var inland = new CourseTree(new P2(0, LineZ(0) - 40), 12, 4, TreeKind.Single);
+        var atEdge = new CourseTree(new P2(0, edge - 1), 12, 4, TreeKind.Single);
+        var onLine = new CourseTree(new P2(100, LineZ(100) + 1), 12, 4, TreeKind.Single);
+        var offshore = new CourseTree(new P2(-100, LineZ(-100) + 150), 12, 4, TreeKind.Single);
+        var named = new P2(50, LineZ(50) + 20);
+        var course = new Course("Coast", [Coastal(sea)])
+        {
+            SharedLayout = true, Frame = Frame, Terrain = ground,
+            Trees = [inland, atEdge, onLine, offshore],
+            Landmarks = CourseLandmarks.Parse($$"""{ "trees": [{ "species": "sabal-palmetto", "at": [{{Frame.Lat(named):0.0000000}}, {{Frame.Lon(named):0.0000000}}], "height": 10 }] }""", Frame),
+        };
+        Assert.True(sea.Covers(new P2(0, edge + 1)) && !sea.Covers(new P2(0, edge - 3)), "the water's edge is where the test has it");
+        var standing = course.StandingTrees!;
+        Assert.Contains(standing, t => t.At == inland.At);
+        Assert.DoesNotContain(standing, t => t.At == atEdge.At || t.At == onLine.At || t.At == offshore.At);
+        Assert.Contains(standing, t => t.Species != null && t.At.DistanceTo(named) < 0.5);
+        // (The standing trees are what is drawn and what a ball meets: one rule for both.)
+        Assert.True(course.InSea(onLine.At) && course.InSea(atEdge.At) && !course.InSea(inland.At));
+        // The trees the scenery plants where there's no survey keep further off, off the beach.
+        Assert.True(course.InSea(new P2(0, edge - 8), SeaSheet.PlantedMargin) && !course.InSea(new P2(0, edge - 8)));
+        // Without a sea, nothing is taken out.
+        Assert.Equal(4, (course with { Holes = [Coastal(null)] }).StandingTrees!.Count(t => t.Species == null));
+    }
+
     private static byte[] Unzip(byte[] data)
     {
         using var gz = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
