@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Finds the trees on a golf course (single trees, groups of 2-5 and dense woods) from USGS 3DEP lidar.
+  Finds the trees on a golf course (single trees, groups of 2-5 and dense woods) from USGS 3DEP lidar, or NOAA's
+  coastal lidar where 3DEP has none (or only a much older survey).
 
 .DESCRIPTION
   The tree counterpart of fetch-elevation.ps1. The same lidar surveys the elevation comes from record the tops of
@@ -12,8 +13,16 @@
   lidar over the box is downloaded (from the public USGS Entwine point tiles on AWS), and it's cached, so runs
   with other settings don't download it again. The whole Deer Run box is several hundred MB the first time.
 
+  Where 3DEP has no survey over the box published as Entwine point tiles, or NOAA's Digital Coast has one at least
+  six years newer, the lidar is NOAA's (its public bucket noaa-nos-coastal-lidar-pds). -GroundOut also keeps the
+  survey's ground (from its ground returns) where the 3DEP elevation service has only coarse data over the box (cells
+  over 3 world units), for make-course.ps1 to put into ground.dem. -CcapFallback estimates the trees from NOAA C-CAP's
+  1 m tree canopy where no lidar covers the box at all (positions over the canopy, heights a regional default; the
+  file says they're estimated).
+
   Writes a gzipped CSV, one row per tree: lat,lon,height_m,crown_m,cluster,kind.
-  3DEP lidar is public domain (U.S. Geological Survey).
+  3DEP lidar is public domain (U.S. Geological Survey); NOAA's lidar and C-CAP are public domain too (U.S. government),
+  credited to NOAA's Office for Coastal Management as a courtesy in the file's first line.
 
 .EXAMPLE
   ./tools/fetch-canopy.ps1                               # Deer Run, Moulton AL (the default)
@@ -29,6 +38,9 @@ param(
     [double]$Density = 6,                              # lidar points per square world unit to download
     [double]$MinHeight = 4,                            # shortest tree counted, world units
     [string]$Cache = "",                               # where downloaded lidar is kept (default: %LOCALAPPDATA%\SquareRange\ept-cache)
+    [string]$GroundOut = "",                           # also keep the lidar's ground here (.npz) if the elevation service's is coarse
+    [switch]$CcapFallback,                             # estimate the trees from NOAA C-CAP's canopy where there's no lidar
+    [switch]$NoNoaa,                                   # 3DEP's lidar only
     [switch]$Preview,
     [switch]$Install
 )
@@ -53,12 +65,16 @@ if ($missing) {
 }
 
 $inv = [Globalization.CultureInfo]::InvariantCulture
+# -I: Python takes no modules from the current folder or the environment (the script reads downloaded files).
 $arguments = @(
-    "$PSScriptRoot/fetch-canopy.py", "--bbox=$Bbox", "--out=$([System.IO.Path]::GetFullPath($Out))",
+    "-I", "$PSScriptRoot/fetch-canopy.py", "--bbox=$Bbox", "--out=$([System.IO.Path]::GetFullPath($Out))",
     "--cell-size=$($CellSize.ToString($inv))", "--density=$($Density.ToString($inv))", "--min-height=$($MinHeight.ToString($inv))"
 )
 if ($Project) { $arguments += "--project=$Project" }
 if ($Cache) { $arguments += "--cache=$([System.IO.Path]::GetFullPath($Cache))" }
+if ($GroundOut) { $arguments += "--ground-out=$([System.IO.Path]::GetFullPath($GroundOut))" }
+if ($CcapFallback) { $arguments += "--ccap-fallback" }
+if ($NoNoaa) { $arguments += "--no-noaa" }
 if ($Preview) { $arguments += "--preview" }
 $env:PYTHONIOENCODING = "utf-8"
 & $python @arguments

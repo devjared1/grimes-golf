@@ -9,7 +9,7 @@ NOAA Digital Coast and SatlasPretrain. This is what the course tools take from e
 | --- | --- | --- |
 | **OpenStreetMap** | Yes, the backbone | Every hole's layout: tees, fairways, greens, bunkers, water, cart paths, woods, buildings (`map.osm`, by Overpass: `find-course.ps1`, `overpass-local.ps1`) |
 | **USGS 3DEP** | Yes, twice | Ground elevation (`fetch-elevation.ps1` → `ground.dem`; lidar-grade about 1 m where flown) and the trees (`fetch-canopy.py`: canopy height from the lidar point clouds → `trees.csv.gz`). Also the land around in Alaska (`fetch-horizon.ps1`) |
-| **NOAA Digital Coast** | One product | C-CAP land cover is the land around in Hawaii (`fetch-horizon.ps1 -Source hawaii`, `GeoRaster.Cover.FromCcap`). Nothing else from Digital Coast |
+| **NOAA Digital Coast** | Yes | C-CAP land cover is the land around in Hawaii (`fetch-horizon.ps1 -Source hawaii`, `GeoRaster.Cover.FromCcap`). The coastal lidar for trees and coarse ground where 3DEP has none or is old, and C-CAP's 1 m canopy for estimated trees where there's no lidar (`fetch-canopy.py`) |
 | **OpenGolfAPI** | For checking | Each course's published scorecard (`scorecard.json`, by `CourseTool scorecard`), to check the import (D1) |
 | **USDA NAIP** | No | |
 | **SatlasPretrain** | No | |
@@ -101,7 +101,7 @@ allowance.
 **Done when:** the Mauna Kea, Pebble Beach and Kiawah shorelines follow the coast within a few meters in a screenshot;
 the sea test (`SceneryInPlayTests`) covers a shoreline-cut sea.
 
-**Progress (December 2026): the shoreline is done; the lidar and the 1 m cover aren't started.**
+**Progress (December 2026): the shoreline, the coastal lidar and the 1 m canopy are done.**
 
 - Source: CUSP, read from the zoom-15 vector tiles NOAA's Shoreline Data Explorer draws
   (`nsde.ngs.noaa.gov/cusp/tiles/{z}/{x}/{y}.pbf`): the full survey detail, fetched by tile, and quick to cache. NOAA's
@@ -122,7 +122,41 @@ the sea test (`SceneryInPlayTests`) covers a shoreline-cut sea.
   cliffs, instead of in patches mid-water. At Kiawah the stepped foam among the dune trees is gone. Two things are
   left as they were. Kiawah's wide beach stays dry at the drawn sea level, since the ground there is above the water
   sheet. Kiawah's trees in the water are the tree layer's.
-- Still to do: the topobathy lidar and the C-CAP 1 m cover. There's no Pebble Beach among the local courses to check.
+- There's no Pebble Beach among the local courses to check.
+
+The lidar and the 1 m canopy:
+
+- Counted first: of the 418 local courses, 141 had no `trees.csv.gz` and 31 had only coarse elevation (the 3DEP
+  service's 10 m or 1/3 arc-second models over most of the box). The biggest cause was ours, not a missing survey: the
+  USGS bucket names 91 of those courses' surveys differently from The National Map (`USGS_LPC_<unit>_LAS_<year>`).
+  `fetch-canopy.py` now reads the bucket's own list. 17 more had lidar only from NOAA, and 33 had none at all.
+- Sources: NOAA's Digital Coast lidar as Entwine point tiles in the public bucket `noaa-nos-coastal-lidar-pds`
+  (`entwine/geoid18/<id>/ept.json` and the other datums), found from NOAA's STAC list of them
+  (`entwine/stac/noaa_item_collection.json`, 1,003 sets, nearly all in UTM). NOAA's footprint service needs a token,
+  so the outlines come from that list. It's taken where 3DEP has no survey or NOAA's is six or more years newer. For
+  the canopy: C-CAP's high resolution canopy image service
+  (`coast.noaa.gov/arcgis/rest/services/Landcover/CCAP_High_Resolution_Canopy/ImageServer`; 1 tree canopy, 2 scrub).
+  The statewide downloads are zips of up to 2.5 GB that can't be read in part, so they aren't used.
+- Ground: where the service is coarse, the survey's ground returns go into `ground.dem` (the service's heights
+  elsewhere, eased together, the lidar moved to meet the service's: the median shift was under a world unit).
+- Estimated trees: where no lidar covers a course, one tree per patch of C-CAP canopy and one every 7 wu in woods,
+  heights a regional default, marked `# estimated:` in the file's comments. The same fills the part of the box a lidar
+  survey has no points in (Hokuala's NOAA set covers only 52% of it, and stops short of the 3rd hole).
+- Local courses (`update-lidar.ps1`): 120 changed, each with a new version and fingerprint. 80 got trees from 3DEP,
+  25 from NOAA (7 of them where NOAA's survey is much newer: Fishers Island, Friar's Head, National Golf Links,
+  Sebonack, Kiawah, Inverness, Royal New Kent), 8 estimated from C-CAP. 28 got the lidar's ground: 21 of them along
+  with their trees, 7 courses that already had trees.
+- Left without trees, 28. 20 have surveys 3DEP lists but hasn't published as point tiles yet (Kentucky, Santa Fe,
+  Nebraska, the Dakotas, Kansas, Alabama, Tennessee, Vermont); 5 have none from 3DEP or NOAA. Stock Farm's only survey has no ground classified.
+  Coral Canyon's and Forest Ridge's surveys only clip the box's edge, so no tree comes near the course and nothing
+  changed. 3 coarse courses keep their ground for the same reasons (Dancing Rabbit, Fields Ranch East, Firekeeper).
+- C-CAP covers too few of them: of the 33 courses with no lidar, C-CAP's 1 m canopy has 8 (all now have estimated
+  trees), and the other 25 are in states it hasn't mapped (mostly the coasts and the Great Lakes are). For the rest, ESA WorldCover (10 m, worldwide, on AWS,
+  already read for the land around) has a tree class that would do the same job more coarsely, and NAIP (D3 step 1)
+  would do it better. Neither is done yet.
+- Checked by eye: Mid Pines 1, Hokuala 3, Sugarloaf 1 and Pinehurst No. 2's 1st, before and after. Each fairway is
+  lined by its woods instead of planted trees. The tees stay clear, since `Course.StandingTrees` clears every tree
+  near a tee at load, whatever its source.
 
 ### D3. USDA NAIP: aerial photographs (medium to large, in steps)
 
@@ -182,5 +216,5 @@ New credits go in `assets/CREDITS.md` and, for data stored in a course, the cour
 1. D1 (scorecards) and `osm-diff`: a few days together; they answer "which of our courses are wrong".
 2. D2's shoreline: fixes the one visible flaw left from the last round.
 3. D3 steps 1–2, then D4.
-4. D3 steps 3–4 and D2's lidar and 1 m cover as time allows.
+4. D3 steps 3–4 as time allows (D2's lidar and 1 m canopy are done).
 5. D5 only if a list of badly mapped courses worth making comes out of the above.

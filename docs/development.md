@@ -512,7 +512,8 @@ the app shows this credit under the scorecard.
 
 Ground elevation comes from the USGS 3D Elevation Program (about 3 ft lidar-derived DEM, public domain), embedded as
 `ground.dem` in the course folder; re-download it with `./tools/fetch-elevation.ps1` (same bounding box
-as the map). It's resampled to a grid of about 2 yd (`Terrain`), lightly smoothed, and each green is reshaped as a built
+as the map). Where the service has only coarse data, the trees' lidar gives the ground instead (below). It's
+resampled to a grid of about 2 yd (`Terrain`), lightly smoothed, and each green is reshaped as a built
 surface (its overall tilt capped at 3.5%, a little of its contour kept) so lidar noise doesn't read as bumps.
 
 The trees come from the same lidar, kept as `trees.csv.gz` in the course folder and read
@@ -524,6 +525,33 @@ the 3DEP point cloud over the box from the public USGS Entwine point tiles on AW
 `%LOCALAPPDATA%\SquareRange\ept-cache`, which `make-course.ps1` clears after itself), makes a canopy height grid (highest return minus ground), and finds the
 tree tops with their height and crown radius, grouped as single trees, groups of 2-5 and dense woods (one row per
 tree; `-Preview` also draws a PNG, in the cache folder, to check it by eye).
+
+The USGS bucket names many surveys differently from The National Map (`USGS_LPC_SC_Charleston_2016_LAS_2019` for
+`SC_Charleston_2016`), which left 91 of the local courses without trees until the script read the bucket's own list of
+names (cached for a week in `%LOCALAPPDATA%\SquareRange\lidar-index`). Where 3DEP still has no survey over the box, or
+NOAA has one at least six years newer, the lidar is NOAA's: the Digital Coast sets NOAA publishes as Entwine point tiles
+in the public bucket `noaa-nos-coastal-lidar-pds`, found from NOAA's catalog of them (`entwine/stac/
+noaa_item_collection.json`, 190 MB, read once a month into an index of their outlines in the same folder, about
+25 MB). Those are in UTM, which the script works out itself. Their first line credits NOAA (public domain; a courtesy, as for the shoreline). Where
+the 3DEP elevation service has only coarse data over the box (cells over 3 wu at most of a grid of points it's asked
+about: the 10 m and 1/3 or 1/9 arc-second models), the lidar's ground returns become the ground: `make-course.ps1`
+puts them into `ground.dem` where there are any (the service's heights elsewhere, eased together over 10 cells, the
+lidar moved up or down to meet the service's heights so the land around and the sea's level still fit). Where no
+lidar covers the box at all, the trees are estimated from NOAA C-CAP's 1 m tree canopy (its image service, in the
+states it has mapped): one tree for each patch of canopy and one every 7 wu in woods, crowns out to the canopy's edge,
+heights a regional default (15 wu in Hawaii, 25 west of the Cascades, 12 in the dry West, 18 elsewhere). The same
+fills the part of the box a lidar survey has no points over, when that's more than 2% of it (NOAA's coastal sets
+often stop at the shore or the airport fence). The file says `# estimated:` in its comments (and from which cluster
+on, when only some are); the game reads them as any other trees. Trees from any source keep clear of the tees
+at load (`Course.StandingTrees`, `TeeGround.TreeClearance`).
+
+`./tools/update-lidar.ps1` does the same for courses already made: trees for those without (lidar, else C-CAP), the
+lidar's ground for those whose elevation is coarse. It backs up each course's files first (to
+`%LOCALAPPDATA%\SquareRange\course-backups\lidar-<time>` unless `-Backup` says where), marks the conifers, raises the
+version, checks the course loads (putting it back if not, or if its fingerprint didn't change because every tree
+lies beyond the course's edge), and logs the fingerprint before and after in `runs.csv` there. `-List` only says what
+it would do. A survey with (almost) no ground returns classified over the box can't give canopy heights, so the
+script moves on to the next survey over it.
 
 ### The land around a course
 
