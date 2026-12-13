@@ -272,11 +272,36 @@ public sealed record Hole(
         NativeGround.Marsh => Lie.Marsh, _ => Lie.DeepRough,
     };
 
+    /// <summary>
+    /// The sea beside the course, as it is drawn over the course's ground (null for most courses): ground it covers is
+    /// water, so that a ball that goes where the sea is drawn splashes and is replayed, and never rolls on along the
+    /// bed under the surface. Out of bounds as well (the penalty and the replay are the same, and it's water the
+    /// player sees); in bounds, everywhere but the course's built surfaces as the map has them (bunkers, greens and
+    /// their fringe, tees, paths, mapped fairways), which play as themselves and over which the sea isn't drawn. (Not
+    /// a fairway generated along a hole's line where the map has none, a strip: the sea knows better than that guess.)
+    /// Set from the land around when the course loads (<see cref="CoursePack"/>).
+    /// </summary>
+    public SeaSheet? Sea { get; init; }
+
+    /// <summary>
+    /// The height of the water's surface over a point that is <see cref="Lie.Water"/> (the course's frame), where it
+    /// lies level above the ground: the sea's, or a pond's (<see cref="Terrain.WaterLevel"/>). Null where there's no
+    /// such surface (dry ground, a creek that follows the ground). A splash is drawn there, not on the bed.
+    /// </summary>
+    public double? WaterSurfaceAt(P2 p, Terrain? terrain)
+    {
+        if (Sea != null && Sea.Covers(p) && LieAt(p) == Lie.Water) return Sea.Top;
+        if (terrain == null) return null;
+        foreach (var w in Water)
+            if (w.Box.Contains(p) && w.Contains(p) && terrain.WaterLevel(w) is { } level) return level;
+        return null;
+    }
+
     public bool InBounds(P2 p) => Boundary == null ? Bounds.Contains(p) : Boundary.Any(b => b.Contains(p));
 
     public Lie LieAt(P2 p)
     {
-        if (!InBounds(p)) return Lie.OutOfBounds;
+        if (!InBounds(p)) return Sea != null && Sea.Covers(p) ? Lie.Water : Lie.OutOfBounds;
         if (Bridges.Count > 0 && Bridges.Any(b => b.Contains(p))) return Lie.CartPath;
         if (Water.Any(w => w.Contains(p))) return Lie.Water;
         if (Bunkers.Any(b => b.Contains(p))) return Lie.Bunker;
@@ -284,7 +309,10 @@ public sealed record Hole(
         if (Greens.Any(g => Within(g, p, FringeWidth))) return Lie.Fringe;
         if (p.DistanceTo(Tee) <= TeeBoxRadius || Tees.Any(t => t.Contains(p))) return Lie.Tee;
         if (CartPaths.Any(c => c.Contains(p))) return Lie.CartPath;
-        if (Fairways.Any(f => f.Contains(p))) return Lie.Fairway;
+        if (Fairways.Any(f => f is not Strip && f.Contains(p))) return Lie.Fairway;
+        // (A fairway generated along the hole's line where the map has none, a strip, is a guess: the sea knows better.)
+        if (Sea != null && Sea.Covers(p)) return Lie.Water;
+        if (Fairways.Any(f => f is Strip && f.Contains(p))) return Lie.Fairway;
         var mapped = NativeGround.Grass;
         if (NativeAreas.Count > 0)
             foreach (var area in NativeAreas)

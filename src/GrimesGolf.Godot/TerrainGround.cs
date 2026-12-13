@@ -208,9 +208,14 @@ public static class TerrainGround
         // Beyond the modeled ground: the land around the course if it came with it, else the flat apron. (The iPad keeps the apron.)
         bool horizon = false;
 #if !GG_IOS
-        horizon = HorizonGround.Build(parent, course, terrain);
+        horizon = HorizonGround.Build(parent, course, terrain, DryMask(course, terrain));
 #endif
-        if (!horizon) parent.AddChild(new MeshInstance3D { Mesh = BuildApron(terrain), MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        if (!horizon)
+        {
+            parent.AddChild(new MeshInstance3D { Mesh = BuildApron(terrain), MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            // The sea is drawn all the same where the course has one (the iPad), since it plays: see SeaSheet.
+            Ocean.Find(course, terrain)?.Build(parent, DryMask(course, terrain));
+        }
 
         // Ponds: a level water surface over the carved bed.
         var water = Scenery.Water(seeThrough: true);
@@ -434,6 +439,25 @@ public static class TerrainGround
     /// G greens, B bunkers, A water; and a second texture with the first cut (R), ponds that have their own level
     /// surface (G), cart paths (B) and their bridges over water (A). Rows run along course X, columns along course Z.
     /// </summary>
+    /// <summary>
+    /// Where the sea isn't drawn over the modeled ground, on a course that has one (null otherwise): the built surfaces
+    /// that play as themselves under its level, as <see cref="Hole.LieAt"/> has them (greens with their fringe, tees,
+    /// bunkers, paths and bridges, and the fairways the map has, not those generated along a hole's line).
+    /// </summary>
+    private static Ocean.Dry? DryMask(Course course, Terrain terrain)
+    {
+        if (course.Holes.Count == 0 || course.Holes[0].Sea == null) return null;
+        var area = terrain.Area;
+        int w = (int)Math.Ceiling((area.Max.Z - area.Min.Z) / Texel), h = (int)Math.Ceiling((area.Max.X - area.Min.X) / Texel);
+        var data = new byte[w * h * 4];
+        var hole = course.Holes[0];
+        var dry = hole.Greens.Select(g => Scenery.Grown(g, Hole.FringeWidth)).Concat(hole.Tees).Concat(hole.Bunkers)
+            .Concat(hole.CartPaths).Concat(hole.Bridges).Concat(hole.Fairways.Where(f => f is not Strip));
+        foreach (var s in dry) Rasterize(s, area, w, h, data, 0);
+        var image = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
+        return new Ocean.Dry(ImageTexture.CreateFromImage(image), new Bounds(area.Min, area.Min + new P2(h * Texel, w * Texel)));
+    }
+
     private static (ImageTexture Mask, ImageTexture Cut) BuildMask(Course course, Terrain terrain)
     {
         var area = terrain.Area;

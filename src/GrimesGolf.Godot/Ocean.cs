@@ -7,8 +7,9 @@ namespace GrimesGolf.Game;
 /// <summary>
 /// The sea (or a great lake) beside a course, from the <see cref="Sea"/> found in its horizon: one level sheet of
 /// water over the open-water cells and on past the survey's edge to the horizon, with swell, the sky in it, and surf
-/// where it meets the shore. Scenery only, like <see cref="HorizonGround"/>, which draws the land it lies against
-/// and asks this where the sea's bed is (<see cref="Bed"/>).
+/// where it meets the shore. It is drawn where the course plays the sea (<see cref="SeaSheet"/>, <see cref="Hole.Sea"/>),
+/// and not over the course's built surfaces, which play as themselves (<see cref="Dry"/>). <see cref="HorizonGround"/>
+/// draws the land it lies against and asks this where the sea's bed is (<see cref="Bed"/>).
 /// <para>
 /// The sheet is flat: the waves are all in how it is lit. Swell is a few trains of waves worked out per pixel, running
 /// with the wind out at sea and turning to roll in square to the shore near it, with a small scrolling ripple map
@@ -26,13 +27,10 @@ public sealed class Ocean
     /// How far above the sea's surveyed height the sheet lies (wu). Surveys flatten the sea to exactly its level, and
     /// the modeled ground keeps that height where it reaches over the water: the sheet has to clear it.
     /// </summary>
-    public const double Lift = 0.5;
+    public const double Lift = SeaSheet.Lift;
 
     /// <summary>How far inland of the mapped shore the sheet is still drawn (wu), for low ground the survey and the land cover disagree about.</summary>
-    private const float LandReach = 60;
-
-    /// <summary>How far inland of the mapped shore the modeled ground can move the shore (wu): see <see cref="Find"/>.</summary>
-    private const double InlandReach = 120;
+    private const float LandReach = (float)SeaSheet.LandReach;
 
     /// <summary>How far past the survey's edge the sheet runs (wu), as far as the land's flat ring does.</summary>
     private const double Reach = 16000;
@@ -63,6 +61,13 @@ public sealed class Ocean
         uniform vec4 bed;
         uniform float shelf_width;
         uniform float lift;
+        #ifdef KEEP_DRY
+        // The course's built surfaces, which play as themselves and so are never under the sea (SeaSheet, Hole.LieAt),
+        // in red, over the modeled ground.
+        uniform sampler2D dry_mask : filter_linear, repeat_disable;
+        uniform vec2 dry_origin;   // course coords (X north, Z east) of the texture's corner
+        uniform vec2 dry_size;     // world units covered along X and Z
+        #endif
         varying vec3 world_pos;
         """ + Scenery.CloudGlsl + Scenery.ShadeGlsl + Scenery.WaterGlsl + """
         void vertex() {
@@ -89,6 +94,12 @@ public sealed class Ocean
             vec2 map = textureLod(sea_map, uv, 0.0).rg;
             float shore = map.r;
             if (shore < -land_reach) discard;
+            #ifdef KEEP_DRY
+            vec2 dry_uv = vec2((p.x - dry_origin.y) / dry_size.y, (-p.y - dry_origin.x) / dry_size.x);
+            if (all(greaterThanEqual(dry_uv, vec2(0.0))) && all(lessThanEqual(dry_uv, vec2(1.0)))) {
+                if (textureLod(dry_mask, dry_uv, 0.0).r > 0.5) discard;
+            }
+            #endif
             // Which way is out to sea, from how the distance changes a little way along x and z.
             const float e = 20.0;
             vec2 seaward = vec2(textureLod(sea_map, uv + vec2(e / sea_box.z, 0.0), 0.0).r, textureLod(sea_map, uv + vec2(0.0, e / sea_box.w), 0.0).r) - shore;
@@ -189,47 +200,14 @@ public sealed class Ocean
     }
 
     /// <summary>
-    /// The sea beside a course, or null if it has none (most don't). Its surface is put at the height the sea has in
-    /// <paramref name="terrain"/>, where the modeled ground reaches over the water: the course's own survey and
-    /// the horizon's are flown at different states of the tide and can put the sea a wu or two apart, and it is
-    /// the beach in front of the player that the water has to meet. Elsewhere it's the horizon's level.
+    /// The sea beside a course, or null if it has none (most don't): the <see cref="SeaSheet"/> it plays
+    /// (<see cref="Hole.Sea"/>, found when it loaded, with its surface at the height the sea has in the modeled
+    /// ground), so the sheet is drawn exactly where play has the water and a ball is in the sea where the player sees
+    /// it go in.
     /// </summary>
-    public static Ocean? Find(Horizon horizon, GeoFrame frame, Terrain terrain)
-    {
-        if (Sea.Find(horizon, frame) is not { } sea) return null;
-        double level = sea.Level - terrain.Datum;
-        // The modeled ground's own height for the sea: what most of it has, a little out from the shore.
-        var heights = new List<double>();
-        var area = terrain.Area;
-        for (double x = area.Min.X; x <= area.Max.X; x += 15)
-            for (double z = area.Min.Z; z <= area.Max.Z; z += 15)
-            {
-                var p = new P2(x, z);
-                if (sea.ShoreAt(frame.Lat(p), frame.Lon(p)) > 45) heights.Add(terrain.HeightAt(p));
-            }
-        double surface = level;
-        if (heights.Count >= 40)
-        {
-            heights.Sort();
-            surface = heights[heights.Count / 2];
-            // And there the shore is the modeled ground's: a cell is sea if most of it is under the sheet. (Not far
-            // inland of the mapped shore, though: low ground behind the dunes is not the sea.)
-            var mapped = sea;
-            sea = mapped.Redrawn((lat, lon) =>
-            {
-                var p = frame.Point(lat, lon);
-                if (p.X < area.Min.X + 15 || p.X > area.Max.X - 15 || p.Z < area.Min.Z + 15 || p.Z > area.Max.Z - 15) return null;
-                if (mapped.ShoreAt(lat, lon) < -InlandReach) return null;
-                int under = 0;
-                for (int i = -1; i <= 1; i++)
-                    for (int j = -1; j <= 1; j++)
-                        if (terrain.HeightAt(p + new P2(i * 10, j * 10)) < surface + Lift) under++;
-                return under >= 5;
-            });
-        }
-        // Where that is lower than the horizon's sea, the horizon's sea bed is lowered to match (never raised).
-        return new Ocean(sea, frame, terrain.Datum, surface, Math.Max(level - surface, 0));
-    }
+    public static Ocean? Find(Course course, Terrain terrain) =>
+        course.Holes.Count > 0 && course.Holes[0].Sea is { } sheet && course.Frame is { } frame
+            ? new Ocean(sheet.Sea, frame, terrain.Datum, sheet.Surface, sheet.Step) : null;
 
     /// <summary>
     /// The height the land around is drawn at a course point where the survey has <paramref name="surveyed"/> (both
@@ -240,8 +218,14 @@ public sealed class Ocean
     /// <summary>Whether a course point is on the sea.</summary>
     public bool Covers(P2 p) => _sea.At(_frame.Lat(p), _frame.Lon(p));
 
-    /// <summary>Adds the sea's surface to <paramref name="parent"/>, in the course's frame.</summary>
-    public void Build(Node3D parent)
+    /// <summary>
+    /// The course's built surfaces that play as themselves under the sea's level (<c>TerrainGround.DryMask</c>), in red
+    /// over <paramref name="Area"/>: the sheet isn't drawn there, as play doesn't count the sea there (<see cref="Hole.LieAt"/>).
+    /// </summary>
+    public readonly record struct Dry(Texture2D Mask, Bounds Area);
+
+    /// <summary>Adds the sea's surface to <paramref name="parent"/>, in the course's frame, kept off the course's built surfaces in <paramref name="dry"/>.</summary>
+    public void Build(Node3D parent, Dry? dry = null)
     {
         var sea = _sea;
         float y = (float)(_surface + Lift);
@@ -249,8 +233,19 @@ public sealed class Ocean
         var northWest = Scenery.ToGodot(_frame.Point(sea.North, sea.West));
         var southEast = Scenery.ToGodot(_frame.Point(sea.South, sea.East));
 
+#if GG_IOS
+        bool seeBed = false;   // (the iPad draws the ground as Low does: an opaque sheet)
+#else
         bool seeBed = Graphics.Current != GraphicsQuality.Low;
-        var material = new ShaderMaterial { Shader = new Shader { Code = Shader.Replace("shader_type spatial;", "shader_type spatial;\n" + (seeBed ? "#define SEE_BED\n" : "")) } };
+#endif
+        string defines = (seeBed ? "#define SEE_BED\n" : "") + (dry != null ? "#define KEEP_DRY\n" : "");
+        var material = new ShaderMaterial { Shader = new Shader { Code = Shader.Replace("shader_type spatial;", "shader_type spatial;\n" + defines) } };
+        if (dry is { } keep)
+        {
+            material.SetShaderParameter("dry_mask", keep.Mask);
+            material.SetShaderParameter("dry_origin", new Vector2((float)keep.Area.Min.X, (float)keep.Area.Min.Z));
+            material.SetShaderParameter("dry_size", new Vector2((float)(keep.Area.Max.X - keep.Area.Min.X), (float)(keep.Area.Max.Z - keep.Area.Min.Z)));
+        }
         material.SetShaderParameter("sea_map", Map(sea));
         material.SetShaderParameter("sea_box", new Vector4(northWest.X, northWest.Z, southEast.X - northWest.X, southEast.Z - northWest.Z));
         material.SetShaderParameter("ripples", new NoiseTexture2D

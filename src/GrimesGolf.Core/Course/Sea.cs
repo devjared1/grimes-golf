@@ -2,8 +2,9 @@ namespace GrimesGolf.Core.Course;
 
 /// <summary>
 /// The open water in the land around a course: the sea, a great lake, a broad tidal river. Found in a
-/// <see cref="Horizon"/>'s land cover, on the cover's own grid (rows north to south). Scenery only, like the rest of
-/// the horizon: it is where the game draws an ocean in place of a patch of dark color, and nothing a ball can reach.
+/// <see cref="Horizon"/>'s land cover, on the cover's own grid (rows north to south). It is where the game draws an
+/// ocean in place of a patch of dark color, and the one part of the horizon that plays: where that ocean is drawn over
+/// the course's own ground, the ground is water (<see cref="SeaSheet"/>).
 /// <para>
 /// A farm pond, a river and the sea are the same class in the land cover, so they are told apart by size, by
 /// breadth and by the survey's edge. Water cells that touch are one body; a body is open water if it is big

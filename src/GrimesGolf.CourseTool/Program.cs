@@ -5,6 +5,7 @@ using GrimesGolf.Core.Course;
 //   split <course folder> <folder of courses> [--same-version]
 //   layouts <folder of courses>
 //   regions <folder of courses>
+//   sea <folder of courses> [course id]
 //   needs <course folder>
 //   ambience <out folder>
 //   crowd <out folder>
@@ -22,6 +23,8 @@ switch (args)
         return Layouts(root);
     case ["regions", var root]:
         return RegionsOf(root);
+    case ["sea", var root, .. var rest] when rest.Length <= 1:
+        return SeaOf(root, rest.Length == 1 ? rest[0] : null);
     case ["needs", var folder]:
         return Needs(folder);
     case ["ambience", var outFolder]:
@@ -37,7 +40,7 @@ switch (args)
     case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
         return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  needs <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
+        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  sea <folder of courses> [course id]  |  needs <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>");
         return 2;
 }
 
@@ -202,6 +205,77 @@ static int Layouts(string root)
 }
 
 // Lists each course with the region it's drawn as (changes nothing): the place to look for one on the wrong side of a line.
+// Lists the courses whose land around has a sea (SeaSheet), and how much of the ground in bounds the sea covers, by
+// what it was before the sea played: what is now water (a penalty), and the built surfaces kept dry under its level.
+// With a course id, also where on each hole the sea is nearest its line (for --ball-at in the game).
+static int SeaOf(string root, string? only)
+{
+    var (packs, problems) = CourseLibrary.Find(root);
+    foreach (var problem in problems) Console.Error.WriteLine(problem);
+    const double step = 4;
+    foreach (var pack in packs.Where(p => only == null || p.Id == only))
+    {
+        try
+        {
+            var course = pack.Load(ground: true, trees: false, shapeWater: true);
+            if (course.Holes.Count == 0 || course.Holes[0].Sea is not { } sea) continue;
+            var hole = course.Holes[0];
+            var dry = hole with { Sea = null };
+            var wet = new Dictionary<Lie, int>();
+            var kept = new Dictionary<Lie, int>();
+            var e = course.Extent;
+            for (double x = e.Min.X; x <= e.Max.X; x += step)
+                for (double z = e.Min.Z; z <= e.Max.Z; z += step)
+                {
+                    var p = new P2(x, z);
+                    if (!sea.Covers(p)) continue;
+                    var before = dry.LieAt(p);
+                    if (before is Lie.OutOfBounds or Lie.Water) continue;
+                    var counts = hole.LieAt(p) == Lie.Water ? wet : kept;
+                    counts[before] = counts.GetValueOrDefault(before) + 1;
+                }
+            string List(Dictionary<Lie, int> counts) => string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value * step * step:0}"));
+            Console.WriteLine($"{pack.Id,-48} level {sea.Top:0.0}  now water in bounds {wet.Values.Sum() * step * step,8:0} m² ({List(wet)})  kept dry: {List(kept)}");
+            if (only == null) continue;
+            foreach (var h in course.Holes)
+            {
+                if (h.Route is not { Count: >= 2 } route) continue;
+                (P2 Sea, P2 On, double Gap)? best = null;
+                double length = OsmCourse.Length(route);
+                for (double s = 0; s <= length; s += 5)
+                {
+                    var on = OsmCourse.PointAt(route, s);
+                    for (double r = 10; r <= 250 && (best == null || r < best.Value.Gap); r += 5)
+                        for (int k = 0; k < 36; k++)
+                        {
+                            var p = on + new P2(Math.Cos(k * Math.PI / 18), Math.Sin(k * Math.PI / 18)) * r;
+                            if (h.LieAt(p) == Lie.Water && sea.Covers(p) && (best == null || r < best.Value.Gap)) { best = (p, on, r); break; }
+                        }
+                }
+                // Where the sea crosses the straight line from the tee to the pin (yd from the tee).
+                var line = new List<string>();
+                double span = h.Tee.DistanceTo(h.Pin);
+                double? from = null;
+                for (double s = 0; s <= span + 0.5; s += 1)
+                {
+                    var p = h.Tee + (h.Pin - h.Tee) * (Math.Min(s, span) / span);
+                    bool inSea = sea.Covers(p) && h.LieAt(p) == Lie.Water;
+                    if (inSea && from == null) from = s;
+                    if ((!inSea || s + 1 > span + 0.5) && from is { } f) { line.Add($"{f * Units.WorldToYards:0}-{s * Units.WorldToYards:0}"); from = null; }
+                }
+                if (line.Count > 0) Console.WriteLine($"  hole {h.Number}: tee {h.Tee.X:0.0},{h.Tee.Z:0.0} to pin {h.Pin.X:0.0},{h.Pin.Z:0.0} crosses the sea at {string.Join(", ", line)} yd");
+                if (best is { } b)
+                    Console.WriteLine($"  hole {h.Number}: sea {b.Gap * Units.WorldToYards:0} yd off the line at {b.Sea.X:0.0},{b.Sea.Z:0.0} (from {b.On.X:0.0},{b.On.Z:0.0}, {HoleRound.LieName(h.LieAt(b.On))}; {(h.InBounds(b.Sea) ? "in bounds" : "out of bounds")})");
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or System.Xml.XmlException)
+        {
+            Console.Error.WriteLine($"{pack.Id}: {ex.Message}");
+        }
+    }
+    return 0;
+}
+
 static int RegionsOf(string root)
 {
     var (packs, problems) = CourseLibrary.Find(root);

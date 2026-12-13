@@ -184,6 +184,7 @@ public partial class Main : Node3D
             StartHole(n - 1);
         if (args.Contains("--ball-by-tree")) PutBallByTree();
         if (args.Contains("--ball-on-green")) PutBallOnGreen();
+        if (args.FirstOrDefault(a => a.StartsWith("--ball-at=")) is { } ballAt) PutBallAt(ballAt["--ball-at=".Length..]);
         UpdateInsets();
         if (!_noBluetooth || _fakeKind != null) SetupMonitor(forceAutoConnect: args.Contains("--autoconnect") || _fakeKind != null);
         SetupOpenConnect();

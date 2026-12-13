@@ -120,7 +120,8 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
 
     /// <summary>
     /// The land for kilometers around, for the scenery (read from the course's files the first time it's asked for;
-    /// its value is null if the course has none). Not used by play, and not part of <see cref="CourseFingerprint"/>.
+    /// its value is null if the course has none). Not used by play but for its sea, which is found when the course
+    /// loads and kept on each hole (<see cref="Hole.Sea"/>, in <see cref="CourseFingerprint"/>).
     /// </summary>
     public Lazy<Horizon?>? Horizon { get; init; }
 

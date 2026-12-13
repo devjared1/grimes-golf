@@ -199,10 +199,10 @@ public static class HorizonGround
     /// Adds the land around <paramref name="terrain"/> to <paramref name="parent"/>. False if the course has no
     /// horizon (or it doesn't reach past the modeled ground), when the caller draws its flat apron instead.
     /// </summary>
-    public static bool Build(Node3D parent, Course course, Terrain terrain)
+    public static bool Build(Node3D parent, Course course, Terrain terrain, Ocean.Dry? dry = null)
     {
         if (course.Horizon?.Value is not { } horizon || course.Frame is not { } frame) return false;
-        var ocean = Ocean.Find(horizon, frame, terrain);
+        var ocean = Ocean.Find(course, terrain);
         var land = new Land(horizon, terrain, frame, ocean);
         var area = terrain.Area;
         var covered = land.Covered;
@@ -262,7 +262,7 @@ public static class HorizonGround
             cell = next;
         }
         Add(FlatRing(land, inner, cell));
-        ocean?.Build(parent);
+        ocean?.Build(parent, dry);
         return true;
     }
 

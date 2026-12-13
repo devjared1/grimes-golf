@@ -173,6 +173,37 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     Copernicus heights, since 3DEP gives sea level at sea. A course made abroad would show both.
   - Not yet: no course abroad has been made with it (it was tried on St Andrews' box, not as a course); snow and ice
     are mapped to barren ground, as the app draws snow from height; and the CEC map is from 2010.
+- **Done: the ball meets what this branch drew** (checked item by item, `SceneryInPlayTests`). What the player sees
+  and what the ball does now agree:
+  - **The sea plays.** Before, the ocean sheet was drawn over ground the course called rough or out of bounds, so a
+    ball rolled on under the water, or went out of bounds in plain sight of the sea. `SeaSheet` in Core now holds the
+    sheet `Ocean` draws: the same level and redrawn shore, found once when the course loads (`Hole.Sea`). Wherever the
+    sheet covers the ground, the ball is in the water, in bounds or out: one stroke and a replay, the water sound, a
+    splash at the surface rather than on the bed beneath it. `Hole.WaterSurfaceAt` says where that surface is. A
+    great lake in the land around counts as the sea does; ponds and narrow rivers don't, as before. Shots on Mauna Kea's
+    3rd and Whistling Straits' 7th play into the water. `CourseTool sea <folder> [id]` lists how much in-bounds ground
+    each course loses to it: most coastal courses lose none; the Coeur d'Alene loses about 13 ha (its floating green
+    included), Bayonne 4.5 ha, Cuscowilla 4 ha, and Great Waters 2.7 ha.
+  - **Decision: the sea is the one part of the land around that plays.** `HorizonTests` still holds that the land
+    around changes nothing else (Deer Run's fingerprint is the same with and without it). A course with a sea hashes
+    the sheet (its level, area and cells) into its fingerprint, so the ~107 courses with one have new fingerprints and
+    can't be played online against versions of the app from before this. Courses without a sea keep theirs.
+  - **Built surfaces stay dry.** A mapped green (with its fringe), tee, bunker, fairway, cart path or bridge plays as
+    itself under the sea's level, and `TerrainGround` passes `Ocean` a mask so the sea isn't drawn over them. A
+    fairway strip the game made up because the map had none is only a guess: it doesn't keep the sea out.
+  - **The sea is drawn on the iPad too** (with no land around, by `TerrainGround`), without the sea bed.
+  - **Props:** a ball off a grandstand says "Off the grandstand." (not "a tree") and sounds like a hard surface. One
+    that comes to rest inside a stand gets free relief, no nearer the hole. Putts now meet trees and props, as other
+    shots already did.
+  - **As they were, and checked:** the native lies (desert runs out far, pine straw some, waste and marsh hardly at
+    all, each with its own label; OSM wetland is marsh); palms (a ball passes where an oak's crown would stop it, and
+    their trunks stop it); named trees, stands and clear rings.
+  - **Scenery only, by design:** `NativeScatter` brush and rock, snow and the treeline. Scatter changes with the
+    graphics setting and isn't drawn on the iPad, so it can't play the same for every player online.
+  - **Not yet:** OSM coastlines aren't used (`fetch-osm` doesn't keep them); the sea comes from the land cover alone.
+    A ball dropping onto a grandstand from above is seen falling through its seats to the ground (where it gets
+    relief), rather than landing on them.
+    The desert lie sounds like sand and marsh like rough. The iPad ocean hasn't been looked at on a device.
 - **Not yet:** R4's other packs (desert, boreal, tropical). None of the new tree packs is published.
 
 ## Where things stand

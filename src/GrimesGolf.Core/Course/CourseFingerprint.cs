@@ -7,7 +7,8 @@ namespace GrimesGolf.Core.Course;
 /// <summary>
 /// A short hash of what a course plays like (each hole's number, par, tee, pin and aim point, the outline of everything
 /// a ball can land on, the ground heights and the trees), so two PCs can check they built the same course from their
-/// copies of its files before playing online. Anything that changes where a ball goes changes it.
+/// copies of its files before playing online. Anything that changes where a ball goes changes it, the sea in the land
+/// around included (<see cref="SeaSheet"/>: the one part of a course's horizon files that plays).
 /// </summary>
 public static class CourseFingerprint
 {
@@ -78,6 +79,17 @@ public static class CourseFingerprint
         if (trees != null)
         {
             foreach (var t in trees) sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)}\n");
+            Flush();
+        }
+        // The sea drawn over the course's ground is water to the ball (SeaSheet). Only where a course has one, so every
+        // other course keeps the fingerprint it had.
+        if (holes.Count > 0 && holes[0].Sea is { } sea)
+        {
+            var s = sea.Sea;
+            string D(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+            sb.Append($"S|{F(sea.Top)}|{s.Width}|{s.Height}|{D(s.West)}|{D(s.South)}|{D(s.East)}|{D(s.North)}|");
+            foreach (bool wet in sea.Cells()) sb.Append(wet ? '1' : '0');
+            sb.Append('\n');
             Flush();
         }
         if (landmarked != null)

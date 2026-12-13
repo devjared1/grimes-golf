@@ -102,11 +102,17 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         // Each surveyed tree's woods and wet ground, from the land cover around the course and its mapped water.
         if (course.Trees is { Count: > 0 } surveyed)
             course = course with { Trees = TreeSites.Mark(surveyed, LoadCover(), course.Frame, course.Holes.Count > 0 ? course.Holes[0].Water : []) };
+        // The sea in the land around, where it's drawn over the course's ground, is water to the ball (SeaSheet): the
+        // one thing in the land around that plays. Read now only where there's ground for it to cover.
+        var horizon = new Lazy<Horizon?>(LoadHorizon);
+        if (ground && course.Terrain is { } terrain && course.Frame is { } where && horizon.Value is { } land
+            && SeaSheet.Find(land, where, terrain) is { } sea)
+            course = course with { Holes = course.Holes.Select(h => h with { Sea = sea }).ToList() };
         return course with
         {
             Region = region,
-            Credit = HorizonCredit() is { } land ? (course.Credit is { } mapCredit ? $"{mapCredit}\n{land}" : land) : course.Credit,
-            Horizon = new Lazy<Horizon?>(LoadHorizon),
+            Credit = HorizonCredit() is { } landCredit ? (course.Credit is { } mapCredit ? $"{mapCredit}\n{landCredit}" : landCredit) : course.Credit,
+            Horizon = horizon,
             Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(LandmarksSource?.Invoke(Id) ?? Landmarks, frame) : CourseLandmarks.None,
         };
     }

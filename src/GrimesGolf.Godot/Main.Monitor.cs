@@ -483,7 +483,8 @@ public partial class Main
         Crowds.TournamentDay = _settings.TournamentDay;   // L2 (crowds)
         Crowds.SoundOn = _settings.SoundEffects;
         _player.Landed += lie => Sound(SoundClips.LandingOn(lie), -6);
-        _player.TreeHit += () => Sound(SoundEffect.Tree);
+        // (A grandstand or a tower is no tree: it sounds like the hard ground of a path.)
+        _player.TreeHit += prop => Sound(prop ? SoundEffect.LandPath : SoundEffect.Tree);
         _player.Stopped += () => { if (_outcome is { Holed: true }) Sound(SoundEffect.Cup); };
     }
 
