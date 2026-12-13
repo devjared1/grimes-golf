@@ -627,6 +627,8 @@ public partial class CourseWorld : Node3D
                 var p = new P2(x + (rng.NextDouble() - 0.5) * step, z + (rng.NextDouble() - 0.5) * step);
                 double roll = rng.NextDouble();
                 if (holes.Any(t => BehindTee(t, p)) || corridors.Any(c => c.IsNear(p, 0)) || h.Water.Any(w => w.IsNear(p, 2))) continue;
+                // Nor in the sea or on the beach above it (Course.InSea: no surveyed tree stands in it either).
+                if (_courseDef.InSea(p, SeaSheet.PlantedMargin)) continue;
                 // Nor near any tee box, the crown with it (a planted tree's crown reaches a few wu).
                 if (TeeGround.IsNear(pads, p, TeeGround.TreeClearance + 3)) continue;
                 // Nor where the landmarks clear the trees, or stand their own.

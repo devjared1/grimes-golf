@@ -564,6 +564,15 @@ distance from the shore every 4 wu, which `Sea.ShoreAt` and `Sea.At` read in pla
 inland of the line (60 from the cover's shore), its surf follows the line, and the tees' clearance is cut from it
 smoothly. The line may move the cover's shore at most 90 wu, so a survey's line round a fish pond or up a creek the cover
 calls land doesn't make them sea; past 120 wu from any line, and at the field's edge, it eases back into the cover's.
+The line is high water, but the modeled ground's sea is the water the lidar was flown over, often at a lower tide: on a
+wide beach that leaves a dry flat tens of wu across in front of the line. So where the line runs over a beach (some 80
+wu of it on ground gentler than 0.12 over the modeled ground), the one sheet is raised to the sand's height along
+the line (the height a quarter of the line's points on the beach are lower than: where the sand there is higher the
+water stops a few wu short, which plays better than running on past the line), never lowered and never more than 2.5
+wu (`SeaSheet.BeachHeight`), and the water reaches the line in play and drawn alike. Cliffs, rocks and sea walls don't count, so a rocky coast keeps the survey's level. No
+surveyed tree stands in the sheet's water or within 2 wu of it (`Course.InSea`, applied to `StandingTrees`, which are
+both what is drawn and what a ball meets; named trees stay where they're put), and the trees the scenery plants where
+there's no survey keep 12 wu off it, off the beach.
 `CourseTool shore <course folder, or folder of courses> [id]...` fetches it (`make-course.ps1` runs it for a new course
 with a sea, and it adds one to courses made before): in the United States NOAA's Continually Updated Shoreline Product
 (mean high water from lidar and imagery, good to a few meters, Great Lakes included), read from the zoom-15 vector tiles

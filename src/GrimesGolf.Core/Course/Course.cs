@@ -85,13 +85,20 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
 
     /// <summary>
     /// The surveyed trees that stand on the course: all but those near a tee or just behind it, which are cleared
-    /// so the camera there has a view, and those too near any tee box (<see cref="TooNearTee"/>), with the course's
-    /// landmarks in (<see cref="CourseLandmarks.Plant"/>: named trees and stands added, clear rings taken out; a
-    /// stand plants nothing too near a tee either, but a named tree stays where it was put). These are the trees
-    /// drawn, and the only ones a ball can hit.
+    /// so the camera there has a view, those too near any tee box (<see cref="TooNearTee"/>), and those in the sea or
+    /// at its very edge (<see cref="InSea"/>), with the course's landmarks in (<see cref="CourseLandmarks.Plant"/>:
+    /// named trees and stands added, clear rings taken out; a stand plants nothing too near a tee either, but a named
+    /// tree stays where it was put). These are the trees drawn, and the only ones a ball can hit.
     /// </summary>
     public IReadOnlyList<CourseTree>? StandingTrees =>
-        Trees == null ? null : _standing ??= ClearOfTees(Landmarks.Plant(Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At)) && !TooNearTee(t)), Holes.FirstOrDefault()));
+        Trees == null ? null : _standing ??= ClearOfTees(Landmarks.Plant(Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At)) && !TooNearTee(t) && !InSea(t.At)), Holes.FirstOrDefault()));
+
+    /// <summary>
+    /// Whether a point is in the sea the course plays (<see cref="Hole.Sea"/>) or within <paramref name="margin"/> of its
+    /// water (<see cref="SeaSheet.TreeMargin"/> unless given): no surveyed tree stands there (a tree drawn in the water would be one a ball hits in the water),
+    /// nor does the scenery plant one. Named trees are put where they are meant to be, and stay.
+    /// </summary>
+    public bool InSea(P2 p, double margin = SeaSheet.TreeMargin) => Holes.Count > 0 && Holes[0].Sea is { } sea && sea.IsNear(p, margin);
 
     /// <summary>Whether a tree stands too near a tee box: its trunk within <see cref="TeeGround.TreeClearance"/> of one, or its crown within a couple of wu.</summary>
     public bool TooNearTee(CourseTree t) => TeeGround.IsNear(TeePads, t.At, Math.Max(TeeGround.TreeClearance, t.Crown + 2));

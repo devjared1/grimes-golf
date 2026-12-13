@@ -299,7 +299,9 @@ public sealed class Ocean
             material.SetShaderParameter("line_reach", (float)SeaSheet.LineReach);
             material.SetShaderParameter("line_fade", (float)SeaSheet.LineFade);
         }
-        material.SetShaderParameter("bed", new Vector4((float)(Lift + _step), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
+        // (Where the sheet was raised above the horizon's sea to meet a beach (SeaSheet.Find), the bed is that much deeper under it.)
+        double raised = Math.Max(_surface - (sea.Level - _datum), 0);
+        material.SetShaderParameter("bed", new Vector4((float)(Lift + _step + raised), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
         material.SetShaderParameter("shelf_width", (float)Sea.ShelfWidth);
         material.SetShaderParameter("lift", (float)Lift);
 

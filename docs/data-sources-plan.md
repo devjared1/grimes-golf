@@ -122,7 +122,26 @@ the sea test (`SceneryInPlayTests`) covers a shoreline-cut sea.
   cliffs, instead of in patches mid-water. At Kiawah the stepped foam among the dune trees is gone. Two things are
   left as they were. Kiawah's wide beach stays dry at the drawn sea level, since the ground there is above the water
   sheet. Kiawah's trees in the water are the tree layer's.
-- Still to do: the topobathy lidar and the C-CAP 1 m cover. There's no Pebble Beach among the local courses to check.
+- Fixed since: the line is high water, the modeled ground's sea the tide the lidar was flown at. At Kiawah 18 the
+  sand at the line is 1.7 wu above the sheet, a 65 wu dry flat in front of it. Where a line runs over a beach (some 80
+  wu of it gentler than 0.12), the one sheet is now raised to the height a quarter of the beach's line points are below
+  (never lowered, at most 2.5 wu: `SeaSheet.BeachHeight`). The water reaches the line in play and drawn alike; cliffs
+  and rocks keep the survey's level. Of the 58 local courses with a line, 23 were raised (Kiawah 1.5 wu, Seminole 1.9,
+  Chambers Bay and Samoset the most, 2.5). The new in-bounds water is beach seaward of the line, inside the course's
+  outline. No surveyed tree now stands in the sheet's water or within 2 wu of it (`Course.InSea`, on `StandingTrees`,
+  so what is drawn and what a ball meets agree; named trees stay). The trees the scenery plants on a course with no
+  survey (Kiawah's, which were the ones in the water) keep 12 wu off it. Before, 766 surveyed trees on 25 courses stood
+  in a sheet's water, lakes' included (144 at each Lawsonia course, 79 at Golden Nugget, 68 at Coeur d'Alene, 63 at
+  Mauna Lani). The fingerprint changed for 26 courses: the 23 raised, and Cypress Point, Harbour Town and Hokuala,
+  whose landmarks change their trees and so make the standing trees part of it.
+- Checked by eye since: Kiawah 18 again, Pebble Beach 7 and 18 (made locally for the check, not published), Seminole
+  14, Whistling Straits 7, Bandon Dunes 4, Monterey Peninsula Shore 9, Maidstone 15, Mauna Lani 10, Kiva Dunes 2. The
+  shore follows the coast on all of them. Left as notes: the beach above the water is drawn as the course's rough (the
+  modeled ground has no sand color for a beach); seen from high above, the surf's foam breaks into squares (the
+  noise it's cut from is too fine to draw from there); offshore, some courses show a straight seam in the water's
+  color (Whistling Straits, Seminole, as at Mauna Kea); and where there's no survey, the planted woods run right up
+  to the beach on bluffs that are grass and gorse (Bandon).
+- Still to do: the topobathy lidar and the C-CAP 1 m cover.
 
 ### D3. USDA NAIP: aerial photographs (medium to large, in steps)
 
