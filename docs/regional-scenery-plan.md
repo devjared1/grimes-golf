@@ -173,6 +173,32 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     Copernicus heights, since 3DEP gives sea level at sea. A course made abroad would show both.
   - Not yet: no course abroad has been made with it (it was tried on St Andrews' box, not as a course); snow and ice
     are mapped to barren ground, as the app draws snow from height; and the CEC map is from 2010.
+- **Done: level tees with room round them.** `TeeGround` in Core. Every tee pad (each mapped tee box, and a 6 wu
+  round pad at any tee a hole is played from that no mapped box covers: the hole's own, its white and red) is built
+  flat at the mean height of the ground on it when the course loads (`Terrain.LevelTees`, called from `OsmCourse`),
+  so every course has it without being made again, and physics and the drawn ground read the same heights. The
+  level runs 3.5 wu past the pad's edge and eases into the ground over a shoulder of 8 wu, or six times the most
+  ground moved on the pad (up to 24). Tees close together have their levels drawn together until the bank between
+  them is no steeper than 1 in 3; greens, bunkers and ponds keep their shape round a pad (a pond's level never
+  changes; a creek or ditch is drawn on the ground, so it moves with the eased ground and is never deleted). Round the tees: no surveyed tree or stand tree within 8 wu of a pad (or its crown plus 2), no planted tree
+  within 11, no brush, rock or tuft within 5, props pushed back until their footprint is 10 wu off (rope lines may
+  line a tee), and the sea from the land around redrawn as land within 15 wu of a pad (half a 30 m cover cell more),
+  so its sheet and surf stop short of the tee (`Ocean.KeepOffTees`). Named landmark trees stay where they were put.
+  - **It changes play**, and the fingerprint with it: the heights hashed are the ones played on, so every course with
+    elevation data has a new `CourseFingerprint` (Deer Run's went from `fd5b40dbeac9e662` to `fe171ae241ecc502`). Online
+    play already refuses PCs on different builds, so this shows only between builds. Flat courses keep theirs; the
+    trees cleared follow from the trees and tees already hashed.
+  - **Checked on every course**: `CourseTool tees <folder of courses> [id]...` reports each course's steepest tee
+    before and after, the most ground moved, the steepest shoulder, and the nearest standing tree, prop and sea to any
+    tee (naming courses lists every pad). Across the 418 courses in hand: the steepest tee went from 202% to
+    flat, courses with any tee steeper than 2% from 414 to none; the most ground moved on a pad is 11.3 wu
+    (caprock-ranch); the nearest standing tree to any tee is 8.0 wu and the nearest prop 10.0; of the 164 courses by
+    open water the nearest sea to a tee went from 36 wu over it to 10 wu off (Mauna Kea 3: 74.8% across its tee to
+    flat, and the sea from 11.9 wu over the pad to 24.5 wu off). The price is steeper shoulders: courses with a spot
+    steeper than 100% just off a pad went from 96 to 332, steeper than 200% from 5 to 80, steepest 620% (Manele,
+    already 509% there, a natural cliff).
+  - Not yet: a shoulder on a sea cliff or beside a pond can still be steep (the leveling fades out before the
+    water, so the bank takes it), and a tee point the map puts on a steep bank beside its box gets a deep cut.
 - **Not yet:** R4's other packs (desert, boreal, tropical). None of the new tree packs is published.
 
 ## Where things stand

@@ -12,6 +12,10 @@ namespace GrimesGolf.Core.Course;
 public static class CourseFingerprint
 {
     /// <remarks>
+    /// The heights hashed are the ones played on, so tees built level (<see cref="Terrain.LevelTees"/>) are in it:
+    /// a course with elevation data has a different fingerprint from the one builds before leveled tees gave it
+    /// (online play already needs the same build on every PC, so that only shows between builds). The trees cleared
+    /// from round the tees follow from the trees and tees hashed here, so they need nothing of their own.
     /// Where the course's landmarks change which trees stand (named trees, stands, clear rings) the trees that stand are
     /// hashed as well; every other course keeps the fingerprint it had.
     /// </remarks>

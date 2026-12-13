@@ -55,7 +55,9 @@ public static class OsmCourse
         Load(osm, name, elevation, shapeWater: true, trees, part);
 
     /// <param name="shapeWater">False leaves ponds as the elevation data has them (tests check the map against them).</param>
-    internal static Course Load(Stream osm, string? name, ElevationGrid? elevation, bool shapeWater, IReadOnlyList<TreeSurvey.Tree>? survey, int part = 0)
+    /// <param name="levelTees">False leaves the tees as the elevation data has them (the course tool compares the two).</param>
+    internal static Course Load(Stream osm, string? name, ElevationGrid? elevation, bool shapeWater, IReadOnlyList<TreeSurvey.Tree>? survey, int part = 0,
+                                bool levelTees = true)
     {
         XDocument doc;
         using (var reader = XmlReader.Create(osm, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
@@ -298,6 +300,10 @@ public static class OsmCourse
             if (covered) terrain = new Terrain(elevation, lat0, lon0, k, kLon, extent.Expand(TerrainMargin), greens, bunkers, shapeWater ? allWater : null);
             else notes.Add("The elevation data doesn't cover the whole course; playing it flat.");
         }
+        // Every tee is built level (see TeeGround), with the ground eased in round it; greens, sand and ponds keep their shape.
+        var teePads = TeeGround.Pads(holes);
+        // (Of the water, only ponds that lie level: a creek or a ditch is drawn on the ground, and moves with it.)
+        if (levelTees) terrain?.LevelTees(teePads, greens.Cast<Shape>().Concat(bunkers).Concat(allWater.Where(w => terrain.WaterLevel(w) != null)).ToList());
 
         // Surveyed trees, in the same frame; those far outside the course can't be seen from it.
         List<CourseTree>? trees = null;
@@ -323,6 +329,7 @@ public static class OsmCourse
             Notes = notes,
             Terrain = terrain,
             Trees = trees,
+            TeePads = teePads,
             Frame = new GeoFrame(lat0, lon0, k, kLon),
         };
     }

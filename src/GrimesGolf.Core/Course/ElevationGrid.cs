@@ -244,6 +244,158 @@ public sealed class Terrain
         });
     }
 
+    /// <summary>
+    /// Tees are built level: each pad (<see cref="TeeGround.Pads"/>) is made flat at the mean height of the ground
+    /// on it, out to <see cref="TeeGround.FlatMargin"/> past its edge, and eased into the ground round it over a
+    /// smooth shoulder (<see cref="TeeGround.Blend"/>, longer where the leveling moved more ground). Pads close
+    /// together have their levels drawn toward each other until the bank between them is no steeper than
+    /// <see cref="TeeGround.MaxBank"/> (pads that touch share a level), and where their shoulders meet the ground runs
+    /// smoothly from one level to the other. Greens, bunkers and water in <paramref name="keep"/> keep their shape
+    /// off the pads: the shoulders fade out before they reach them (<see cref="TeeGround.KeepOffFeatures"/>). Every
+    /// level is taken from the ground before any pad is leveled, so the order of the pads doesn't matter.
+    /// </summary>
+    public void LevelTees(IReadOnlyList<Shape> pads, IReadOnlyList<Shape>? keep = null)
+    {
+        if (pads.Count == 0) return;
+        const double flat = TeeGround.FlatMargin, keepOff = TeeGround.KeepOffFeatures;
+        keep ??= Array.Empty<Shape>();
+
+        // Each pad's level: the mean of the grid points on it (out to the flat margin), or the height at its middle
+        // for one smaller than a grid cell.
+        var levels = new double[pads.Count];
+        for (int n = 0; n < pads.Count; n++)
+        {
+            double sum = 0; int count = 0;
+            Each(pads[n], flat, (idx, d) => { sum += _h[idx]; count++; });
+            levels[n] = count > 0 ? sum / count : HeightAt(pads[n].Box.Center);
+        }
+
+        // Neighbors: their levels are drawn together until the bank between them is gentle enough to mow.
+        var pairs = new List<(int A, int B, double Allowed)>();
+        // (Only those whose shoulders would crowd each other: further apart, each eases into the ground on its own.)
+        double reach = 2 * flat + TeeGround.Blend;
+        for (int a = 0; a < pads.Count; a++)
+            for (int b = a + 1; b < pads.Count; b++)
+            {
+                if (!Overlap(pads[a].Box.Expand(reach), pads[b].Box)) continue;
+                double gap = Gap(pads[a], pads[b]);
+                if (gap < reach) pairs.Add((a, b, TeeGround.MaxBank * Math.Max(gap - 2 * flat, 0)));
+            }
+        for (int pass = 0; pass < 50 && pairs.Count > 0; pass++)
+        {
+            bool moved = false;
+            foreach (var (a, b, allowed) in pairs)
+            {
+                double diff = levels[a] - levels[b];
+                if (Math.Abs(diff) <= allowed + 1e-4) continue;
+                double half = (Math.Abs(diff) - allowed) / 2 * Math.Sign(diff);
+                levels[a] -= half; levels[b] += half;
+                moved = true;
+            }
+            if (!moved) break;
+        }
+
+        // Each pad's shoulder: six times the most ground it raised or cut, so that eases back in no steeper than about
+        // 1 in 3 on top of the slope that was there (a bank that can be mown).
+        var blends = new double[pads.Count];
+        for (int n = 0; n < pads.Count; n++)
+        {
+            double most = 0, level = levels[n];
+            Each(pads[n], flat, (idx, d) => most = Math.Max(most, Math.Abs(_h[idx] - level)));
+            blends[n] = Math.Clamp(6 * most, TeeGround.Blend, TeeGround.MaxBlend);
+        }
+
+        // For every grid point near a pad: how far it is from each pad it is on or in the shoulder of.
+        var near = new Dictionary<int, List<(int Pad, double D)>>();
+        for (int n = 0; n < pads.Count; n++)
+        {
+            int pad = n;
+            Each(pads[n], flat + blends[n], (idx, d) =>
+            {
+                if (!near.TryGetValue(idx, out var list)) near[idx] = list = new List<(int, double)>(2);
+                list.Add((pad, d));
+            });
+        }
+
+        var box = pads.Select(p => p.Box).Aggregate((a, b) => a.Union(b)).Expand(flat + TeeGround.MaxBlend + keepOff);
+        var nearFeatures = keep.Where(k => Overlap(k.Box, box)).ToList();
+        foreach (var (idx, list) in near)
+        {
+            double weight, target;
+            double insideSum = 0; int inside = 0;
+            foreach (var (pad, d) in list)
+            {
+                if (d <= flat) { insideSum += levels[pad]; inside++; }
+            }
+            if (inside > 0)
+            {
+                weight = 1;
+                target = insideSum / inside;
+            }
+            else
+            {
+                // In the shoulders: as much of the level as the shoulders give (all of them together, so two
+                // shoulders meet without a crease), at a level weighted toward the nearer pad, which is that pad's
+                // own at its edge.
+                double none = 1, sumW = 0, sumL = 0;
+                foreach (var (pad, d) in list)
+                {
+                    double off = d - flat;
+                    double s = Smooth(1 - off / blends[pad]);
+                    none *= 1 - s;
+                    double w = s / (off * off + 1e-6);
+                    sumW += w; sumL += w * levels[pad];
+                }
+                weight = 1 - none;
+                target = sumW > 0 ? sumL / sumW : _h[idx];
+            }
+            // (The pad and its flat margin are level whatever is mapped under them; only beyond do greens, sand and water win.)
+            if (inside == 0 && nearFeatures.Count > 0)
+            {
+                var p = Point(idx / CountZ, idx % CountZ);
+                foreach (var f in nearFeatures)
+                {
+                    if (!f.IsNear(p, keepOff)) continue;
+                    weight *= Smooth(f.DistanceTo(p) / keepOff);
+                    if (weight <= 0) break;
+                }
+            }
+            _h[idx] = (float)(_h[idx] * (1 - weight) + target * weight);
+        }
+    }
+
+    private static bool Overlap(Bounds a, Bounds b) => a.Max.X >= b.Min.X && a.Min.X <= b.Max.X && a.Max.Z >= b.Min.Z && a.Min.Z <= b.Max.Z;
+
+    /// <summary>How far apart two shapes' edges are (0 if they touch or overlap), measured from points round each outline.</summary>
+    private static double Gap(Shape a, Shape b)
+    {
+        static IReadOnlyList<P2> Outline(Shape s) => s switch
+        {
+            Polygon p => p.Points,
+            Ellipse e => e.Outline(24),
+            Strip st => st.Points,
+            _ => new[] { s.Box.Center },
+        };
+        double best = double.MaxValue;
+        foreach (var p in Outline(a)) best = Math.Min(best, b.DistanceTo(p));
+        foreach (var p in Outline(b)) best = Math.Min(best, a.DistanceTo(p));
+        return Math.Max(best, 0);
+    }
+
+    /// <summary>Visits the grid points within <paramref name="margin"/> of a shape's edge (and inside it), with their distance from the edge (negative inside).</summary>
+    private void Each(Shape shape, double margin, Action<int, double> visit)
+    {
+        var b = shape.Box.Expand(margin);
+        int i0 = Math.Max(0, (int)Math.Floor((b.Min.X - Origin.X) / Cell)), i1 = Math.Min(CountX - 1, (int)Math.Ceiling((b.Max.X - Origin.X) / Cell));
+        int j0 = Math.Max(0, (int)Math.Floor((b.Min.Z - Origin.Z) / Cell)), j1 = Math.Min(CountZ - 1, (int)Math.Ceiling((b.Max.Z - Origin.Z) / Cell));
+        for (int i = i0; i <= i1; i++)
+            for (int j = j0; j <= j1; j++)
+            {
+                double d = shape.DistanceTo(Point(i, j));
+                if (d < margin) visit(i * CountZ + j, d);
+            }
+    }
+
     /// <summary>Steepest overall tilt a green is given (real greens are rarely over 3-4%).</summary>
     public const double MaxGreenTilt = 0.035;
 

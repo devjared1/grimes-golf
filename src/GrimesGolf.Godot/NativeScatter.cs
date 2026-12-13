@@ -137,6 +137,7 @@ public partial class NativeScatter : Node3D
         var holes = _course.SharedLayout ? _course.Holes : [_hole];
         var look = Scenery.Look;
         var (course, hole, terrain) = (_course, _hole, _terrain);
+        _ = course.TeePads;   // (worked out here, once, rather than beside the game)
         _placing = Task.Run(() => Place(course, hole, holes, terrain, trees, look, detail));
     }
 
@@ -198,6 +199,8 @@ public partial class NativeScatter : Node3D
         // Where the map doesn't mark the grass, it runs out from every hole's tee as well as this one's (as the ground is drawn).
         double teeGrass = Hole.TeeBoxRadius + (hole.Turf.Count > 0 ? 1 : Hole.NativeFrom);
         var near = new NearGrid(holes, terrain.Area, detail.Reach);
+        // Nothing stands on or right beside a tee box (the grass round a tee is mown): see TeeGround.
+        var pads = course.TeePads;
 
         Color C(Rgb c) => Scenery.ColorOf(c);
         var (desertA, desertB) = look.Ground(NativeGround.Desert);
@@ -236,6 +239,7 @@ public partial class NativeScatter : Node3D
                     if (within != null && !within.Any(b => b.Contains(p))) continue;
                     if (ground.LieAt(p) != kind.On || ground.IsNearPlayArea(p, kind.Clear)) continue;
                     if (holes.Any(h => h.Tee.DistanceTo(p) <= teeGrass)) continue;
+                    if (TeeGround.IsNear(pads, p, TeeGround.ScatterClearance)) continue;
                     if (trees.Contains(((int)Math.Floor(p.X), (int)Math.Floor(p.Z)))) continue;
                     if (course.Buildings.Any(b => b.IsNear(p, 1))) continue;
                     row.Add((p, i, j, pick / keep));

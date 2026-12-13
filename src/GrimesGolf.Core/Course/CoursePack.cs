@@ -83,10 +83,11 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     public Course Load() => Load(ground: true, trees: true, shapeWater: true);
 
     /// <param name="shapeWater">False leaves ponds as the elevation data has them (tests check the map against them).</param>
-    internal Course Load(bool ground, bool trees, bool shapeWater)
+    /// <param name="levelTees">False leaves the tees as the elevation data has them (the course tool compares the two).</param>
+    internal Course Load(bool ground, bool trees, bool shapeWater, bool levelTees = true)
     {
         using var map = File.OpenRead(Path.Combine(Folder, MapFile));
-        var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null, Part);
+        var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null, Part, levelTees);
         var region = Regions.Parse(RegionName) ?? (course.Frame is { } at
             ? Regions.Of(at.Lat0, at.Lon0, (course.Terrain?.Datum ?? 0) * Units.WorldToFeet) : Region.Southeast);
         // Where the region's unwatered ground isn't grass, it's a lie of its own on every hole; so is the floor of

@@ -202,7 +202,7 @@ public static class HorizonGround
     public static bool Build(Node3D parent, Course course, Terrain terrain)
     {
         if (course.Horizon?.Value is not { } horizon || course.Frame is not { } frame) return false;
-        var ocean = Ocean.Find(horizon, frame, terrain);
+        var ocean = Ocean.Find(horizon, frame, terrain, course.TeePads);
         var land = new Land(horizon, terrain, frame, ocean);
         var area = terrain.Area;
         var covered = land.Covered;

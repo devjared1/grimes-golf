@@ -194,7 +194,23 @@ public sealed class Ocean
     /// the horizon's are flown at different states of the tide and can put the sea a wu or two apart, and it is
     /// the beach in front of the player that the water has to meet. Elsewhere it's the horizon's level.
     /// </summary>
-    public static Ocean? Find(Horizon horizon, GeoFrame frame, Terrain terrain)
+    /// <param name="teePads">The course's tees (<see cref="Course.TeePads"/>): the sea is kept back from them (<see cref="KeepOffTees"/>).</param>
+    public static Ocean? Find(Horizon horizon, GeoFrame frame, Terrain terrain, IReadOnlyList<Shape>? teePads = null)
+    {
+        var ocean = FindSea(horizon, frame, terrain);
+        return ocean == null || teePads is not { Count: > 0 } ? ocean : ocean.KeepOffTees(teePads);
+    }
+
+    /// <summary>
+    /// The same sea with its shore drawn back from the tees, so there is land round every one
+    /// (<see cref="TeeGround.ClearOfTees"/>, <see cref="TeeGround.SeaClearance"/>): the sheet and its surf stop short
+    /// of the tee, and the tee's leveled ground stands above the water. Only the sea from the land around moves:
+    /// the course's mapped water is its own, and stays as it is.
+    /// </summary>
+    private Ocean KeepOffTees(IReadOnlyList<Shape> teePads) =>
+        new(TeeGround.ClearOfTees(_sea, _frame, teePads), _frame, _datum, _surface, _step);
+
+    private static Ocean? FindSea(Horizon horizon, GeoFrame frame, Terrain terrain)
     {
         if (Sea.Find(horizon, frame) is not { } sea) return null;
         double level = sea.Level - terrain.Datum;

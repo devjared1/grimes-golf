@@ -7,8 +7,11 @@ namespace GrimesGolf.Tests;
 /// <summary>The land around a course (scenery only): its files, and that they change nothing about how the course plays.</summary>
 public sealed class HorizonTests : IDisposable
 {
-    /// <summary>Deer Run as it plays (see <see cref="CourseFingerprint"/>). Scenery must never change this: PCs compare it before an online round.</summary>
-    internal const string DeerRunFingerprint = "fd5b40dbeac9e662";
+    /// <summary>
+    /// Deer Run as it plays (see <see cref="CourseFingerprint"/>). Scenery must never change this: PCs compare it before an online round.
+    /// (It changed from fd5b40dbeac9e662 when tees were built level: that changes the ground played on.)
+    /// </summary>
+    internal const string DeerRunFingerprint = "fe171ae241ecc502";
 
     private static CoursePack DeerRun => CourseLibrary.All.Single(e => e.Pack.Id == "deer-run").Pack;
 
