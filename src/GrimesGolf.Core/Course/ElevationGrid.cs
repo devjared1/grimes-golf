@@ -112,23 +112,38 @@ public sealed class Terrain
     {
         Datum = grid.At(lat0, lon0);
         for (int k = 0; k < _h.Length; k++) _h[k] -= (float)Datum;
+        SourceCell = Math.Min((grid.North - grid.South) / grid.Height * unitsPerDegreeLat, (grid.East - grid.West) / grid.Width * unitsPerDegreeLon);
 
-        // Light smoothing everywhere (~2 yd) takes out lidar noise.
+        // Light smoothing everywhere (~2 yd) takes out lidar noise. (The ponds read the ground as it was before it.)
+        var raw = water is { Count: > 0 } ? (float[])_h.Clone() : null;
         Blur(_h, 1, 2);
-        Sculpt(greens, bunkers ?? Array.Empty<Shape>(), water ?? Array.Empty<Shape>());
+        Sculpt(greens, bunkers ?? Array.Empty<Shape>(), water ?? Array.Empty<Shape>(), true, raw);
     }
+
+    /// <summary>Size (wu) of the elevation data's cells the ground was sampled from; 0 for synthetic terrain.</summary>
+    public double SourceCell { get; }
 
     /// <summary>
     /// Shapes the built features into the ground: greens first, then bunkers (kept off the greens), then ponds.
     /// <paramref name="shapeGreens"/> false leaves the greens as they are (a made-up green's contours are already as
     /// designed), though bunkers still keep clear of them.
     /// </summary>
-    public void Sculpt(IReadOnlyList<Shape> greens, IReadOnlyList<Shape> bunkers, IReadOnlyList<Shape> water, bool shapeGreens = true)
+    public void Sculpt(IReadOnlyList<Shape> greens, IReadOnlyList<Shape> bunkers, IReadOnlyList<Shape> water, bool shapeGreens = true) =>
+        Sculpt(greens, bunkers, water, shapeGreens, null);
+
+    /// <param name="raw">The ground as sampled, before any smoothing (null: as it is now).</param>
+    private void Sculpt(IReadOnlyList<Shape> greens, IReadOnlyList<Shape> bunkers, IReadOnlyList<Shape> water, bool shapeGreens, float[]? raw)
     {
+        if (water.Count > 0) raw ??= (float[])_h.Clone();
         if (shapeGreens) foreach (var g in greens) ShapeGreen(g);
         foreach (var b in bunkers) ShapeBunker(b, greens);
-        foreach (var w in water) ShapePond(w);
+        var raises = new List<(Shape, double, List<P2>, double)>();
+        foreach (var w in water) ShapePond(w, raw!, raises);
+        RaiseBanks(raises, water);
     }
+
+    /// <summary>What each pond's level was worked out from (for <c>CourseTool ponds</c>).</summary>
+    internal List<PondSurvey> Ponds { get; } = new();
 
     /// <summary>
     /// The level surface of a pond (wu, same datum as the heights), or null for water that follows the ground
@@ -212,29 +227,76 @@ public sealed class Terrain
         });
     }
 
+    // How a pond's level is found (see ShapePond).
+    private const double PondFreeboard = 0.1;
+    /// <summary>Most a pond is carved below its level (beyond, it follows the ground), wu.</summary>
+    private const double PondMaxCarve = 3;
+    /// <summary>The flat inside a pond: grid points this far inside its outline (wu) ...</summary>
+    internal const double FlatCore = 3;
+    /// <summary>... at least this many of them ...</summary>
+    internal const int FlatMinCore = 6;
+    /// <summary>... and this share of them within this much (wu) of one height.</summary>
+    internal const double FlatShare = 0.6, FlatTolerance = 0.02;
+    /// <summary>Most of a pond's outline that may lie below its flat (beyond, the outline and the flat don't belong together).</summary>
+    internal const double FlatMaxBankBelow = 0.25;
+    /// <summary>Within this (wu) of the lowest bank's level, the flat and the bank agree, and the bank's level is kept.</summary>
+    internal const double FlatAgrees = 0.3;
+    /// <summary>Most a low bank is raised to hold a pond at its flat (wu): a flat further above the lowest bank isn't used.</summary>
+    internal const double MaxBankRaise = 2;
+    /// <summary>Share of a pond with a flat that may stand more than <see cref="PondMaxCarve"/> above it and be carved down all the same.</summary>
+    internal const double FlatMaxTooHigh = 0.02;
+
     /// <summary>
-    /// Gives a pond a level surface just below its lowest bank and carves its bed below that, so the water lies flat
-    /// instead of draping over the slope. Water that would need carving more than a few world units (a long river on a
-    /// hill, say) is left following the ground.
+    /// Gives a pond a level surface and carves its bed below that, so the water lies flat instead of draping over the
+    /// slope. The level is the flat surface the elevation data has inside the outline where it has a clear one (3DEP's
+    /// lidar models are hydro-flattened: a lake is flat at its water's height), read from the ground as sampled, before
+    /// the smoothing rounds it into the banks. Where there's none (a pond too small for one, dug since the survey, coarse
+    /// data) or it agrees with the banks, the level is just below the lowest bank along the outline, as it always was.
+    /// A flat above part of the outline (one that strays onto a dam's face, say, or the smoothing lowered) has that
+    /// stretch of bank raised to it afterwards (<see cref="RaiseBanks"/>); one needing more than <see cref="MaxBankRaise"/>
+    /// isn't used. Water that
+    /// would need carving more than a few world units (a long river on a hill, say) is left following the ground; with a
+    /// flat, a few high points (an unmapped island, a dock) are carved all the same.
     /// </summary>
-    private void ShapePond(Shape water)
+    private void ShapePond(Shape water, float[] raw, List<(Shape Water, double Level, List<P2> Low, double Lift)> raises)
     {
         if (water is not (Polygon or Ellipse)) return;
-        const double maxCarve = 3, bed = 1.2, shelf = 5, freeboard = 0.1;
+        const double maxCarve = PondMaxCarve, bed = 1.2, shelf = 5, freeboard = PondFreeboard;
         IReadOnlyList<P2> outline = water is Polygon poly ? poly.Points : ((Ellipse)water).Outline(48);
-        // Lowest bank: sampled every world unit or so along the outline.
-        double level = double.MaxValue;
+        // The banks: sampled every world unit or so along the outline.
+        var banks = new List<P2>();
         for (int i = 0; i < outline.Count; i++)
         {
             P2 a = outline[i], b = outline[(i + 1) % outline.Count];
             int steps = Math.Max(1, (int)(a.DistanceTo(b) / 1.0));
-            for (int s = 0; s < steps; s++) level = Math.Min(level, HeightAt(a + (b - a) * ((double)s / steps)));
+            for (int s = 0; s < steps; s++) banks.Add(a + (b - a) * ((double)s / steps));
         }
-        level -= freeboard;
+        var bankHeights = banks.Select(p => HeightAt(p)).ToArray();
+        double bankLevel = bankHeights.Min() - freeboard;
 
         double highest = double.MinValue;
-        Around(water, 0, (idx, d) => highest = Math.Max(highest, _h[idx]));
-        if (highest == double.MinValue || highest - level > maxCarve) return;
+        int cells = 0;
+        var core = new List<float>();
+        Around(water, 0, (idx, d) => { highest = Math.Max(highest, _h[idx]); cells++; if (d < -FlatCore) core.Add(raw[idx]); });
+        if (cells == 0) return;
+
+        // The flat, if there's a clear one, and whether it can hold the water.
+        var (flat, share) = core.Count >= FlatMinCore ? Mode(core, FlatTolerance) : (double.NaN, 0);
+        double below = double.IsNaN(flat) ? double.NaN : banks.Count(p => HeightAt(raw, p) < flat - freeboard) / (double)banks.Count;
+        // (A flat more than MaxBankRaise above the lowest bank: the outline runs off down a channel or a spillway, or
+        // onto ground a tee is leveled on, and no bank built there would look right. The flat isn't used.)
+        bool clear = share >= FlatShare && below <= FlatMaxBankBelow && flat - bankLevel <= MaxBankRaise;
+        double level = clear && Math.Abs(flat - bankLevel) > FlatAgrees ? flat : bankLevel;
+        int tooHigh = 0;
+        if (clear) Around(water, 0, (idx, d) => { if (_h[idx] - level > maxCarve) tooHigh++; });
+        bool fits = clear && tooHigh <= FlatMaxTooHigh * cells;
+        if (!fits)
+        {
+            level = bankLevel;
+            fits = highest - level <= maxCarve;
+        }
+        Ponds.Add(new PondSurvey(water, cells, bankLevel, core.Count, flat, share, below, highest, fits ? level : null, banks[Array.IndexOf(bankHeights, bankHeights.Min())]));
+        if (!fits) return;
 
         _waterLevels[water] = level;
         Around(water, 0, (idx, d) =>
@@ -242,6 +304,48 @@ public sealed class Terrain
             double target = level - freeboard - bed * Smooth(-d / shelf);
             if (_h[idx] > target) _h[idx] = (float)target;
         });
+        if (level > bankLevel)
+            raises.Add((water, level, banks.Where((p, k) => bankHeights[k] < level + freeboard).ToList(), level + freeboard - bankHeights.Min()));
+    }
+
+    /// <summary>
+    /// Raises the stretches of a pond's bank that lie below its water (<see cref="ShapePond"/>) to just above it, eased
+    /// back into the ground outside over a few world units (more for a bigger lift, so the bank is no steeper than
+    /// about 1 in 2 on top of the slope that was there). The water never shows standing above the ground beside it, and
+    /// ground just outside the outline, which plays as dry, never lies under the water's level. Inside any water nothing
+    /// is raised (a lower pond beside it keeps its own bed; a creek keeps its course).
+    /// </summary>
+    private void RaiseBanks(List<(Shape Water, double Level, List<P2> Low, double Lift)> raises, IReadOnlyList<Shape> water)
+    {
+        foreach (var (pond, level, low, lift) in raises)
+        {
+            if (low.Count == 0) continue;
+            double top = level + PondFreeboard;
+            double reach = Math.Max(4, 2.5 * lift);
+            var seen = new HashSet<int>();
+            foreach (var at in low)
+            {
+                int i0 = Math.Max(0, (int)Math.Floor((at.X - Cell - reach - Origin.X) / Cell)), i1 = Math.Min(CountX - 1, (int)Math.Ceiling((at.X + Cell + reach - Origin.X) / Cell));
+                int j0 = Math.Max(0, (int)Math.Floor((at.Z - Cell - reach - Origin.Z) / Cell)), j1 = Math.Min(CountZ - 1, (int)Math.Ceiling((at.Z + Cell + reach - Origin.Z) / Cell));
+                for (int i = i0; i <= i1; i++)
+                    for (int j = j0; j <= j1; j++)
+                        if (seen.Add(i * CountZ + j)) Lift(i, j);
+            }
+
+            void Lift(int i, int j)
+            {
+                int idx = i * CountZ + j;
+                if (_h[idx] >= top) return;
+                var p = Point(i, j);
+                double d = pond.DistanceTo(p);
+                if (d < 0 || d >= Cell + reach) return;
+                foreach (var w in water)
+                    if (!ReferenceEquals(w, pond) && w.Box.Contains(p) && w.Contains(p)) return;
+                // (Full height for a grid cell out from the outline, so the ground between the points either side of
+                // it is above the water too.)
+                _h[idx] += (float)((top - _h[idx]) * (1 - Smooth((d - Cell) / reach)));
+            }
+        }
     }
 
     /// <summary>
@@ -461,8 +565,28 @@ public sealed class Terrain
     /// <summary>Height at grid point (i, j), clamped to the grid.</summary>
     public float HeightAt(int i, int j) => _h[Math.Clamp(i, 0, CountX - 1) * CountZ + Math.Clamp(j, 0, CountZ - 1)];
 
+    /// <summary>
+    /// The height most of <paramref name="heights"/> share to within <paramref name="tolerance"/> either way (the middle
+    /// of the biggest such cluster), and the share of them in it; NaN and 0 for none.
+    /// </summary>
+    internal static (double Height, double Share) Mode(List<float> heights, double tolerance)
+    {
+        if (heights.Count == 0) return (double.NaN, 0);
+        var sorted = heights.ToArray();
+        Array.Sort(sorted);
+        int best = 0, bestFrom = 0;
+        for (int i = 0, j = 0; i < sorted.Length; i++)
+        {
+            while (j < sorted.Length && sorted[j] - sorted[i] <= 2 * tolerance + 1e-4) j++;
+            if (j - i > best) { best = j - i; bestFrom = i; }
+        }
+        return (sorted[bestFrom + best / 2], best / (double)sorted.Length);
+    }
+
     /// <summary>Ground height (wu) at a point, interpolated between grid points; flat beyond the edges.</summary>
-    public double HeightAt(P2 p)
+    public double HeightAt(P2 p) => HeightAt(_h, p);
+
+    private double HeightAt(float[] _h, P2 p)
     {
         double fx = Math.Clamp((p.X - Origin.X) / Cell, 0, CountX - 1.000001);
         double fz = Math.Clamp((p.Z - Origin.Z) / Cell, 0, CountZ - 1.000001);
@@ -506,3 +630,12 @@ public sealed class Terrain
         }
     }
 }
+
+/// <summary>
+/// What a pond's level was worked out from (<see cref="Terrain"/>'s pond shaping; heights in wu, the terrain's datum):
+/// the grid points inside it, the level its lowest bank gives, the points well inside it (the core), the flat the
+/// ground as sampled has in the core (NaN for none) with the share of the core on it and the share of the outline that
+/// lies below it, the highest ground inside, the level it was given (null: it follows the ground), and where its lowest bank is.
+/// </summary>
+internal sealed record PondSurvey(Shape Water, int Cells, double BankLevel, int CoreCells, double Flat, double FlatShare, double BankBelowFlat,
+    double Highest, double? Level, P2 LowestAt);

@@ -558,6 +558,20 @@ as the map). Where the service has only coarse data, the trees' lidar gives the 
 resampled to a grid of about 2 yd (`Terrain`), lightly smoothed, and each green is reshaped as a built
 surface (its overall tilt capped at 3.5%, a little of its contour kept) so lidar noise doesn't read as bumps.
 
+Ponds and lakes get a level surface over a carved bed (`Terrain.ShapePond`). 3DEP's lidar models are hydro-flattened
+(a lake is flat at its water's height), so the level is that flat where the ground has a clear one: at least 6 grid
+points more than 3 wu inside the outline, 60% of them within 0.02 wu of one height (`Terrain.Mode`), read from the
+ground as sampled, before the smoothing rounds it into the banks, and no more than a quarter of the outline below
+it. Where there's no such flat (a pond a few cells across, one dug since the survey, a lidar-ground course whose
+ponds were interpolated over rather than flattened), or it agrees with the banks to 0.3 wu, the level is 0.1 wu
+below the lowest ground along the outline, as it always was, so those courses keep their fingerprint. A flat above
+part of the outline (an outline that strays down a dam's face, or a bank the smoothing lowered) has that stretch of
+bank raised to 0.1 wu above the water, eased back into the ground over 4 wu or more (`Terrain.RaiseBanks`; never
+inside other water, at most 2 wu: beyond, the level is lowered to what 2 wu reaches). With a flat, a pond may have up
+to 2% of its inside more than 3 wu above the water (an unmapped island, a dock) and still lie level; without one, any
+point that high leaves the water following the ground. `CourseTool ponds <folder of courses> [course id]...
+[--tsv <file>] [--fingerprints <file>]` lists every pond the flat moved, with what the level was worked out from.
+
 The trees come from the same lidar, kept as `trees.csv.gz` in the course folder and read
 by `TreeSurvey.cs`; the course keeps the ~9,900 within 165 yd of it, and the scenery plants each one at its height
 and crown width (tall, narrow ones mostly as conifers, wide ones as broadleaf), leaving only the camera spot behind
