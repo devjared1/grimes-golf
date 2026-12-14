@@ -18,8 +18,11 @@ using GrimesGolf.Core.Course;
 //   scorecard <course folder> [--id <OpenGolfAPI id>] [--rematch] [--offline] [--match-only] [--report <file.md>]
 //   scorecard --all <folder of courses> [--rematch] [--offline] [--match-only] [--report <file.md>]
 //   shore <course folder, or folder of courses> [course id]... [--source=auto|cusp|osm]   (Shore.cs)
+//   ponds <folder of courses> [course id]... [--tsv <file>] [--fingerprints <file>]   (Ponds.cs)
 switch (args)
 {
+    case ["ponds", var root, .. var rest]:
+        return Ponds.Run(root, rest);
     case ["scorecard", .. var rest]:
         return Scorecards.Run(rest);
     case ["shore", var root, .. var rest]:

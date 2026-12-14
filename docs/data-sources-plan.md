@@ -212,6 +212,46 @@ Already the main source. Two cheap extras from the point clouds `fetch-canopy.py
 - **Hydro-flattened water levels:** the lake and pond surfaces' heights from the lidar, so water sits at its real
   level instead of the lowest ground point of the polygon.
 
+**Progress (December 2026): water at its real level is done.** No new data: `ground.dem` is 3DEP's hydro-flattened
+model, so a lake is already flat at its water's height inside its outline; the lidar's class 9 returns weren't needed.
+
+- Measured first (`CourseTool ponds`, over the 419 local course folders: 3,658 ponds with ground under them, 3,282 of
+  them lying level). 305 are too small to look for a flat in (under 6 grid points 3 wu inside the outline). 1,564
+  have a clear one (60% of those points within 0.02 wu of one height, no more than a quarter of the outline below it).
+  For 1,452 of those the flat and the old level agree to 0.3 wu: the median flat is 0.10 above the old level, the
+  freeboard, since most outlines are drawn at or inside the water's edge.
+- Where they disagree (112), the flat is mostly higher (91): the outline strays onto lower ground for a stretch (a
+  dam's face, an outflow, a spillway), or the smoothing rounded a steep bank down (about half of them: the bank as
+  sampled is at the flat, smoothed it was up to 1.5 wu lower, Lassing Pointe's 18th). Most of the lift is under 1 wu;
+  a few need 2.5 to 5 (the Alotian Club's lake, whose outline runs 60 wu down its outflow to a tee; Judge, Oakmont,
+  Shoal Creek, Paynes Valley). 21 flats are lower: water well below its banks (Baker Hill 1.75 wu, Silvies Ranch 1.0).
+  82 ponds with a clear flat lay on the slope instead of level, most because a few points inside (an island, a dock,
+  a bank cell) stood more than 3 wu above the old level.
+- The rule (`Terrain.ShapePond`): the level is the flat, read from the ground as sampled before the smoothing, where
+  it's clear, disagrees with the bank by more than 0.3 wu and is no more than 2 wu above the lowest bank. Otherwise
+  it's the old rule, exactly, so every pond without a flat (small ponds, ponds dug since the survey, lidar-ground
+  courses whose ponds were interpolated over) and every pond whose flat agrees keeps its level and its course its
+  fingerprint. A flat above part of the outline has that stretch of bank raised to 0.1 wu above the water, full
+  height for a grid cell out and eased back over 4 wu or more (`Terrain.RaiseBanks`), so the water never shows as a
+  sheet standing above a low bank and the ground just outside the outline, dry in play, is never under it. Nothing is
+  raised inside other water (a creek, a lower pond). Raising the bank was chosen over lowering the water (which is what
+  was wrong) and over capping the level at the bank (the old rule again); lifts over 2 wu are where the outline isn't
+  the lake's shore at all, so the flat isn't used there. With a flat, up to 2% of a pond may stand more than 3 wu above
+  the water and still be carved down.
+- Result: 104 ponds take their flat (83 up, 21 down; most within 1 wu), 56 that lay on the slope are now level (most
+  of them big lakes: RTJ Grand National's, Deacon's Lodge's, White Bear's, seven at Victoria National), none lost its
+  level. The fingerprint changed for 100 course folders (listed in the commit); the other 319 keep theirs.
+  Tested in `PondLevelTests` (a reservoir whose outline overshoots the dam, a flat that agrees, water low in a cut, a
+  pond with no flat, one too small for one).
+- Checked by eye, before and after: Medinah 17 (the lake was 1.9 wu below its banks, with dark walls of carved bank
+  all round; it now meets them), Amana Colonies 18 (the lake by the green was draped grey over the slope; it's now
+  level water), Mauna Lani 1 (the fishpond by the shore sat below the sea, which flooded it, foam and all; it's now
+  level, a metre up, with a strip of raised bank between it and the sea), Victoria National 15 and Baker Hill 18.
+  Left: where a creek drawn on the ground runs out of a pond whose water rose, the creek's end is lower than the
+  water's edge and the pond's bed shows there in a dark crescent (Medinah 17), as a dark step showed there before; a
+  pond beside a lake the land cover calls sea, newly level, shows the sea's surf over it where the sea's sheet is
+  higher (Victoria National 15); a tee pad leveled against a pond's outline can still sit below the water beside it.
+
 ### D5. SatlasPretrain (research; last)
 
 SatlasPretrain (Allen Institute for AI) is a large labelled set of Sentinel-2 and NAIP images for training models,
