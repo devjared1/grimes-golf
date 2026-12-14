@@ -51,6 +51,14 @@ public static class TeeGround
     public const double KeepOffFeatures = 2;
 
     /// <summary>
+    /// A pad whose level ground (out to <see cref="FlatMargin"/>) comes within <see cref="KeepOffFeatures"/> of a pond
+    /// that lies level is built at least this far above the pond's water (wu): a tee is never below the water beside
+    /// it, which the mean of the ground under it can put it where the pond's level was raised to its flat, or the
+    /// outline runs onto the tee's own bank.
+    /// </summary>
+    public const double PondFreeboard = 0.2;
+
+    /// <summary>
     /// No surveyed or planted tree's trunk stands nearer a pad's edge than this (wu), nor nearer than its crown's
     /// reach plus a couple of wu, so no branch hangs over the tee. (A tree the course's landmarks name is kept where
     /// it was put: it is there on purpose.)

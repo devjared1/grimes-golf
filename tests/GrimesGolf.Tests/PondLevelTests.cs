@@ -112,4 +112,74 @@ public sealed class PondLevelTests
         Assert.Equal(bank - 0.1, terrain.WaterLevel(pond)!.Value, 6);
         Assert.Equal(3, terrain.HeightAt(new P2(6, 0)), 6);   // no bank raised
     }
+    /// <summary>The reservoir with the creek's channel 0.8 wu deep along z = 0 from x 15 on: on down the dam, and on under the lake as the elevation data has it.</summary>
+    private static double Channelled(P2 p) => Reservoir(p) - (p.X > 15 && Math.Abs(p.Z) < 3 ? 0.8 : 0);
+
+    [Fact]
+    public void A_creek_running_out_of_a_raised_pond_leaves_it_at_the_ponds_level_and_falls_away_down_its_course()
+    {
+        // The reservoir's outline overshoots the dam (the water at its flat, 5, and the bank raised round it), and a
+        // creek mapped as a line runs out of it over the dam and down the face. It used to keep its course right up
+        // to the outline, 1.5 wu and more under the water beside it: a step, with the carved bed showing.
+        var terrain = new Terrain(Area, 1.0, Channelled);
+        var pond = Box(-30, -13, 24, 13);
+        var creek = new Strip(new[] { new P2(10, 0), new P2(70, 0) }, 6);
+        terrain.Sculpt(Array.Empty<Shape>(), Array.Empty<Shape>(), new Shape[] { pond, creek });
+        double level = terrain.WaterLevel(pond)!.Value;
+        Assert.Equal(5, level, 2);
+        Assert.Null(terrain.WaterLevel(creek));
+
+        // Where it leaves the pond it's at the pond's level: no step down, and no higher than the water.
+        foreach (double z in new[] { -2.0, 0, 2 })
+        {
+            Assert.InRange(terrain.HeightAt(new P2(24.5, z)), level - 0.05, level + 1e-6);
+            Assert.InRange(terrain.HeightAt(new P2(25.5, z)), level - 0.15, level + 1e-6);
+            // Just inside, the bed shelves down from the water's edge as round the rest of the pond: the channel
+            // under the lake (0.9 wu below the edge here) is filled at the mouth.
+            Assert.InRange(terrain.HeightAt(new P2(23.5, z)), level - 0.2, level - 0.1 + 1e-6);
+        }
+        // From there it falls away smoothly down its own course, never rising, its banks above it ...
+        double before = double.MaxValue;
+        for (double x = 24; x <= 50; x += 0.5)
+        {
+            double h = terrain.HeightAt(new P2(x, 0));
+            Assert.True(h <= before + 1e-6, $"the creek rises at x {x}");
+            before = h;
+            if (x > 26) Assert.True(terrain.HeightAt(new P2(x, 5)) >= h - 1e-6, $"the creek's bank at x {x} is above it");
+        }
+        // ... gentler than the dam's face it runs down (1 in 1), the first wu of it nearly level, and as it was beyond its run.
+        for (double x = 25; x < 40; x += 1)
+            Assert.True(terrain.HeightAt(new P2(x, 0)) - terrain.HeightAt(new P2(x + 1, 0)) < 0.9, $"a drop at x {x}");
+        Assert.True(level - terrain.HeightAt(new P2(26, 0)) < 0.15);
+        double run = Terrain.OutflowRun(level + 0.1 - Channelled(new P2(24, 0)));
+        Assert.Equal(Channelled(new P2(26 + run, 0)), terrain.HeightAt(new P2(26 + run, 0)), 6);
+        // The bank beside the creek is raised as round the rest of the pond, and the bed well inside is as carved.
+        Assert.True(terrain.HeightAt(new P2(24.5, 10)) >= level);
+        Assert.True(terrain.HeightAt(new P2(10, 0)) < level - 1);
+    }
+
+    [Fact]
+    public void A_tee_against_a_pond_is_never_below_its_water()
+    {
+        // A tee on the dam's face, right against the reservoir: the mean of the ground under it is well below the
+        // water (5), which stood above the tee beside it. It's built up to just above the water; its neighbor, which
+        // touches it, shares its level; a tee away from the pond is leveled as before.
+        var terrain = new Terrain(Area, 1.0, Reservoir);
+        var pond = Box(-30, -13, 24, 13);
+        terrain.Sculpt(Array.Empty<Shape>(), Array.Empty<Shape>(), new Shape[] { pond });
+        double level = terrain.WaterLevel(pond)!.Value;
+        var tee = Box(26, -5, 34, 5);
+        var next = Box(34.5, -5, 42, 5);
+        var away = Box(-60, 30, -50, 40);
+        Assert.True(terrain.HeightAt(new P2(30, 0)) < level - 1);
+        Assert.Single(terrain.PadsBelowWater(new Shape[] { tee, next, away }));
+
+        terrain.LevelTees(new Shape[] { tee, next, away }, new Shape[] { pond });
+        double top = terrain.HeightAt(new P2(30, 0));
+        Assert.True(top >= level + TeeGround.PondFreeboard - 1e-6, $"the tee at {top:0.00}, the water at {level:0.00}");
+        Assert.Equal(top, terrain.HeightAt(new P2(27, -4)), 5);
+        Assert.Equal(top, terrain.HeightAt(new P2(38, 0)), 5);
+        Assert.Equal(6, terrain.HeightAt(new P2(-55, 35)), 6);
+        Assert.Empty(terrain.PadsBelowWater(new Shape[] { tee, next, away }));
+    }
 }

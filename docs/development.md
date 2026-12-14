@@ -567,10 +567,20 @@ ponds were interpolated over rather than flattened), or it agrees with the banks
 below the lowest ground along the outline, as it always was, so those courses keep their fingerprint. A flat above
 part of the outline (an outline that strays down a dam's face, or a bank the smoothing lowered) has that stretch of
 bank raised to 0.1 wu above the water, eased back into the ground over 4 wu or more (`Terrain.RaiseBanks`; never
-inside other water, at most 2 wu: beyond, the level is lowered to what 2 wu reaches). With a flat, a pond may have up
+inside a pond with its own level, at most 2 wu: beyond, the level is lowered to what 2 wu reaches). A creek running out
+over such a stretch (water that follows the ground: a waterway's strip, a pond too sloped to lie level) is raised to
+the water's level where it leaves, never above it, and eased back down its course over 8 wu for each wu of lift (at
+least 8), its banks with it; just inside the outline the bed at its mouth shelves down from the edge as the carving
+has it elsewhere, filled where the elevation data runs the creek's channel on under the lake. So the water flows out
+over a lip, where it used to drop off the pond's edge past a crescent of carved bed. With a flat, a pond may have up
 to 2% of its inside more than 3 wu above the water (an unmapped island, a dock) and still lie level; without one, any
-point that high leaves the water following the ground. `CourseTool ponds <folder of courses> [course id]...
-[--tsv <file>] [--fingerprints <file>]` lists every pond the flat moved, with what the level was worked out from.
+point that high leaves the water following the ground. A pond's water surface is drawn only over the modeled ground
+(the land around past its edge wasn't carved or banked for it), and the sea from the land around isn't drawn over or
+under a pond that lies level (`TerrainGround`'s dry mask), whose own level is also where a ball splashes into it
+(`Hole.WaterSurfaceAt`). A tee whose level ground (its flat margin) comes within 2 wu of a pond that lies level is built
+at least 0.2 wu above the water (`TeeGround.PondFreeboard`, `Terrain.PondFloor`), its neighbors drawn up with it.
+`CourseTool ponds <folder of courses> [course id]... [--tsv <file>] [--fingerprints <file>]` lists every pond the flat
+moved, with what the level was worked out from, and any tee still below the water beside it.
 
 The trees come from the same lidar, kept as `trees.csv.gz` in the course folder and read
 by `TreeSurvey.cs`; the course keeps the ~9,900 within 165 yd of it, and the scenery plants each one at its height

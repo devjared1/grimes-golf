@@ -247,6 +247,34 @@ model, so a lake is already flat at its water's height inside its outline; the l
   all round; it now meets them), Amana Colonies 18 (the lake by the green was draped grey over the slope; it's now
   level water), Mauna Lani 1 (the fishpond by the shore sat below the sea, which flooded it, foam and all; it's now
   level, a metre up, with a strip of raised bank between it and the sea), Victoria National 15 and Baker Hill 18.
+- Three things that showed up afterwards, fixed (December 2026):
+  - **A creek leaving a raised pond** (Medinah 17): the creek, a ground-following water polygon, wasn't raised with the
+    bank (nothing inside other water was), so it ran on 1 wu and more below the pond's water right up to the outline,
+    and the elevation data's channel ran on under the lake: a step down off the water's edge, with a crescent of
+    carved bed under it. Now ground-following water across a raised stretch of bank is raised to the water's level
+    (not above), eased back down its course over 8 wu per wu of lift (its banks with it, so they stay above it), and
+    the bed just inside the outline at its mouth shelves down as the carving does elsewhere, filled where the channel
+    was lower. A thin seam is left at the join; the dark faces where the raised bank meets the carved bed along the
+    rest of the shore are as before.
+  - **Foam on a pond at Victoria National 15:** not the sea (Victoria National has none drawn); the lake's level sheet
+    ran on past the modeled ground's edge over the land around, whose coarse heights lie at about the water's level,
+    so it showed there as a triangle of shallow water with shore foam. The sheet is now drawn only over the modeled
+    ground. Where there is a sea (Mauna Lani 1), it isn't drawn over or under a pond that lies level, which had shown
+    its surf through the fishpond, and a ball's splash in the pond is at the pond's level, not the sea's. Neither changes
+    a fingerprint.
+  - **Tees against a pond below its water:** `LevelTees` levels a pad at the mean of the ground under it, which beside
+    a pond whose level went up to its flat (or whose outline runs onto the tee's own bank) left 19 pads on 16 courses
+    within 0.2 wu of the water, 10 of them under it (Oak Tree National's by the 12th 0.48 wu, The Honors Course's 9th
+    and 15th, Mauna Lani's 10th). A pad whose flat margin comes within 2 wu of a pond that lies level is now built at
+    least 0.2 wu above its water (`TeeGround.PondFreeboard`); a neighbor that touches it shares its level. `CourseTool
+    ponds` lists any left (none).
+  - The fingerprint changed for 37 course folders (16 with a tee raised, the other 21 for a creek's mouth alone: Augusta Country
+    Club, Baltimore Country Club (2), Blackwolf Run (2), Boothbay Harbor, Cherokee Hills, Country Club of Birmingham
+    (2), Davenport, Hart Ranch, Kiawah Ocean Course, Mauna Lani, Meadowbrook, Medinah (3), Nemacolin Shepherd's Rock
+    (2), Oak Tree National, Peachtree, Plainfield, Sage Valley, Samoset, Shadow Glen, Somerset Hills, Souris Valley,
+    Teton Pines, The Honors Course, The Ledgend, The Misquamicut Club, The Stanwich Club, Twin Warriors, Valhalla,
+    Wade Hampton, Wissahickon, Wolf Creek); no pond's level changed. Tested in `PondLevelTests` and
+    `SceneryInPlayTests`.
   Left: where a creek drawn on the ground runs out of a pond whose water rose, the creek's end is lower than the
   water's edge and the pond's bed shows there in a dark crescent (Medinah 17), as a dark step showed there before; a
   pond beside a lake the land cover calls sea, newly level, shows the sea's surf over it where the sea's sheet is

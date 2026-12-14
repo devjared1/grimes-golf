@@ -210,6 +210,25 @@ public sealed class SceneryInPlayTests
     }
 
     [Fact]
+    public void A_mapped_pond_that_lies_level_keeps_its_own_water_where_the_sea_reaches_over_it()
+    {
+        // A pond on the last of the beach, where the sea's sheet lies over the ground too: inside its outline the
+        // water is the pond's, at its own level (and the sea isn't drawn there: TerrainGround's dry mask).
+        var ground = Ground(0, 4);
+        var pond = new Polygon([new P2(-20, 284), new P2(20, 284), new P2(20, 294), new P2(-20, 294)]);
+        ground.Sculpt([], [], [pond]);
+        var sea = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, ground)!;
+        var hole = Coastal(sea) with { Water = [pond] };
+        var inside = new P2(0, 289);
+        Assert.NotNull(ground.WaterLevel(pond));
+        Assert.True(sea.Covers(inside));
+        Assert.Equal(Lie.Water, hole.LieAt(inside));
+        Assert.Equal(ground.WaterLevel(pond), hole.WaterSurfaceAt(inside, ground));
+        // Out of it, the sea's.
+        Assert.Equal(sea.Top, hole.WaterSurfaceAt(new P2(0, 350), ground));
+    }
+
+    [Fact]
     public void A_generated_fairway_doesnt_keep_the_sea_dry()
     {
         // A fairway strip the game drew itself (the map had none) is a guess, not a surface someone built: where it

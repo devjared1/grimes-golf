@@ -8,7 +8,7 @@ using GrimesGolf.Core.Course;
 /// bank gives, the flat the elevation data has inside it and how much of the inside that covers, and the level it was
 /// given. Changes nothing. Prints a summary and the ponds whose level isn't the lowest bank's; <c>--tsv</c> writes a row
 /// per pond; <c>--fingerprints</c> a line per course with its fingerprint, to compare before and after a change to the
-/// ground.
+/// ground. Also lists the tee pads leveled below the water of a pond beside them (<see cref="Terrain.PadsBelowWater"/>).
 /// </summary>
 internal static class Ponds
 {
@@ -27,6 +27,7 @@ internal static class Ponds
         var chosen = packs.Where(p => ids.Count == 0 || ids.Contains(p.Id)).ToList();
         var found = new ConcurrentDictionary<string, List<(int N, PondSurvey Pond, double Area, int Hole)>>();
         var fingerprints = new ConcurrentDictionary<string, string>();
+        var lowTees = new ConcurrentDictionary<string, List<(Shape Pad, double Level, double Floor, int Hole)>>();
         Parallel.ForEach(chosen, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, pack =>
         {
             try
@@ -37,6 +38,8 @@ internal static class Ponds
                 if (course.Terrain is { } terrain)
                     found[pack.Id] = terrain.Ponds.Select((p, n) => (n, p, p.Cells * terrain.Cell * terrain.Cell,
                         course.Holes.Count == 0 ? 0 : course.Holes.MinBy(h => (h.Route ?? [h.Tee, h.Pin]).Min(r => p.Water.DistanceTo(r)))!.Number)).ToList();
+                if (course.Terrain is { } t && course.TeePads is { Count: > 0 } pads && t.PadsBelowWater(pads) is { Count: > 0 } low)
+                    lowTees[pack.Id] = low.Select(x => (x.Pad, x.Level, x.Floor, course.Holes.Count == 0 ? 0 : course.Holes.MinBy(h => x.Pad.DistanceTo(h.Tee))!.Number)).ToList();
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or System.Xml.XmlException)
             {
@@ -62,6 +65,11 @@ internal static class Ponds
         Console.WriteLine($"  Set by the flat: {moved.Count} ({moved.Count(x => x.Pond.Level > x.Pond.BankLevel)} up, {moved.Count(x => x.Pond.Level < x.Pond.BankLevel)} down); level only because of a flat: {all.Count(x => x.Pond.Level != null && Clear(x.Pond) && x.Pond.Highest - x.Pond.BankLevel > 3)}.");
         foreach (var x in moved.OrderByDescending(x => Math.Abs(x.Pond.Level!.Value - x.Pond.BankLevel)))
             Console.WriteLine($"    {x.Id,-44} pond {x.N,3} at {x.Pond.Water.Box.Center.X,7:0},{x.Pond.Water.Box.Center.Z,7:0}  {x.Area,9:#,0} sq wu  bank {x.Pond.BankLevel,7:0.00}  flat {x.Pond.Flat,7:0.00} ({x.Pond.FlatShare:P0})  level {x.Pond.Level,7:0.00}  ({x.Pond.Level - x.Pond.BankLevel:+0.00;-0.00})  by hole {x.Hole}");
+        Console.WriteLine($"Tee pads below the water of a pond beside them (less than {TeeGround.PondFreeboard} wu above it): {lowTees.Values.Sum(l => l.Count)}, on {lowTees.Count} courses; " +
+                          $"{lowTees.Values.Sum(l => l.Count(x => x.Level < x.Floor - TeeGround.PondFreeboard))} under the water itself.");
+        foreach (var id in lowTees.Keys.Order())
+            foreach (var x in lowTees[id].OrderBy(x => x.Hole))
+                Console.WriteLine($"    {id,-44} tee at {x.Pad.Box.Center.X,7:0},{x.Pad.Box.Center.Z,7:0}  by hole {x.Hole,2}  level {x.Level,7:0.00}  water {x.Floor - TeeGround.PondFreeboard,7:0.00}  ({x.Level - x.Floor + TeeGround.PondFreeboard:+0.00;-0.00})");
         return 0;
     }
 }
