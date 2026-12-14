@@ -286,14 +286,16 @@ public sealed record Hole(
     /// <summary>
     /// The height of the water's surface over a point that is <see cref="Lie.Water"/> (the course's frame), where it
     /// lies level above the ground: the sea's, or a pond's (<see cref="Terrain.WaterLevel"/>). Null where there's no
-    /// such surface (dry ground, a creek that follows the ground). A splash is drawn there, not on the bed.
+    /// such surface (dry ground, a creek that follows the ground). A splash is drawn there, not on the bed. Inside a
+    /// pond's outline the pond's own level wins over a sea the land around puts there too (the sea's sheet isn't drawn
+    /// over a pond that lies level: <c>TerrainGround</c>).
     /// </summary>
     public double? WaterSurfaceAt(P2 p, Terrain? terrain)
     {
+        if (terrain != null)
+            foreach (var w in Water)
+                if (w.Box.Contains(p) && w.Contains(p) && terrain.WaterLevel(w) is { } level) return level;
         if (Sea != null && Sea.Covers(p) && LieAt(p) == Lie.Water) return Sea.Top;
-        if (terrain == null) return null;
-        foreach (var w in Water)
-            if (w.Box.Contains(p) && w.Contains(p) && terrain.WaterLevel(w) is { } level) return level;
         return null;
     }
 

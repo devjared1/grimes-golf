@@ -229,6 +229,8 @@ public sealed class Terrain
 
     // How a pond's level is found (see ShapePond).
     private const double PondFreeboard = 0.1;
+    /// <summary>How much deeper than its edge a pond's bed is carved (wu), over how far in from its outline (wu).</summary>
+    private const double PondBed = 1.2, PondShelf = 5;
     /// <summary>Most a pond is carved below its level (beyond, it follows the ground), wu.</summary>
     private const double PondMaxCarve = 3;
     /// <summary>The flat inside a pond: grid points this far inside its outline (wu) ...</summary>
@@ -261,7 +263,7 @@ public sealed class Terrain
     private void ShapePond(Shape water, float[] raw, List<(Shape Water, double Level, List<P2> Low, double Lift)> raises)
     {
         if (water is not (Polygon or Ellipse)) return;
-        const double maxCarve = PondMaxCarve, bed = 1.2, shelf = 5, freeboard = PondFreeboard;
+        const double maxCarve = PondMaxCarve, bed = PondBed, shelf = PondShelf, freeboard = PondFreeboard;
         IReadOnlyList<P2> outline = water is Polygon poly ? poly.Points : ((Ellipse)water).Outline(48);
         // The banks: sampled every world unit or so along the outline.
         var banks = new List<P2>();
@@ -312,8 +314,11 @@ public sealed class Terrain
     /// Raises the stretches of a pond's bank that lie below its water (<see cref="ShapePond"/>) to just above it, eased
     /// back into the ground outside over a few world units (more for a bigger lift, so the bank is no steeper than
     /// about 1 in 2 on top of the slope that was there). The water never shows standing above the ground beside it, and
-    /// ground just outside the outline, which plays as dry, never lies under the water's level. Inside any water nothing
-    /// is raised (a lower pond beside it keeps its own bed; a creek keeps its course).
+    /// ground just outside the outline, which plays as dry, never lies under the water's level. Inside another pond with
+    /// its own level nothing is raised (it keeps its own bed). A creek running out of the pond (water that follows the
+    /// ground: a waterway's strip, a pond too sloped to lie level) is raised to the pond's level where it leaves it, not
+    /// above, and eased back down its own course over a longer run (<see cref="OutflowRun"/>), its banks with it: the
+    /// water flows out over a lip, where it used to drop off the pond's edge past a crescent of carved bed.
     /// </summary>
     private void RaiseBanks(List<(Shape Water, double Level, List<P2> Low, double Lift)> raises, IReadOnlyList<Shape> water)
     {
@@ -322,11 +327,18 @@ public sealed class Terrain
             if (low.Count == 0) continue;
             double top = level + PondFreeboard;
             double reach = Math.Max(4, 2.5 * lift);
+            double run = OutflowRun(lift);
+            var near = pond.Box.Expand(Cell + run);
+            var standing = new List<Shape>();
+            var flowing = new List<Shape>();
+            foreach (var w in water)
+                if (!ReferenceEquals(w, pond) && Overlap(w.Box, near)) (WaterLevel(w) != null ? standing : flowing).Add(w);
+            double most = Cell + (flowing.Count > 0 ? Math.Max(reach, run) : reach);
             var seen = new HashSet<int>();
             foreach (var at in low)
             {
-                int i0 = Math.Max(0, (int)Math.Floor((at.X - Cell - reach - Origin.X) / Cell)), i1 = Math.Min(CountX - 1, (int)Math.Ceiling((at.X + Cell + reach - Origin.X) / Cell));
-                int j0 = Math.Max(0, (int)Math.Floor((at.Z - Cell - reach - Origin.Z) / Cell)), j1 = Math.Min(CountZ - 1, (int)Math.Ceiling((at.Z + Cell + reach - Origin.Z) / Cell));
+                int i0 = Math.Max(0, (int)Math.Floor((at.X - most - Origin.X) / Cell)), i1 = Math.Min(CountX - 1, (int)Math.Ceiling((at.X + most - Origin.X) / Cell));
+                int j0 = Math.Max(0, (int)Math.Floor((at.Z - most - Origin.Z) / Cell)), j1 = Math.Min(CountZ - 1, (int)Math.Ceiling((at.Z + most - Origin.Z) / Cell));
                 for (int i = i0; i <= i1; i++)
                     for (int j = j0; j <= j1; j++)
                         if (seen.Add(i * CountZ + j)) Lift(i, j);
@@ -338,15 +350,38 @@ public sealed class Terrain
                 if (_h[idx] >= top) return;
                 var p = Point(i, j);
                 double d = pond.DistanceTo(p);
-                if (d < 0 || d >= Cell + reach) return;
-                foreach (var w in water)
-                    if (!ReferenceEquals(w, pond) && w.Box.Contains(p) && w.Contains(p)) return;
+                if (d <= -PondShelf || d >= most) return;
+                foreach (var w in standing)
+                    if (w.Box.Contains(p) && w.Contains(p)) return;
+                // Near a creek the easing runs further: all of the run in it and on its banks (so they stay above it),
+                // back to the bank's own reach smoothly over as much again beside them.
+                double toCreek = double.MaxValue;
+                foreach (var w in flowing)
+                    if (w.Box.Expand(2 * reach).Contains(p)) toCreek = Math.Min(toCreek, w.DistanceTo(p));
+                // Inside the outline, at the mouth of the creek: the bed shelves down from the water's edge as the carving
+                // shapes it everywhere else (ShapePond), filled where the ground is lower (the creek's channel as the
+                // elevation data has it, running on under the lake), so no deep, dark bed shows under the edge of the
+                // water where the creek's meets it.
+                if (d < 0)
+                {
+                    if (toCreek >= PondShelf) return;
+                    double shelf = level - PondFreeboard - PondBed * Smooth(-d / PondShelf);
+                    if (_h[idx] < shelf) _h[idx] += (float)((shelf - _h[idx]) * (1 - Smooth(Math.Max(toCreek, 0) / PondShelf)));
+                    return;
+                }
+                double ease = toCreek == double.MaxValue ? reach : reach + (run - reach) * (1 - Smooth((toCreek - reach) / reach));
+                // (The creek's water no higher than the pond's, its banks a little above it, as round the pond.)
+                double target = toCreek <= 0 ? level : top;
+                if (d >= Cell + ease || _h[idx] >= target) return;
                 // (Full height for a grid cell out from the outline, so the ground between the points either side of
                 // it is above the water too.)
-                _h[idx] += (float)((top - _h[idx]) * (1 - Smooth((d - Cell) / reach)));
+                _h[idx] += (float)((target - _h[idx]) * (1 - Smooth((d - Cell) / ease)));
             }
         }
     }
+
+    /// <summary>How far down a creek running out of a pond its raised lip is eased back into its course (wu), for a bank raised <paramref name="lift"/>.</summary>
+    internal static double OutflowRun(double lift) => Math.Max(8, 8 * lift);
 
     /// <summary>
     /// Tees are built level: each pad (<see cref="TeeGround.Pads"/>) is made flat at the mean height of the ground
@@ -355,7 +390,8 @@ public sealed class Terrain
     /// together have their levels drawn toward each other until the bank between them is no steeper than
     /// <see cref="TeeGround.MaxBank"/> (pads that touch share a level), and where their shoulders meet the ground runs
     /// smoothly from one level to the other. Greens, bunkers and water in <paramref name="keep"/> keep their shape
-    /// off the pads: the shoulders fade out before they reach them (<see cref="TeeGround.KeepOffFeatures"/>). Every
+    /// off the pads: the shoulders fade out before they reach them (<see cref="TeeGround.KeepOffFeatures"/>). A pad
+    /// beside a pond in <paramref name="keep"/> that lies level is never below its water (<see cref="PondFloor"/>). Every
     /// level is taken from the ground before any pad is leveled, so the order of the pads doesn't matter.
     /// </summary>
     public void LevelTees(IReadOnlyList<Shape> pads, IReadOnlyList<Shape>? keep = null)
@@ -365,13 +401,17 @@ public sealed class Terrain
         keep ??= Array.Empty<Shape>();
 
         // Each pad's level: the mean of the grid points on it (out to the flat margin), or the height at its middle
-        // for one smaller than a grid cell.
+        // for one smaller than a grid cell; never below the water of a pond beside it.
         var levels = new double[pads.Count];
+        var floors = new double[pads.Count];
+        var ponds = keep.Where(k => WaterLevel(k) != null).ToList();
         for (int n = 0; n < pads.Count; n++)
         {
             double sum = 0; int count = 0;
             Each(pads[n], flat, (idx, d) => { sum += _h[idx]; count++; });
             levels[n] = count > 0 ? sum / count : HeightAt(pads[n].Box.Center);
+            floors[n] = PondFloor(pads[n], ponds) ?? double.MinValue;
+            levels[n] = Math.Max(levels[n], floors[n]);
         }
 
         // Neighbors: their levels are drawn together until the bank between them is gentle enough to mow.
@@ -392,8 +432,12 @@ public sealed class Terrain
             {
                 double diff = levels[a] - levels[b];
                 if (Math.Abs(diff) <= allowed + 1e-4) continue;
-                double half = (Math.Abs(diff) - allowed) / 2 * Math.Sign(diff);
-                levels[a] -= half; levels[b] += half;
+                // The higher comes down and the lower goes up, half each; but the higher no further than its floor
+                // (a pond beside it), the lower making up the rest.
+                int high = diff > 0 ? a : b, lowPad = diff > 0 ? b : a;
+                double excess = Math.Abs(diff) - allowed;
+                double down = Math.Min(excess / 2, Math.Max(levels[high] - floors[high], 0));
+                levels[high] -= down; levels[lowPad] += excess - down;
                 moved = true;
             }
             if (!moved) break;
@@ -466,6 +510,43 @@ public sealed class Terrain
             }
             _h[idx] = (float)(_h[idx] * (1 - weight) + target * weight);
         }
+    }
+
+    /// <summary>
+    /// The lowest a pad may be leveled at for the ponds beside it (null if there are none): <see cref="TeeGround.PondFreeboard"/>
+    /// above the highest water of the <paramref name="ponds"/> that lie level and come within
+    /// <see cref="TeeGround.KeepOffFeatures"/> of its level ground (<see cref="TeeGround.FlatMargin"/> past its edge),
+    /// where the shoulder that eases a tee into the ground has no room and the pond's bank is the tee's own.
+    /// </summary>
+    internal double? PondFloor(Shape pad, IReadOnlyList<Shape> ponds)
+    {
+        const double touch = TeeGround.FlatMargin + TeeGround.KeepOffFeatures;
+        double? floor = null;
+        foreach (var pond in ponds)
+        {
+            if (WaterLevel(pond) is not { } level || !Overlap(pond.Box, pad.Box.Expand(touch)) || Gap(pad, pond) >= touch) continue;
+            floor = Math.Max(floor ?? double.MinValue, level + TeeGround.PondFreeboard);
+        }
+        return floor;
+    }
+
+    /// <summary>
+    /// The pads leveled below the water of a pond beside them (<see cref="PondFloor"/>, less a millimeter): each one's
+    /// level (the mean of the ground on it) and the floor it should have (for <c>CourseTool ponds</c>).
+    /// </summary>
+    internal List<(Shape Pad, double Level, double Floor)> PadsBelowWater(IReadOnlyList<Shape> pads)
+    {
+        var ponds = _waterLevels.Keys.ToList();
+        var found = new List<(Shape, double, double)>();
+        foreach (var pad in pads)
+        {
+            if (PondFloor(pad, ponds) is not { } floor) continue;
+            double sum = 0; int count = 0;
+            Each(pad, 0, (idx, d) => { sum += _h[idx]; count++; });
+            double level = count > 0 ? sum / count : HeightAt(pad.Box.Center);
+            if (level < floor - 1e-3) found.Add((pad, level, floor));
+        }
+        return found;
     }
 
     private static bool Overlap(Bounds a, Bounds b) => a.Max.X >= b.Min.X && a.Min.X <= b.Max.X && a.Max.Z >= b.Min.Z && a.Min.Z <= b.Max.Z;

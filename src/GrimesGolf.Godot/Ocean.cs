@@ -255,6 +255,7 @@ public sealed class Ocean
     /// <summary>
     /// The course's built surfaces that play as themselves under the sea's level (<c>TerrainGround.DryMask</c>), in red
     /// over <paramref name="Area"/>: the sheet isn't drawn there, as play doesn't count the sea there (<see cref="Hole.LieAt"/>).
+    /// Nor over the mapped ponds that lie level, which have their own water.
     /// </summary>
     public readonly record struct Dry(Texture2D Mask, Bounds Area);
 

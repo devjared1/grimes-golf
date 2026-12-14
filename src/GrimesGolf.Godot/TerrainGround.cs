@@ -222,8 +222,28 @@ public static class TerrainGround
         foreach (var w in course.Holes[0].Water)
             if (terrain.WaterLevel(w) is { } level && Outline(w) is { } outline)
                 foreach (var piece in AroundIslands(outline, w))
-                    parent.AddChild(Scenery.Flat(piece, (float)level, water));
+                    foreach (var part in OnTheGround(piece, w, area))
+                        parent.AddChild(Scenery.Flat(part, (float)level, water));
         return material;
+    }
+
+    /// <summary>
+    /// The part of a pond's outline over the modeled ground (the outline itself if it's all there). Past its edge the
+    /// land around is drawn from coarser heights that weren't carved for the pond nor banked round it, and lie a little
+    /// above or below its level as they please: a big lake's sheet carried on over them showed there as shallow water,
+    /// shore foam and all, cut off along the edge of the modeled ground.
+    /// </summary>
+    private static IEnumerable<IReadOnlyList<P2>> OnTheGround(IReadOnlyList<P2> outline, Shape pond, Bounds area)
+    {
+        var box = pond.Box;
+        if (box.Min.X >= area.Min.X && box.Min.Z >= area.Min.Z && box.Max.X <= area.Max.X && box.Max.Z <= area.Max.Z)
+            return new[] { outline };
+        var ring = outline.Select(q => new Vector2((float)q.X, (float)q.Z)).ToArray();
+        var ground = new[] { new Vector2((float)area.Min.X, (float)area.Min.Z), new Vector2((float)area.Max.X, (float)area.Min.Z),
+                             new Vector2((float)area.Max.X, (float)area.Max.Z), new Vector2((float)area.Min.X, (float)area.Max.Z) };
+        return Geometry2D.IntersectPolygons(ring, ground)
+            .Where(part => part.Length >= 3 && !Geometry2D.IsPolygonClockwise(part))
+            .Select(part => (IReadOnlyList<P2>)part.Select(v => new P2(v.X, v.Y)).ToList());
     }
 
     /// <summary>Gives the ground's material its coverage textures (<paramref name="wild"/>: the native ground's, if any), where they lie, and the region's colors.</summary>
@@ -442,7 +462,9 @@ public static class TerrainGround
     /// <summary>
     /// Where the sea isn't drawn over the modeled ground, on a course that has one (null otherwise): the built surfaces
     /// that play as themselves under its level, as <see cref="Hole.LieAt"/> has them (greens with their fringe, tees,
-    /// bunkers, paths and bridges, and the fairways the map has, not those generated along a hole's line).
+    /// bunkers, paths and bridges, and the fairways the map has, not those generated along a hole's line). And the
+    /// mapped ponds that lie level (<see cref="Terrain.WaterLevel"/>): they have their own water surface, which a ball
+    /// splashes into (<see cref="Hole.WaterSurfaceAt"/>), and the sea's sheet and its surf aren't drawn over or under it.
     /// </summary>
     private static Ocean.Dry? DryMask(Course course, Terrain terrain)
     {
@@ -452,7 +474,8 @@ public static class TerrainGround
         var data = new byte[w * h * 4];
         var hole = course.Holes[0];
         var dry = hole.Greens.Select(g => Scenery.Grown(g, Hole.FringeWidth)).Concat(hole.Tees).Concat(hole.Bunkers)
-            .Concat(hole.CartPaths).Concat(hole.Bridges).Concat(hole.Fairways.Where(f => f is not Strip));
+            .Concat(hole.CartPaths).Concat(hole.Bridges).Concat(hole.Fairways.Where(f => f is not Strip))
+            .Concat(hole.Water.Where(x => terrain.WaterLevel(x) != null));
         foreach (var s in dry) Rasterize(s, area, w, h, data, 0);
         var image = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data);
         return new Ocean.Dry(ImageTexture.CreateFromImage(image), new Bounds(area.Min, area.Min + new P2(h * Texel, w * Texel)));
