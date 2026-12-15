@@ -45,6 +45,18 @@ public static class TeeGround
     public const double MaxBank = 0.33;
 
     /// <summary>
+    /// Steepest bank the leveling may make round a tee (rise per wu) where the hill wasn't as steep already: a steeper
+    /// one is spread over more ground (<see cref="Terrain.LevelTees"/>).
+    /// </summary>
+    public const double MaxShoulder = 0.6;
+
+    /// <summary>How far past a pad's level ground such a bank may be spread (wu).</summary>
+    public const double EaseReach = 36;
+
+    /// <summary>The most a pad's level is moved toward a green, bunker or pond too close to it for a bank (wu).</summary>
+    public const double MaxShift = 2.5;
+
+    /// <summary>
     /// Greens, bunkers and water keep their own shape: the leveling fades out over this many wu before reaching them
     /// (a tee beside a pond is part of the hole's design, and the pond's level is left alone).
     /// </summary>
