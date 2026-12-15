@@ -335,10 +335,12 @@ were wrong, not our guesses from length. Among them were plain slips (Inverness'
 - **The 9 loose matches** stay without a card. OpenGolfAPI doesn't have these courses within reach; every guess was
   another course, except for one published under another name, which is left alone on purpose.
 
-### Found on the way: holes played backwards
+### Found on the way: holes played backwards (fixed)
 
-The same walks show holes loaded with the tee and green the wrong way round. The import reverses a hole line it thinks
-was drawn green to tee, going by the nearest mapped green and tee, and where one of them isn't mapped it gets that
-wrong: perhaps 215 holes on 49 courses (Friar's Head's walk is 4,904 yd as loaded and 925 with seven holes turned
-back). That count is worked out from the walks alone; no hole was checked against aerial photos.
-Not changed here: it would change how those courses play, and their fingerprints.
+The same walks showed holes loaded with the tee and green the wrong way round. The import reversed a hole line it thought
+was drawn green to tee, going by the nearest mapped green and tee; where a hole's own wasn't mapped, that was a
+neighbor's. Of 8,661 hole lines it reversed 380, and at least 337 of those ended on a green or started on a tee as drawn.
+A line is now played as drawn unless its own ends say it's backwards (`OsmCourse.DrawnBackwards`). That turned 222 holes
+round on 53 courses, and changed which holes Souris Valley plays as its 1st to 3rd. The walk from green to tee got
+shorter on all 54 (Friar's Head: 5,362 yd to 1,050) and no hole is left that would shorten its course's by 250 yd turned
+round. Not checked against aerial photos. The 54 courses' fingerprints changed; their files and versions didn't.

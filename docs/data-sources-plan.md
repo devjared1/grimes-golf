@@ -79,8 +79,8 @@ decided on each course, and why):
   tee say the map's order is right, so nearly all are lengths that match by chance.
 - 30 cards (39 at first) don't look like our course, mostly OpenGolfAPI giving one card for a club of several courses,
   or mixing up two cards.
-- Left over: the import seems to play some holes backwards (perhaps 215 on 49 courses, by the walks; not checked
-  against photos), and Atkinson and Souris Valley have a par-3 course's holes mixed in.
+- Holes played backwards: fixed in the import, 222 holes on 53 courses (see `docs/scorecard-check.md`).
+- Left over: Atkinson and Souris Valley have a par-3 course's holes mixed in.
 - Hole lengths agree well where the card is right: ours are 3 yd shorter than the back tees on the median, 17 yd apart
   on average.
 

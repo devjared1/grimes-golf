@@ -212,10 +212,9 @@ public static class OsmCourse
         // Hole lines run tee to green; flip any drawn the other way.
         lines = lines.Select(l =>
         {
-            double Nearest(List<Polygon> set, P2 p) => set.Count == 0 ? 0 : set.Min(s => s.DistanceTo(p));
-            bool backwards = Nearest(greens, l.Route[0]) + Nearest(tees, l.Route[^1]) < Nearest(tees, l.Route[0]) + Nearest(greens, l.Route[^1]);
-            if (backwards) notes.Add($"Hole line {l.WayId} was drawn green-to-tee; reversed.");
-            return backwards ? l with { Route = Enumerable.Reverse(l.Route).ToList() } : l;
+            if (!DrawnBackwards(l.Route, greens, tees)) return l;
+            notes.Add($"Hole line {l.WayId} was drawn green-to-tee; reversed.");
+            return l with { Route = Enumerable.Reverse(l.Route).ToList() };
         }).ToList();
 
         // Two courses mapped as one (36 holes or more): one of them is played, with the other's holes still on the ground.
@@ -520,6 +519,22 @@ public static class OsmCourse
         var kept = lines.Where(l => l.Ref == null || chosen[l.Ref.Value] == l).ToList();
         notes.Add($"Left out {lines.Count - kept.Count} hole lines with the same numbers as this course's (a second course inside its outline).");
         return kept;
+    }
+
+    /// <summary>How near a green or a tee the end of a hole line has to be to be on it (wu).</summary>
+    private const double OnItsEnd = 8;
+
+    /// <summary>
+    /// Whether a hole line was drawn from its green to its tee. OpenStreetMap has them drawn tee to green and nearly all
+    /// are, so one is only taken to be backwards where its own ends say so: it starts on a green, or ends on a tee, and
+    /// neither end says otherwise. (The nearest green and tee, however far, don't tell: where a hole's own aren't mapped
+    /// they're its neighbors', and a tee is mostly beside the last hole's green, so it would look backwards.)
+    /// </summary>
+    private static bool DrawnBackwards(IReadOnlyList<P2> route, List<Polygon> greens, List<Polygon> tees)
+    {
+        static bool On(List<Polygon> set, P2 p) => set.Any(s => s.DistanceTo(p) < OnItsEnd);
+        bool asDrawn = On(tees, route[0]) || On(greens, route[^1]);
+        return !asDrawn && (On(greens, route[0]) || On(tees, route[^1]));
     }
 
     /// <summary>
