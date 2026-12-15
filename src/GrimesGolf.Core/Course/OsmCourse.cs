@@ -58,8 +58,9 @@ public static class OsmCourse
 
     /// <param name="shapeWater">False leaves ponds as the elevation data has them (tests check the map against them).</param>
     /// <param name="levelTees">False leaves the tees as the elevation data has them (the course tool compares the two).</param>
+    /// <param name="fixes">The course's hand-made corrections to its holes' order and pars (<see cref="HoleFixes"/>), if any.</param>
     internal static Course Load(Stream osm, string? name, ElevationGrid? elevation, bool shapeWater, IReadOnlyList<TreeSurvey.Tree>? survey, int part = 0,
-                                bool levelTees = true)
+                                bool levelTees = true, HoleFixes? fixes = null)
     {
         XDocument doc;
         using (var reader = XmlReader.Create(osm, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
@@ -229,6 +230,8 @@ public static class OsmCourse
 
         lines = WithoutSecondCourse(lines, notes);
         var numbered = Renumber(lines, notes);
+        // (Where the map's numbers or pars are known to be wrong: course.json's holeFixes.)
+        if (fixes != null) numbered = fixes.Apply(numbered, l => l.Par, (l, par) => l with { Par = par }, notes);
 
         if (boundary.Count == 0)
         {
