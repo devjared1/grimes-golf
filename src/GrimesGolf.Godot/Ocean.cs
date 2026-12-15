@@ -175,7 +175,10 @@ public sealed class Ocean
                 #ifdef HAS_LINE
                 offshore = smoothstep(8.0, 25.0, shore);
                 #endif
-                seen += depth * max(smoothstep(0.45 * lift, 0.9 * lift, seen), offshore);
+                // (No deeper than that, though: past the modeled ground the bed the land around draws is already the
+                // shelf's (Sea.Bed), and adding the two made the water a shade deeper there than over the modeled
+                // ground's floor, along its straight edge.)
+                seen = mix(seen, max(seen, depth), max(smoothstep(0.45 * lift, 0.9 * lift, seen), offshore));
                 depth = mix(seen, depth, smoothstep(700.0, 1500.0, away));
             }
             #endif
@@ -183,8 +186,14 @@ public sealed class Ocean
             // Surf. Each line that rolls in breaks as it nears the beach and leaves white water behind it (to
             // seaward), torn into patches; and the last of it washes up and back along the waterline.
             // (The foam's holes: the clouds' noise read small, at two sizes sliding past each other, 0..1.)
+            // (Seen from far or high up, a pixel spans many of the lace's holes: the noise's small mip levels are a few
+            // texels repeated every couple of wu, which the foam's sharp cut below turns into squares. There the lace is
+            // its mean, and the cut is softened as far as the pixel's size calls for, so the foam is how much of it there is.)
+            float coarse = smoothstep(0.08, 0.45, px);
             float lace = clamp((texture(cloud_noise, p / 1.9 - drift * 0.03).r * 0.55 + texture(cloud_noise, p.yx / 0.83 + drift.yx * 0.05).r * 0.45 - 0.33) / 0.34, 0.0, 1.0);
+            lace = mix(lace, 0.5, coarse);
             float patches = clamp((texture(cloud_noise, p / 11.0 + drift * 0.004).r - 0.3) / 0.4, 0.0, 1.0);
+            patches = mix(patches, 0.5, smoothstep(1.5, 5.0, px));
             float phase = fract(roll);
             float breaking = (1.0 - smoothstep(20.0, 75.0, shore)) * smoothstep(-6.0, 3.0, shore);
             // (Thick just behind the crest, thinning to nothing a third of the way back to the next.)
@@ -194,7 +203,7 @@ public sealed class Ocean
             much = max(much, (1.0 - smoothstep(0.0, 0.12 + 0.2 * wash, depth)) * 0.9);
             // (Whitecaps far out, in a blow.)
             much = max(much, patches * 0.45 * smoothstep(12.0, 22.0, scenery_wind.z) * (1.0 - smoothstep(0.3, 1.2, px)));
-            float foam = smoothstep(1.0 - much, 1.2 - much, lace * 0.75 + patches * 0.25) * open;
+            float foam = smoothstep(1.0 - much - 0.35 * coarse, 1.2 - much + 0.35 * coarse, lace * 0.75 + patches * 0.25) * open;
 
             NORMAL_MAP = normalize(vec3(-slope, 1.0)) * 0.5 + 0.5;
             vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));

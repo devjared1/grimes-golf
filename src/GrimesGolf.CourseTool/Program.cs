@@ -17,7 +17,7 @@ using GrimesGolf.Core.Course;
 //   tees <folder of courses> [course id]...
 //   scorecard <course folder> [--id <OpenGolfAPI id>] [--rematch] [--offline] [--match-only] [--report <file.md>]
 //   scorecard --all <folder of courses> [--rematch] [--offline] [--match-only] [--report <file.md>]
-//   shore <course folder, or folder of courses> [course id]... [--source=auto|cusp|osm]   (Shore.cs)
+//   shore <course folder, or folder of courses> [course id]... [--source=auto|cusp|osm|water] [--only-without] [--raise-version]   (Shore.cs)
 //   ponds <folder of courses> [course id]... [--tsv <file>] [--fingerprints <file>]   (Ponds.cs)
 switch (args)
 {
@@ -26,7 +26,8 @@ switch (args)
     case ["scorecard", .. var rest]:
         return Scorecards.Run(rest);
     case ["shore", var root, .. var rest]:
-        return Shore.Run(root, rest.Where(a => !a.StartsWith("--source=")).ToArray(), rest.FirstOrDefault(a => a.StartsWith("--source="))?["--source=".Length..] ?? "auto");
+        return Shore.Run(root, rest.Where(a => !a.StartsWith("--")).ToArray(), rest.FirstOrDefault(a => a.StartsWith("--source="))?["--source=".Length..] ?? "auto",
+            raiseVersion: rest.Contains("--raise-version"), onlyWithout: rest.Contains("--only-without"));
     case ["tees", var root, .. var ids]:
         return Tees(root, ids);
     case ["check", var folder]:
@@ -62,8 +63,18 @@ switch (args)
 
 // For every course (or those named): how steep its tees were and are now they're built level, how much ground that
 // moved, and how near the nearest scenery is to any tee (changes nothing). Naming courses also lists each tee.
-static int Tees(string root, string[] ids)
+static int Tees(string root, string[] args)
 {
+    // (--steep <file>: a row per pad with a shoulder steeper than 100%, saying where and what is beside it.)
+    string? steepFile = null;
+    var idList = new List<string>();
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i] == "--steep" && i + 1 < args.Length) steepFile = args[++i];
+        else idList.Add(args[i]);
+    }
+    var ids = idList.ToArray();
+    var steepRows = new System.Collections.Concurrent.ConcurrentBag<string>();
     var (packs, problems) = CourseLibrary.Find(root);
     foreach (var problem in problems) Console.Error.WriteLine(problem);
     var chosen = packs.Where(p => ids.Length == 0 || ids.Contains(p.Id)).ToList();
@@ -92,7 +103,8 @@ static int Tees(string root, string[] ids)
             }
             foreach (var pad in pads)
             {
-                double padBefore = 0, padAfter = 0, padCut = 0, ringBefore = 0, ringAfter = 0;
+                double padBefore = 0, padAfter = 0, padCut = 0, ringBefore = 0, ringAfter = 0, steepD = 0, steepWas = 0;
+                P2 steepAt = default;
                 var b = pad.Box.Expand(TeeGround.FlatMargin + TeeGround.Blend);
                 double level = double.NaN;
                 for (double x = Math.Floor(b.Min.X); x <= b.Max.X; x += 1)
@@ -108,8 +120,26 @@ static int Tees(string root, string[] ids)
                             if (before.Terrain != null && after.Terrain != null) padCut = Math.Max(padCut, Math.Abs(after.Terrain.HeightAt(p) - before.Terrain.HeightAt(p)));
                             level = after.Terrain?.HeightAt(p) ?? 0;
                         }
-                        else { ringBefore = Math.Max(ringBefore, gb); ringAfter = Math.Max(ringAfter, ga); }
+                        else
+                        {
+                            ringBefore = Math.Max(ringBefore, gb);
+                            if (ga > ringAfter) { ringAfter = ga; steepAt = p; steepD = d; steepWas = gb; }
+                        }
                     }
+                if (steepFile != null && ringAfter > 1 && after.Holes.Count > 0 && after.Terrain is { } tt)
+                {
+                    var h0 = after.Holes[0];
+                    var feats = h0.Greens.Select(s => (Kind: "green", S: s)).Concat(h0.Bunkers.Select(s => (Kind: "bunker", S: s)))
+                        .Concat(h0.Water.Select(s => (Kind: tt.WaterLevel(s) != null ? "pond" : "creek", S: s)));
+                    var nearestFeature = feats.Select(f => (Kind: f.Kind, D: f.S.DistanceTo(steepAt))).DefaultIfEmpty((Kind: "none", D: double.PositiveInfinity)).MinBy(f => f.D);
+                    string fk = nearestFeature.Kind;
+                    double fd = nearestFeature.D;
+                    double otherPad = pads.Where(q => !ReferenceEquals(q, pad)).Select(q => q.DistanceTo(steepAt)).DefaultIfEmpty(double.PositiveInfinity).Min();
+                    double seaD = after.Holes[0].Sea is { } sh && after.Frame is { } fr2 ? -sh.Sea.ShoreAt(fr2.Lat(steepAt), fr2.Lon(steepAt)) : double.NaN;
+                    steepRows.Add(string.Join("\t", new[] { pack.Id, $"{pad.Box.Center.X:0}", $"{pad.Box.Center.Z:0}", pad is Polygon ? "mapped" : "pad",
+                        $"{padBefore:0.00}", $"{padCut:0.00}", $"{ringBefore:0.00}", $"{ringAfter:0.00}", $"{steepWas:0.00}", $"{steepD:0.0}",
+                        fk, $"{fd:0.0}", $"{otherPad:0.0}", $"{seaD:0}" }));
+                }
                 slopeBefore = Math.Max(slopeBefore, padBefore); slopeAfter = Math.Max(slopeAfter, padAfter); cut = Math.Max(cut, padCut);
                 shoulderBefore = Math.Max(shoulderBefore, ringBefore); shoulderAfter = Math.Max(shoulderAfter, ringAfter);
                 double padTree = trees == null || trees.Count == 0 ? double.PositiveInfinity : trees.Min(t => pad.DistanceTo(t.At));
@@ -145,6 +175,8 @@ static int Tees(string root, string[] ids)
         }
     });
     foreach (var id in lines.Keys.Order()) Console.Write(lines[id]);
+    if (steepFile != null)
+        File.WriteAllLines(steepFile, steepRows.Order().Prepend("course\tx\tz\tkind\tpad_slope_before\tcut\tshoulder_before\tshoulder_after\tthere_before\tfrom_pad\tnearest\tnearest_d\tother_pad\tsea_d"));
     var all = rows.ToList();
     if (all.Count > 0)
     {
@@ -348,7 +380,8 @@ static int SeaOf(string root, string? only)
                     counts[before] = counts.GetValueOrDefault(before) + 1;
                 }
             string List(Dictionary<Lie, int> counts) => string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value * step * step:0}"));
-            Console.WriteLine($"{pack.Id,-48} level {sea.Top:0.0}  now water in bounds {wet.Values.Sum() * step * step,8:0} m² ({List(wet)})  kept dry: {List(kept)}");
+            string lineSource = pack.LoadHorizon()?.Cover?.Shoreline?.Source ?? "cover";
+            Console.WriteLine($"{pack.Id,-48} level {sea.Top:0.0}  line {lineSource,-20}  now water in bounds {wet.Values.Sum() * step * step,8:0} m² ({List(wet)})  kept dry: {List(kept)}");
             if (only == null) continue;
             foreach (var h in course.Holes)
             {

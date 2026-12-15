@@ -523,12 +523,20 @@ public static class TerrainGround
     /// <param name="holes">Every hole drawn, for the turf round each tee.</param>
     private static ImageTexture? NativeMask(Hole hole, IReadOnlyList<Hole> holes, Bounds area)
     {
-        if (hole.Native == NativeGround.Grass && hole.NativeAreas.Count == 0) return null;
+        bool beach = hole.Sea is { HasBeach: true };
+        if (hole.Native == NativeGround.Grass && hole.NativeAreas.Count == 0 && !beach) return null;
         int w = (int)Math.Ceiling((area.Max.Z - area.Min.Z) / Texel), h = (int)Math.Ceiling((area.Max.X - area.Min.X) / Texel);
         var data = new byte[w * h * 4];
         foreach (var patch in hole.NativeAreas)
             if (patch.Kind is NativeGround.PineStraw or NativeGround.Sand or NativeGround.Marsh)
                 Rasterize(patch.Shape, area, w, h, data, patch.Kind == NativeGround.PineStraw ? 1 : patch.Kind == NativeGround.Sand ? 2 : 3);
+        // The beach the map doesn't draw (SeaSheet.IsBeach), as sand: it plays as waste sand (Hole.LieAt).
+        if (beach)
+            System.Threading.Tasks.Parallel.For(0, h, r =>
+            {
+                for (int c = 0; c < w; c++)
+                    if (hole.Sea!.IsBeach(new P2(area.Min.X + (r + 0.5) * Texel, area.Min.Z + (c + 0.5) * Texel))) data[(r * w + c) * 4 + 2] = 255;
+            });
         if (hole.Native != NativeGround.Grass || hole.Turf.Count > 0)
         {
             var turf = hole.Turf.Count > 0

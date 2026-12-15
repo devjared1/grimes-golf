@@ -69,9 +69,15 @@ public sealed class Sea
     /// (this sea if none is given): the land cover's own, where this one's has been drawn again from something the line
     /// knows better than (<see cref="SeaSheet.Find"/>).
     /// </summary>
+    /// <remarks>
+    /// Past the line's grid, the distance from the shore is then <paramref name="cover"/>'s, the one the grid eases into
+    /// at its edge (the cells stay this sea's): this sea's own may have been drawn again near the course, which moves
+    /// the distance far out too, and the drawn sea showed a straight seam in its colour and swell along the grid's edge.
+    /// Nothing that plays reads the distance there (the grid covers the course's ground and a wide margin round it).
+    /// </remarks>
     public Sea WithShoreline(Shoreline line, GeoFrame frame, Bounds area, Sea? cover = null) =>
         ShoreField.Build(line, cover ?? this, frame, area) is { } field
-            ? new Sea(Width, Height, West, South, East, North, _sea, _cell, Level, _shore, _open, field)
+            ? new Sea(Width, Height, West, South, East, North, _sea, _cell, Level, (cover ?? this)._shore, _open, field)
             : this;
 
     /// <summary>
@@ -95,7 +101,8 @@ public sealed class Sea
                 if (isSea(North - (y + 0.5) * (North - South) / Height, West + (x + 0.5) * (East - West) / Width) is { } known)
                     sea[y * Width + x] = known;
         var redrawn = new Sea(Width, Height, West, South, East, North, sea, _cell, Level);
-        return Line == null ? redrawn : new Sea(Width, Height, West, South, East, North, sea, _cell, Level, redrawn._shore, redrawn._open, Line);
+        // (With a line, the distance past its grid stays the one the grid eases into: see WithShoreline.)
+        return Line == null ? redrawn : new Sea(Width, Height, West, South, East, North, sea, _cell, Level, _shore, redrawn._open, Line);
     }
 
     public int Width { get; }

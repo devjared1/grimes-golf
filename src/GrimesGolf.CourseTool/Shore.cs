@@ -50,7 +50,9 @@ internal static class Shore
         return http;
     }
 
-    public static int Run(string root, string[] ids, string source)
+    /// <param name="raiseVersion">Raise the version in <c>course.json</c> of each course whose cover is written.</param>
+    /// <param name="onlyWithout">Leave alone a course whose cover has a line already.</param>
+    public static int Run(string root, string[] ids, string source, bool raiseVersion = false, bool onlyWithout = false)
     {
         List<CoursePack> packs;
         if (File.Exists(Path.Combine(root, CoursePack.ManifestFile))) packs = [CoursePack.Read(root)];
@@ -63,7 +65,7 @@ internal static class Shore
         int failed = 0;
         foreach (var pack in packs)
         {
-            try { Console.WriteLine($"{pack.Id,-48} {Add(pack, source)}"); }
+            try { Console.WriteLine($"{pack.Id,-48} {Add(pack, source, raiseVersion, onlyWithout)}"); }
             catch (Exception ex) when (ex is InvalidDataException or IOException or HttpRequestException or TaskCanceledException or JsonException)
             {
                 Console.WriteLine($"{pack.Id,-48} failed: {ex.Message}");
@@ -74,13 +76,14 @@ internal static class Shore
     }
 
     /// <summary>Fetches and keeps one course's shoreline; says what it did.</summary>
-    private static string Add(CoursePack pack, string source)
+    private static string Add(CoursePack pack, string source, bool raiseVersion, bool onlyWithout)
     {
         string coverFile = Path.Combine(pack.Folder, CoursePack.HorizonCoverFile);
         if (!File.Exists(coverFile)) return "no land around";
         var course = pack.Load(ground: true, trees: false, shapeWater: false);
         if (course.Terrain is not { } terrain || course.Frame is not { } frame) return "no ground";
         if (pack.LoadHorizon() is not { Cover: { } cover } horizon) return "land around can't be read";
+        if (onlyWithout && cover.Shoreline is { } had) return $"has a line already ({had.Source})";
         var plain = new Horizon(horizon.Heights, cover.WithShoreline(null));
         if (SeaSheet.Find(plain, frame, terrain) is null || Sea.Find(plain, frame) is not { } sea) return "no sea";
 
@@ -101,6 +104,14 @@ internal static class Shore
             line = Make("OpenStreetMap", null, pieces);
             tried += (tried.Length > 0 ? ", " : "") + $"OpenStreetMap {pieces.Count} ways";
         }
+        // A "sea" that is really a big lake or a broad river has no coast in CUSP or OpenStreetMap's coastline: its
+        // shore is the outline OpenStreetMap draws round the water itself.
+        if (line == null && source is "auto" or "water")
+        {
+            var pieces = OsmWaterPieces(west, south, east, north);
+            line = Make(SeaSheet.WaterSource, null, pieces);
+            tried += (tried.Length > 0 ? ", " : "") + $"OpenStreetMap water {pieces.Count} ways";
+        }
         if (line == null) return $"no shoreline found ({tried}); keeps the land cover's sea";
 
         string part = coverFile + ".part";
@@ -110,15 +121,30 @@ internal static class Shore
             if (LandCoverGrid.Load(s).Shoreline is not { } back || back.Lines.Count != line.Lines.Count)
                 throw new InvalidDataException("the cover with its shoreline didn't read back");
         File.Move(part, coverFile, overwrite: true);
+        string raised = raiseVersion ? $", version {RaiseVersion(pack.Folder)}" : "";
         int points = line.Lines.Sum(l => l.Count);
         double length = line.Lines.Sum(l => Enumerable.Range(1, l.Count - 1).Sum(i => frame.Point(l[i].Lat, l[i].Lon).DistanceTo(frame.Point(l[i - 1].Lat, l[i - 1].Lon))));
-        return $"{line.Source}: {line.Lines.Count} lines, {points} points, {length / 1000:0.0} km ({tried})";
+        return $"{line.Source}: {line.Lines.Count} lines, {points} points, {length / 1000:0.0} km ({tried}){raised}";
 
         Shoreline? Make(string name, string? credit, List<IReadOnlyList<GeoPoint>> pieces)
         {
             var lines = Shoreline.Oriented(Shoreline.Join(pieces), sea, frame);
             return lines.Count == 0 ? null : new Shoreline(name, credit, west, south, east, north, lines);
         }
+    }
+
+    /// <summary>Raises the version in a course folder's <c>course.json</c>, touching nothing else in it; returns the new one.</summary>
+    internal static int RaiseVersion(string folder)
+    {
+        string manifest = Path.Combine(folder, CoursePack.ManifestFile);
+        string text = File.ReadAllText(manifest);
+        var match = System.Text.RegularExpressions.Regex.Match(text, "(\"version\"\\s*:\\s*)(\\d+)");
+        int next = match.Success ? int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) + 1 : 2;
+        text = match.Success
+            ? text[..match.Groups[2].Index] + next.ToString(System.Globalization.CultureInfo.InvariantCulture) + text[(match.Groups[2].Index + match.Groups[2].Length)..]
+            : throw new InvalidDataException($"{manifest} has no version to raise");
+        File.WriteAllText(manifest, text);
+        return next;
     }
 
     /// <summary>Whether a point is where CUSP may have a shore: the states, Alaska, Hawaii, Puerto Rico and the islands.</summary>
@@ -165,11 +191,26 @@ internal static class Shore
 
     // ---- OpenStreetMap -----------------------------------------------------------------------------------------------
 
-    private static List<IReadOnlyList<GeoPoint>> OsmPieces(double west, double south, double east, double north)
+    private static List<IReadOnlyList<GeoPoint>> OsmPieces(double west, double south, double east, double north) =>
+        OverpassLines(west, south, east, north, bbox => $"[out:json][timeout:90];way[\"natural\"=\"coastline\"]({bbox});(._;>;);out body;");
+
+    /// <summary>
+    /// The outlines OpenStreetMap draws round lakes, reservoirs and rivers near a course (<c>natural=water</c>,
+    /// <c>waterway=riverbank</c>, <c>landuse=reservoir</c>, as ways and as the ways of multipolygons, those near the
+    /// box only): every pond is among them, but <see cref="Shoreline.Oriented"/> keeps only the stretches the land
+    /// cover's open water lies along.
+    /// </summary>
+    private static List<IReadOnlyList<GeoPoint>> OsmWaterPieces(double west, double south, double east, double north) =>
+        OverpassLines(west, south, east, north, bbox =>
+            $"[out:json][timeout:120];(way[\"natural\"=\"water\"]({bbox});way[\"waterway\"=\"riverbank\"]({bbox});way[\"landuse\"=\"reservoir\"]({bbox});)->.a;" +
+            $"(rel[\"natural\"=\"water\"]({bbox});rel[\"waterway\"=\"riverbank\"]({bbox});rel[\"landuse\"=\"reservoir\"]({bbox});)->.r;" +
+            $"(way.a;way(r.r)({bbox}););(._;>;);out body;");
+
+    private static List<IReadOnlyList<GeoPoint>> OverpassLines(double west, double south, double east, double north, Func<string, string> makeQuery)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         string bbox = string.Format(inv, "{0:0.######},{1:0.######},{2:0.######},{3:0.######}", south, west, north, east);
-        string query = $"[out:json][timeout:90];way[\"natural\"=\"coastline\"]({bbox});(._;>;);out body;";
+        string query = makeQuery(bbox);
         string key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(query)))[..16].ToLowerInvariant();
         string cached = Path.Combine(Cache, "osm", key + ".json");
         var servers = Environment.GetEnvironmentVariable("OVERPASS_COASTLINE_URL") is { Length: > 0 } own ? [own] : Overpass;

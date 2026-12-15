@@ -321,6 +321,8 @@ public sealed record Hole(
                 if (area.Shape.Contains(p)) { mapped = area.Kind; break; }
         if (mapped is NativeGround.Sand or NativeGround.Marsh) return LieOf(mapped);
         if (InFirstCut(p)) return Lie.Rough;
+        // (The beach the map doesn't draw, between the sea and the dunes: SeaSheet.IsBeach.)
+        if (Sea != null && Sea.IsBeach(p)) return Lie.Waste;
         if (mapped != NativeGround.Grass && !(Turf.Count > 0 && Turf.Any(t => t.Contains(p)))) return LieOf(mapped);
         return OnTurf(p) ? Lie.DeepRough : LieOf(Native);
     }
