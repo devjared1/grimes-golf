@@ -132,7 +132,7 @@ public sealed record FittedTee(string Key, string Name, string? Gender, double? 
     }
 }
 
-/// <summary>A tee marker's paint (linear 0-1 color; metal for gold, silver, copper and bronze).</summary>
+/// <summary>A tee marker's paint (sRGB, 0-1; metal for gold, silver, copper and bronze).</summary>
 public sealed record MarkerPaint(string Word, float R, float G, float B, bool Metal = false)
 {
     private static readonly Dictionary<string, MarkerPaint> Words = new MarkerPaint[]

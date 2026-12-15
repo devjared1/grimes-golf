@@ -84,7 +84,7 @@ public sealed class HoleFixesTests : IDisposable
     {
         Assert.Null(HoleFixes.Parse(""));
         Assert.Null(HoleFixes.Parse("{}"));
-        Assert.Null(HoleFixes.Parse("{\"par\": {\"1\": 9, \"x\": 4}}"));   // (par 9, and a hole that isn't a number)
+        Assert.Null(HoleFixes.Parse("{\"par\": {\"1\": 9, \"x\": 4, \"2\": \"5\"}}"));   // (par 9, a hole that isn't a number, and a par that isn't one)
         Assert.Null(HoleFixes.Parse("not json"));
         var fixes = HoleFixes.Parse("{\"par\": {\"3\": 4, \"18\": 7}, \"why\": \"Tagged wrong.\"}");
         Assert.NotNull(fixes);

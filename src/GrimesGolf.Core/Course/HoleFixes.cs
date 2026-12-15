@@ -36,14 +36,14 @@ public sealed record HoleFixes(IReadOnlyList<int> Order, IReadOnlyDictionary<int
             if (root.TryGetProperty("order", out var o) && o.ValueKind == JsonValueKind.Array)
                 foreach (var e in o.EnumerateArray())
                 {
-                    if (!e.TryGetInt32(out int n)) { order.Clear(); break; }
+                    if (e.ValueKind != JsonValueKind.Number || !e.TryGetInt32(out int n)) { order.Clear(); break; }
                     order.Add(n);
                 }
             var pars = new SortedDictionary<int, int>();
             if (root.TryGetProperty("par", out var p) && p.ValueKind == JsonValueKind.Object)
                 foreach (var e in p.EnumerateObject())
                     if (int.TryParse(e.Name, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int hole)
-                        && e.Value.TryGetInt32(out int par) && par is >= 3 and <= 6)
+                        && e.Value.ValueKind == JsonValueKind.Number && e.Value.TryGetInt32(out int par) && par is >= 3 and <= 6)
                         pars[hole] = par;
             string why = root.TryGetProperty("why", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() ?? "" : "";
             return order.Count == 0 && pars.Count == 0 ? null : new HoleFixes(order, pars, why);
