@@ -13,7 +13,7 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     public IReadOnlyList<Hole> Holes
     {
         get => _holes;
-        init { _holes = value; _standing = null; _obstacles = null; _named = null; _padsFound = null; }
+        init { _holes = value; _standing = null; _obstacles = null; _named = null; _padsFound = null; _solidBuildings = null; }
     }
 
     private readonly IReadOnlyList<Shape>? _pads;
@@ -33,7 +33,13 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// <summary>The tees the holes are played from (<see cref="TeeBoxes.Play(Course, TeeColor)"/>).</summary>
     public TeeColor Tees { get; init; }
 
-    public bool SharedLayout { get; init; }
+    public bool SharedLayout
+    {
+        get => _shared;
+        init { _shared = value; _solidBuildings = null; _obstacles = null; }
+    }
+
+    private readonly bool _shared;
 
     /// <summary>
     /// The 18-hole courses the map this came from holds, by name ("Holes 1-18", "Holes 19-36"), where its holes make
@@ -50,15 +56,30 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// <summary>
     /// The buildings in and around the course (the clubhouse, a cart barn, the houses along a fairway): those its map
     /// has, and those in its <c>buildings.json</c> (<see cref="BuildingSurvey"/>), with their heights where they were
-    /// measured. Scenery only: a ball flies through them, and they're no part of the course's fingerprint.
+    /// measured. Those that stand (<see cref="SolidBuildings"/>) are in play: a ball comes off them.
     /// </summary>
-    public IReadOnlyList<CourseBuilding> Buildings { get; init; } = Array.Empty<CourseBuilding>();
+    public IReadOnlyList<CourseBuilding> Buildings
+    {
+        get => _buildings;
+        init { _buildings = value; _solidBuildings = null; _obstacles = null; }
+    }
+
+    private readonly IReadOnlyList<CourseBuilding> _buildings = Array.Empty<CourseBuilding>();
+    private IReadOnlyList<CourseBuilding>? _solidBuildings;
+
+    /// <summary>
+    /// The buildings that stand on a mapped course (shared layouts): all but one mapped out over the water (a boathouse,
+    /// a dock), which would stand on the pond's bed. These are the ones drawn, and a ball comes off them
+    /// (<see cref="Obstacles"/>); they're in the fingerprint (<see cref="CourseFingerprint"/>).
+    /// </summary>
+    public IReadOnlyList<CourseBuilding> SolidBuildings => _solidBuildings ??= !SharedLayout || Holes.Count == 0 || _buildings.Count == 0 ? []
+        : _buildings.Where(b => !Holes[0].Water.Any(w => w.Box.Contains(b.Footprint.Centroid) && w.Contains(b.Footprint.Centroid))).ToList();
 
     private readonly CourseLandmarks _landmarks = CourseLandmarks.None;
 
     /// <summary>
-    /// The course's own scenery: its stone bridges, flower beds, named trees and props. Scenery only, like
-    /// <see cref="Buildings"/>, but for its trees: named trees, stands and clear rings change <see cref="StandingTrees"/>.
+    /// The course's own scenery: its stone bridges, flower beds, named trees and props. Scenery only but for its trees
+    /// (named trees, stands and clear rings change <see cref="StandingTrees"/>) and its solid props (<see cref="Obstacles"/>).
     /// </summary>
     public CourseLandmarks Landmarks
     {
@@ -120,7 +141,8 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
 
     /// <summary>
     /// The standing trees as things a ball can hit (no surveyed trees when there was no survey: planted scenery isn't
-    /// in play, but the trees the landmarks name are), and the course's solid props; null when there's none of these.
+    /// in play, but the trees the landmarks name are), the course's solid props and its buildings; null when there's
+    /// none of these.
     /// </summary>
     public TreeField? Obstacles
     {
@@ -131,8 +153,13 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
             // L2 (props): grandstands and the like are in play too, surveyed trees or not.
             var props = LandmarkProps.Of(this);
             var solid = props.Count > 0 ? new PropField(props, Terrain) : null;
-            if (trees == null && solid is not { IsEmpty: false }) return null;
-            return _obstacles = new TreeField(trees ?? [], Terrain, Region) { Props = solid is { IsEmpty: false } ? solid : null };
+            var buildings = SolidBuildings.Count > 0 ? new BuildingField(SolidBuildings, Terrain) : null;
+            if (trees == null && solid is not { IsEmpty: false } && buildings is not { IsEmpty: false }) return null;
+            return _obstacles = new TreeField(trees ?? [], Terrain, Region)
+            {
+                Props = solid is { IsEmpty: false } ? solid : null,
+                Buildings = buildings is { IsEmpty: false } ? buildings : null,
+            };
         }
     }
 

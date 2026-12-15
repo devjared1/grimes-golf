@@ -126,12 +126,17 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         if (ground && course.Terrain is { } terrain && course.Frame is { } where && horizon.Value is { } land
             && SeaSheet.Find(land, where, terrain, course.TeePads) is { } sea)
             course = course with { Holes = course.Holes.Select(h => h with { Sea = sea }).ToList() };
+        // (Like the trees, only for the whole course: the course list's summaries and regions don't show them.)
+        var buildingSurvey = trees ? LoadBuildingSurvey() : null;
+        var buildings = buildingSurvey != null ? LoadBuildings(course, buildingSurvey) : course.Buildings;
+        // The credits: the map's, the land around's, and the lidar's that measured the buildings where it asks for one (NOAA's).
+        var credits = new[] { course.Credit, HorizonCredit(), buildings != course.Buildings ? buildingSurvey?.Credit : null }
+            .Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
         var built = course with
         {
             Region = region,
-            // (Like the trees, only for the whole course: the course list's summaries and regions don't show them.)
-            Buildings = trees ? LoadBuildings(course) : course.Buildings,
-            Credit = HorizonCredit() is { } landCredit ? (course.Credit is { } mapCredit ? $"{mapCredit}\n{landCredit}" : landCredit) : course.Credit,
+            Buildings = buildings,
+            Credit = credits.Count > 0 ? string.Join("\n", credits) : null,
             Horizon = horizon,
             Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(LandmarksSource?.Invoke(Id) ?? Landmarks, frame) : CourseLandmarks.None,
         };
@@ -182,9 +187,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     /// The course's buildings with its buildings.json in (<see cref="BuildingSurvey.Apply"/>). Never throws: a course
     /// never fails to load over scenery.
     /// </summary>
-    private IReadOnlyList<CourseBuilding> LoadBuildings(Course course)
+    private static IReadOnlyList<CourseBuilding> LoadBuildings(Course course, BuildingSurvey survey)
     {
-        if (course.Frame is not { } frame || LoadBuildingSurvey() is not { } survey) return course.Buildings;
+        if (course.Frame is not { } frame) return course.Buildings;
         try { return survey.Apply(course.Buildings, frame, course.Extent.Expand(OsmCourse.BuildingMargin), course.Holes.FirstOrDefault()); }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return course.Buildings; }
     }

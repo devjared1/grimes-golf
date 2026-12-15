@@ -5,8 +5,9 @@ namespace GrimesGolf.Game;
 
 /// <summary>
 /// The furniture of a course, modeled in code: a bench and a ball washer for each tee, and plain buildings raised
-/// from their mapped footprints (the clubhouse, a cart barn). All of it is scenery: nothing here stops a ball, and
-/// <see cref="CourseProps"/> keeps the tee's furniture off the line of play.
+/// from their mapped footprints (the clubhouse, a cart barn). The tee's furniture is scenery (<see cref="CourseProps"/>
+/// keeps it off the line of play); the buildings are drawn as <see cref="BuildingShape"/> says, which is where a ball
+/// meets them (<see cref="BuildingField"/>).
 /// </summary>
 public static class Props
 {
@@ -64,11 +65,8 @@ public static class Props
 
     /// <summary>
     /// Buildings on their footprints, all in a few meshes a tile of the course (a course among houses has a thousand):
-    /// walls straight up from the outline, and a roof. Each floor is level at the highest ground under it, and the walls
-    /// go down past the lowest. Where the heights were measured (<see cref="CourseBuilding.Eave"/>, <see cref="CourseBuilding.Top"/>,
-    /// above the ground round the building) the walls go up to the eave and the roof to the top: flat where the two are
-    /// within <see cref="CourseBuilding.FlatWithin"/>, else hipped. Where they weren't, a shed is a storey, anything the
-    /// size of a clubhouse a tall one, with a hipped roof. A hipped roof's ridge runs the footprint's long way.
+    /// walls straight up from the outline, and a roof, flat with a parapet or hipped, as <see cref="BuildingShape"/>
+    /// works them out (the floor level at the highest ground under it, the walls to the measured eave or a guessed one).
     /// </summary>
     public static Node3D Buildings(IEnumerable<CourseBuilding> buildings, Func<P2, float> groundAt)
     {
@@ -94,9 +92,6 @@ public static class Props
     /// <summary>World units on a side of the squares the buildings are put into meshes by (so those out of view aren't drawn).</summary>
     private const double BuildingTile = 250;
 
-    /// <summary>Lowest a measured wall is drawn above the floor (wu): the lidar's eave on a slope can be below the floor's high side.</summary>
-    private const float LowestWall = 2.2f;
-
     /// <summary>Wall and roof colors, one of each for a building (the same every time): houses aren't all painted alike.</summary>
     private static readonly Color[] WallColors =
     [
@@ -109,62 +104,19 @@ public static class Props
 
     private static bool AddBuilding(CourseBuilding building, Func<P2, float> groundAt, SurfaceTool walls, SurfaceTool trim, SurfaceTool roof)
     {
+        // Its floor, walls and roof (Core's: a ball meets the building where it's drawn).
+        if (BuildingShape.Of(building, p => groundAt(p)) is not { } shape) return false;
         var footprint = building.Footprint;
         var pts = footprint.Points.ToList();
-        if (pts.Count < 3) return false;
         // Counter-clockwise seen from above in Godot's x,z: then each wall's outward side is known.
         double area = 0;
         for (int i = 0; i < pts.Count; i++) { var a = pts[i]; var b = pts[(i + 1) % pts.Count]; area += a.Z * -b.X - b.Z * -a.X; }
         if (Math.Abs(area) < 1e-3) return false;
         if (area < 0) pts.Reverse();
 
-        // The ground under the walls, sampled along them: the floor is level with its highest point, and the footing
-        // goes down past its lowest. The measured heights are from the ground round the building: the middle of these.
-        var under = new List<float>();
-        for (int i = 0; i < pts.Count; i++)
-        {
-            P2 a = pts[i], b = pts[(i + 1) % pts.Count];
-            int steps = Math.Max(1, (int)(a.DistanceTo(b) / 2));
-            for (int s = 0; s < steps; s++) under.Add(groundAt(a + (b - a) * ((double)s / steps)));
-        }
-        under.Sort();
-        float low = under[0], floor = under[^1], ground = under[under.Count / 2];
-
-        // The footprint's own long way (the smallest rectangle round it, any way round), for the ridge.
-        var (along, across, u0, u1, v0, v1) = Frame(pts);
-        double length = u1 - u0, width = v1 - v0;
-        float narrow = (float)Math.Min(length, width);
-
-        float eave, ridgeUp;
-        bool flat = building.FlatRoof;
-        if (building.Eave is { } measuredEave)
-        {
-            eave = Math.Max(ground + (float)measuredEave, floor + LowestWall);
-            float rise = building.Top is { } top ? ground + (float)top - eave : Mathf.Clamp(narrow * 0.28f, 1.2f, 4.5f);
-            // (A chimney or a tower in the top is no ridge: the roof's pitch is kept to what a roof that wide could have.)
-            ridgeUp = eave + Mathf.Clamp(rise, 0.6f, Math.Max(0.6f, narrow * 0.6f));
-        }
-        else
-        {
-            eave = floor + ((footprint.Box.Max.X - footprint.Box.Min.X) * (footprint.Box.Max.Z - footprint.Box.Min.Z) > 250 ? 4.2f : 3.0f);
-            ridgeUp = eave + Mathf.Clamp(narrow * 0.28f, 1.2f, 4.5f);
-            if (building.Top is { } top) ridgeUp = Math.Max(ridgeUp, ground + (float)top);
-        }
-        if (flat) eave = Math.Max(eave, ground + (float)building.Top!.Value);
-
-        // The ridge: along the longer side, as much shorter than it as the building is wide (a hip at each end).
-        bool longU = length >= width;
-        double half = Math.Max(0, (Math.Max(length, width) - narrow) / 2), mu = (u0 + u1) / 2, mv = (v0 + v1) / 2;
-        P2 At(double u, double v) => along * u + across * v;
-        P2 r0 = longU ? At(mu - half, mv) : At(mu, mv - half);
-        P2 r1 = longU ? At(mu + half, mv) : At(mu, mv + half);
-        Vector3 Ridge(P2 p)
-        {
-            var d = r1 - r0;
-            double len2 = d.X * d.X + d.Z * d.Z;
-            double t = len2 < 1e-6 ? 0 : Math.Clamp(((p.X - r0.X) * d.X + (p.Z - r0.Z) * d.Z) / len2, 0, 1);
-            return Scenery.ToGodot(r0 + d * t, ridgeUp);
-        }
+        float low = (float)shape.Low, floor = (float)shape.Floor, eave = (float)shape.Eave, ridgeUp = (float)shape.Ridge;
+        bool flat = shape.Flat;
+        Vector3 Ridge(P2 p) => Scenery.ToGodot(shape.RidgeNearest(p), ridgeUp);
 
         // Its colors: from where it is, so they're the same every time.
         var c = footprint.Centroid;
@@ -207,35 +159,8 @@ public static class Props
             // (The roof is drawn both sides, so which way its triangles wind doesn't matter; it faces up.)
             var outline = pts.Select(p => new Vector2((float)p.X, (float)p.Z)).ToArray();
             int[] tris = Geometry2D.TriangulatePolygon(outline);
-            foreach (int k in tris) { roof.SetColor(roofColor); roof.SetNormal(Vector3.Up); roof.AddVertex(Scenery.ToGodot(pts[k], eave + 0.05f)); }
+            foreach (int k in tris) { roof.SetColor(roofColor); roof.SetNormal(Vector3.Up); roof.AddVertex(Scenery.ToGodot(pts[k], eave + (float)BuildingShape.FlatRoofLift)); }
         }
         return true;
-    }
-
-    /// <summary>
-    /// The smallest rectangle round the points, any way round: the direction of its first side (a unit vector), the one
-    /// square to it, and the rectangle's extent along each.
-    /// </summary>
-    private static (P2 Along, P2 Across, double U0, double U1, double V0, double V1) Frame(List<P2> pts)
-    {
-        (P2, P2, double, double, double, double) best = default;
-        double bestArea = double.MaxValue;
-        for (int i = 0; i < pts.Count; i++)
-        {
-            var d = pts[(i + 1) % pts.Count] - pts[i];
-            double len = d.Length;
-            if (len < 1e-6) continue;
-            var u = d * (1 / len);
-            var v = new P2(-u.Z, u.X);
-            double a0 = double.MaxValue, a1 = double.MinValue, b0 = double.MaxValue, b1 = double.MinValue;
-            foreach (var p in pts)
-            {
-                double pu = p.X * u.X + p.Z * u.Z, pv = p.X * v.X + p.Z * v.Z;
-                a0 = Math.Min(a0, pu); a1 = Math.Max(a1, pu); b0 = Math.Min(b0, pv); b1 = Math.Max(b1, pv);
-            }
-            double rect = (a1 - a0) * (b1 - b0);
-            if (rect < bestArea) { bestArea = rect; best = (u, v, a0, a1, b0, b1); }
-        }
-        return best;
     }
 }

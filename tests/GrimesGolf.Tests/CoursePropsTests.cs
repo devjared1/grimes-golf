@@ -59,7 +59,7 @@ public class CoursePropsTests
     }
 
     [Fact]
-    public void ImporterKeepsBuildingFootprintsAndTheyDoNotChangeTheFingerprint()
+    public void ImporterKeepsBuildingFootprintsAndTheyAreInTheFingerprint()
     {
         const string nodes = """
               <node id="1" lat="34.0000" lon="-87.0000"/>
@@ -78,7 +78,8 @@ public class CoursePropsTests
         Assert.Equal(4, footprint.Points.Count);
         Assert.InRange(footprint.Box.Max.X - footprint.Box.Min.X, 20, 25);   // 0.0002 degrees of latitude
         Assert.Empty(without.Buildings);
-        Assert.Equal(CourseFingerprint.Of(without), CourseFingerprint.Of(with));
+        // A ball comes off a building, so a course with one plays differently (the lie under it is the same).
+        Assert.NotEqual(CourseFingerprint.Of(without), CourseFingerprint.Of(with));
         Assert.Equal(without.Holes[0].LieAt(footprint.Centroid), with.Holes[0].LieAt(footprint.Centroid));
     }
 }

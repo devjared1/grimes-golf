@@ -392,14 +392,13 @@ public partial class CourseWorld : Node3D
 
     /// <summary>
     /// The buildings (the clubhouse, the houses along the fairways), as plain houses on their footprints, as tall as
-    /// they were measured where they were. Scenery only.
+    /// they were measured where they were: those that stand (<see cref="Course.SolidBuildings"/>: not one mapped out over
+    /// the water), which are the ones a ball comes off.
     /// </summary>
     private void AddBuildings()
     {
-        if (!Shared || _courseDef.Buildings.Count == 0) return;
-        // (One mapped out over the water, a boathouse or a dock, is left out: it would stand on the pond's bed.)
-        var water = _hole.Water;
-        AddChild(Props.Buildings(_courseDef.Buildings.Where(b => !water.Any(w => w.Box.Contains(b.Footprint.Centroid) && w.Contains(b.Footprint.Centroid))), GroundAt));
+        if (!Shared || _courseDef.SolidBuildings.Count == 0) return;
+        AddChild(Props.Buildings(_courseDef.SolidBuildings, GroundAt));
     }
 
     /// <summary>Two markers either side of the tee, square to the hole, in the color of the tees being played.</summary>

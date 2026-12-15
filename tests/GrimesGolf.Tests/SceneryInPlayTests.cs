@@ -690,4 +690,184 @@ public sealed class SceneryInPlayTests
         }
         Assert.True(onTop > 0, "some came down on it");
     }
+    // ---- buildings -------------------------------------------------------------------------------------------------
+
+    /// <summary>A house <paramref name="half"/> wu either side of <paramref name="at"/> (a square, or <paramref name="deep"/> wu either side along X).</summary>
+    private static CourseBuilding House(P2 at, double half, double? eave = 3, double? top = 6, double? deep = null)
+    {
+        double hx = deep ?? half;
+        return new CourseBuilding(new Polygon([at + new P2(-hx, -half), at + new P2(hx, -half), at + new P2(hx, half), at + new P2(-hx, half)]), eave, top,
+            eave == null && top == null ? BuildingHeights.Guessed : BuildingHeights.Lidar);
+    }
+
+    private static Course Built(params CourseBuilding[] buildings) => new("Houses", [Open()]) { SharedLayout = true, Frame = Marks, Buildings = buildings };
+
+    /// <summary>Plays a shot down the hole (along +X) on a course with these buildings.</summary>
+    private static ShotOutcome Among(Course course, RangeShot shot, P2? from = null, bool putt = false, double heading = 0)
+    {
+        var round = new HoleRound(course.Holes, course.Terrain, HouseRules.Strict with { GimmeUnits = 0 }) { Trees = course.Obstacles };
+        round.StartHole(0);
+        if (from is { } at) round.Restore(new HoleRound.State(0, at, course.Holes[0].LieAt(at), 1, false, null));
+        return round.Play(shot, putt, headingRad: heading);
+    }
+
+    private static bool InsideAny(Course course, P2 p) => course.SolidBuildings.Any(b => b.Footprint.Contains(p));
+
+    [Fact]
+    public void A_buildings_shape_is_the_one_drawn_with_its_roof_from_the_eave_to_the_ridge()
+    {
+        // 20 by 10 on level ground 2 up, walls to 3 and a hipped roof to 6: the ridge runs the long way, 10 long.
+        var house = House(new P2(60, 0), 5, deep: 10);
+        var shape = BuildingShape.Of(house, _ => 2)!;
+        Assert.Equal((2.0, 2.0, 5.0, 8.0), (shape.Low, shape.Floor, shape.Eave, shape.Ridge));
+        Assert.False(shape.Flat);
+        Assert.Equal(10, shape.RidgeFrom.DistanceTo(shape.RidgeTo), 6);
+        Assert.Equal(5, shape.RoofAt(new P2(60, 4.999)), 2);     // at the wall, the eave
+        Assert.Equal(8, shape.RoofAt(new P2(60, 0)), 6);         // on the ridge
+        Assert.Equal(6.5, shape.RoofAt(new P2(60, 2.5)), 6);     // halfway up the face, a plane
+        var (nx, ny, nz) = shape.RoofNormal(new P2(60, 2.5));
+        Assert.True(ny > 0.7 && nz > 0.3 && Math.Abs(nx) < 1e-6, $"the face leans toward +Z: {nx:0.00}, {ny:0.00}, {nz:0.00}");
+        // A flat roof is level at its top; one with no heights is guessed as the scenery always drew it.
+        var flat = BuildingShape.Of(House(new P2(60, 0), 5, 4, 4.4), _ => 0)!;
+        Assert.True(flat.Flat);
+        Assert.Equal(4.4 + BuildingShape.FlatRoofLift, flat.RoofAt(new P2(61, 1)), 6);
+        var guessed = BuildingShape.Of(House(new P2(60, 0), 5, null, null), _ => 0)!;
+        Assert.Equal(3.0, guessed.Eave, 6);
+        Assert.Equal(3.0 + 10 * 0.28, guessed.Ridge, 6);
+    }
+
+    [Fact]
+    public void A_low_shot_into_a_wall_comes_back_off_it_and_says_so()
+    {
+        // A house across the line 60 wu out: the punch is under 2 wu high there, so it meets the wall.
+        var course = Built(House(new P2(60, 0), 6));
+        var o = Among(course, Punch);
+        Assert.NotNull(o.Flight.TreeHitIndex);
+        Assert.True(o.Flight.PropHit, "it sounds like something solid");
+        Assert.StartsWith("Off a building", o.Message);
+        Assert.True(o.Rest.X < 54, $"stopped at {o.Rest.X:0.0}, in front of the wall");
+        Assert.All(o.Flight.Points, p => Assert.False(InsideAny(course, new P2(p.X, p.Z)) && p.Y < 5.9, $"the path went into the house at {p}"));
+        // Without the house the same shot runs on past it.
+        Assert.True(Among(Built(), Punch).Rest.X > 66);
+    }
+
+    [Fact]
+    public void A_ball_rolled_into_a_wall_bounces_back_off_it()
+    {
+        var course = Built(House(new P2(30, 0), 5));
+        var o = Among(course, Roll(8), from: new P2(15, 0), putt: true);
+        Assert.StartsWith("Off a building", o.Message);
+        Assert.InRange(o.Rest.X, 10, 25);
+        Assert.False(InsideAny(course, o.Rest));
+    }
+
+    [Fact]
+    public void A_high_shot_flies_over_a_house()
+    {
+        // A 7-iron is far above a one-storey house 60 wu out.
+        var course = Built(House(new P2(60, 0), 6));
+        var o = Among(course, new RangeShot(118, 16, 0, 5500, 0, null, null));
+        Assert.Null(o.Flight.TreeHitIndex);
+        Assert.True(o.Rest.X > 120);
+    }
+
+    [Fact]
+    public void A_ball_that_comes_down_on_a_roof_bounces_off_it_or_is_dropped_clear_and_never_rests_inside()
+    {
+        // A big flat-roofed clubhouse and a pitched house beside it, both across the line: wedges of every length come
+        // down on them.
+        var flat = House(new P2(70, -12), 14, 4, 4.3, deep: 14);
+        var pitched = House(new P2(70, 14), 8, 3, 7);
+        var course = Built(flat, pitched);
+        int offRoof = 0, relief = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            foreach (double aim in new[] { -0.17, 0.2 })
+            {
+                var o = Among(course, new RangeShot(55 + i * 1.5, 42, 0, 7500, 0, null, null), heading: aim);
+                Assert.False(InsideAny(course, o.NextBall), $"rests at {o.NextBall} in a building: {o.Message}");
+                Assert.Equal(0, o.Penalty);
+                if (o.Message.StartsWith("Off a building")) offRoof++;
+                if (o.Message.Contains("Free relief from the building")) relief++;
+                // Whatever it did, the path never went through a wall or a roof.
+                foreach (var p in o.Flight.Points)
+                {
+                    var at = new P2(p.X, p.Z);
+                    foreach (var b in course.SolidBuildings)
+                        if (b.Footprint.Contains(at)) Assert.True(p.Y >= BuildingShape.Of(b, _ => 0)!.RoofAt(at) - 0.05, $"inside at {p}");
+                }
+            }
+        }
+        Assert.True(offRoof > 4, $"{offRoof} came off a building");
+        Assert.True(relief > 0, "some came to rest on the flat roof and were dropped clear");
+    }
+
+    [Fact]
+    public void A_ball_on_a_pitched_roof_rolls_off_it()
+    {
+        // Wedges onto a steep roof (24 by 12, the ridge along X at Z = 0 from X = 54 to 66, the long face leaning to +Z
+        // at 40 degrees): each that comes down on that face runs down it, off the eave and onto the ground on that
+        // side. None stays up there.
+        var course = Built(House(new P2(60, 0), 6, 3, 8, deep: 12));
+        int onRoof = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            var o = Among(course, new RangeShot(44 + i * 2, 50, 0, 9000, 0, null, null), from: new P2(20, 3));
+            Assert.False(InsideAny(course, o.NextBall));
+            Assert.DoesNotContain("Free relief", o.Message);
+            if (!o.Message.StartsWith("Off a building")) continue;
+            var first = o.Flight.Points[o.Flight.TreeHitIndex!.Value];
+            // (One into the end wall, or onto the hip at an end, which leans the other way.)
+            if (first.Y < 3.5 || first.X < 55 || first.X > 65) continue;
+            onRoof++;
+            Assert.True(o.Rest.Z > 6, $"ran off the face it came down on: rests at {o.Rest}");
+        }
+        Assert.True(onRoof > 1, $"{onRoof} came down on the long face");
+    }
+
+    [Fact]
+    public void A_ball_that_rests_on_the_roof_of_a_building_out_of_bounds_is_out_of_bounds()
+    {
+        // A big flat roof straddling the boundary (the hole's bounds end at Z = 100); balls come to rest up there.
+        var roof = House(new P2(60, 100), 20, 3, 3.2, deep: 20);
+        var course = Built(roof);
+        int outside = 0;
+        var seen = new List<string>();
+        for (int i = 0; i < 10; i++)
+        {
+            var o = Among(course, new RangeShot(100 + i * 4, 45, 0, 8000, 0, null, null), heading: Math.Atan2(108, 60));
+            Assert.False(InsideAny(course, o.NextBall), o.Message);
+            if (o.Penalty == 1 && o.RestLie == Lie.OutOfBounds && InsideAny(course, o.Rest)) outside++;
+            seen.Add($"{o.Rest} {o.RestLie} {o.Message}");
+        }
+        Assert.True(outside > 0, "some came to rest on the roof out of bounds and were played again: " + string.Join(" | ", seen));
+    }
+
+    [Fact]
+    public void A_building_out_over_the_water_isnt_drawn_or_played()
+    {
+        var pond = new Polygon([new P2(100, -30), new P2(140, -30), new P2(140, 30), new P2(100, 30)]);
+        var boathouse = House(new P2(120, 0), 4);
+        var course = new Course("Pond", [Open() with { Water = [pond] }]) { SharedLayout = true, Frame = Marks, Buildings = [boathouse, House(new P2(60, 0), 6)] };
+        Assert.Single(course.SolidBuildings);
+        Assert.Single(course.Obstacles!.Buildings!.Shapes);
+        // Not on a course drawn hole by hole.
+        Assert.Empty((course with { SharedLayout = false }).SolidBuildings);
+    }
+
+    [Fact]
+    public void The_buildings_that_play_are_in_the_fingerprint_and_a_course_without_keeps_its_own()
+    {
+        var hole = Open();
+        string none = CourseFingerprint.Of([hole], null);
+        Assert.Equal(none, CourseFingerprint.Of(new Course("Houses", [hole]) { SharedLayout = true }));
+        string one = CourseFingerprint.Of(Built(House(new P2(60, 0), 6)));
+        Assert.NotEqual(none, one);
+        Assert.Equal(one, CourseFingerprint.Of(Built(House(new P2(60, 0), 6))));
+        Assert.NotEqual(one, CourseFingerprint.Of(Built(House(new P2(60, 0), 6, 3, 7))));    // taller
+        Assert.NotEqual(one, CourseFingerprint.Of(Built(House(new P2(61, 0), 6))));          // moved
+        // What the online round compares (the holes played, the ground, the trees and the buildings) is the same.
+        var course = Built(House(new P2(60, 0), 6));
+        Assert.Equal(CourseFingerprint.Of(course), CourseFingerprint.Of(course.Holes, course.Terrain, course.Trees, buildings: course.SolidBuildings));
+    }
 }

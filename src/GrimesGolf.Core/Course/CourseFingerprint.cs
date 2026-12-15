@@ -6,7 +6,7 @@ namespace GrimesGolf.Core.Course;
 
 /// <summary>
 /// A short hash of what a course plays like (each hole's number, par, tee, pin and aim point, the outline of everything
-/// a ball can land on, the ground heights and the trees), so two PCs can check they built the same course from their
+/// a ball can land on, the ground heights, the trees and the buildings), so two PCs can check they built the same course from their
 /// copies of its files before playing online. Anything that changes where a ball goes changes it, the sea in the land
 /// around included (<see cref="SeaSheet"/>: the one part of a course's horizon files that plays).
 /// </summary>
@@ -19,12 +19,19 @@ public static class CourseFingerprint
     /// from round the tees follow from the trees and tees hashed here, so they need nothing of their own.
     /// Where the course's landmarks change which trees stand (named trees, stands, clear rings) the trees that stand are
     /// hashed as well; every other course keeps the fingerprint it had.
+    /// The buildings that stand (<see cref="Course.SolidBuildings"/>) are hashed since a ball comes off them: their
+    /// footprints and their heights, which with the ground hashed here make their walls and roofs
+    /// (<see cref="BuildingShape"/>). A course with none keeps the fingerprint it had; one with buildings has a new one
+    /// (players online on an older build, where buildings were scenery, have a different fingerprint, as between any
+    /// two builds that play differently).
     /// </remarks>
     public static string Of(Course course) => Of(course.Holes, course.Terrain, course.Trees,
-        course.Landmarks.ChangesTrees ? course.StandingTrees ?? course.NamedTrees : null);
+        course.Landmarks.ChangesTrees ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings);
 
     /// <param name="landmarked">The trees that stand once the landmarks are in, where the landmarks change them (else null).</param>
-    public static string Of(IReadOnlyList<Hole> holes, Terrain? terrain, IReadOnlyList<CourseTree>? trees = null, IReadOnlyList<CourseTree>? landmarked = null)
+    /// <param name="buildings">The buildings that stand (<see cref="Course.SolidBuildings"/>), or none.</param>
+    public static string Of(IReadOnlyList<Hole> holes, Terrain? terrain, IReadOnlyList<CourseTree>? trees = null, IReadOnlyList<CourseTree>? landmarked = null,
+        IReadOnlyList<CourseBuilding>? buildings = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var sb = new StringBuilder();
@@ -111,6 +118,18 @@ public static class CourseFingerprint
         {
             sb.Append("L|\n");
             foreach (var t in landmarked) sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)} {(TreeShape.IsConifer(t) ? 'c' : 'b')}\n");
+            Flush();
+        }
+        // The buildings a ball comes off (only where there are any, so every other course keeps the fingerprint it had).
+        if (buildings is { Count: > 0 })
+        {
+            sb.Append("BL|").Append(buildings.Count).Append('\n');
+            foreach (var b in buildings)
+            {
+                foreach (var p in b.Footprint.Points) sb.Append(P(p)).Append(' ');
+                sb.Append(b.Eave is { } eave ? F(eave) : "-").Append(' ').Append(b.Top is { } top ? F(top) : "-").Append('\n');
+                if (sb.Length > 1 << 16) Flush();
+            }
             Flush();
         }
         return Convert.ToHexString(hash.GetHashAndReset(), 0, 8).ToLowerInvariant();

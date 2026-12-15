@@ -10,8 +10,8 @@
   doesn't have. The survey read is the one the course's trees came from, so nothing is chosen differently; a course
   without lidar trees gets the survey fetch-canopy.py would choose, if there is one.
 
-  Buildings are scenery: they're no part of the course's fingerprint, so nothing about play changes and players
-  online needn't have the same file. A buildings.json already there is backed up to -Backup first. Players get the
+  A ball comes off the buildings, so they're part of the course's fingerprint: a course whose buildings change plays
+  differently, and players online need the same file. A buildings.json already there is backed up to -Backup first. Players get the
   buildings with the course's next version: -RaiseVersion raises the version of each course whose buildings changed
   (publish-courses.ps1 then carries buildings.json in the zipped course.json, as the scorecard is).
 

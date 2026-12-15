@@ -23,7 +23,9 @@ How it works
    fills that well, else that rectangle with up to two empty corners notched out of it (an L or a T, a house with
    wings).
 
-A survey with no class 6 classified finds no building of its own; the OpenStreetMap ones are still written.
+A survey with no class 6 classified finds no building of its own; the OpenStreetMap ones are still written. Whether it
+has any is asked of its octree's root node first (an even sample of the whole survey, one small file): with none there,
+nothing more of it is read, which takes a course's run from a minute to a few seconds.
 
 Output: ``buildings.json``: ``{"format": 1, "lidar": <where the heights came from>, "credit": <NOAA's courtesy credit,
 or "">, "buildings": [{"from": "osm" | "lidar", "outline": "lat,lon lat,lon ...", "eave": <wu>, "top": <wu>,
@@ -80,8 +82,17 @@ NOTCH_EMPTY = 0.12  # a corner of that rectangle this empty (or emptier) is cut 
 NOTCH_SIDE = 3      # cells: no narrower than this
 NOTCH_AREA, NOTCH_SHARE = 16.0, 0.1   # and no smaller than this, nor this share of the rectangle
 STOREY = 3.0
+# Several buildings the lidar joins into one piece (houses whose roofs nearly touch, a row of them through the trees
+# between): a piece bigger than SPLIT_AREA is cut where its roof steps up or down by SPLIT_STEP or more from one cell to
+# the next (a wall between two roofs), and at necks: what's left after taking SPLIT_NECK cells off all round falls
+# into parts. Each part of at least SPLIT_SEED square world units is a building, and takes the cells nearest it.
+SPLIT_AREA = 300.0
+SPLIT_STEP = 1.5
+SPLIT_NECK = 2
+SPLIT_SEED = 30.0
 MIN_CLASSIFIED = 200   # fewer building returns than this over the course, and the survey has no buildings classified
 MIN_SAMPLED = 12       # nor if its octree's upper levels (a sixteenth of the points) have fewer than this
+ROOT_SAMPLE = 2000     # a root node with at least this many points and no building returns: the survey has none
 
 
 # ---- OpenStreetMap ---------------------------------------------------------------------------
@@ -419,6 +430,25 @@ def survey_of_trees(trees_path):
     return None
 
 
+def root_has_buildings(survey, cache):
+    """
+    Whether the survey has building returns (class 6) classified, from its octree's root node: an even sample of the
+    whole survey, a few tens of thousands of points in one small file. None if that can't say (too few points, or it
+    can't be read). A survey that classifies buildings has 1 to 5% of its points in class 6, so a root node of
+    ROOT_SAMPLE points or more without one has none (Orange County's has 124 in 13,153; Anchorage's 0 in 24,931).
+    """
+    try:
+        import laspy
+        path = canopy.download_nodes(survey, [("0-0-0-0", 0, 0, 1.0)], cache)[0]
+        cls = np.asarray(laspy.read(path).classification)
+    except Exception as ex:
+        log(f"  couldn't read the survey's root node ({ex})")
+        return None
+    if cls.size < ROOT_SAMPLE:
+        return None
+    return bool((cls == 6).any())
+
+
 def summarize(job):
     """One LAZ file's building returns (x, y, z) and its ground returns summed per ground cell (None if nothing's in the box)."""
     path, box, k, cols, rows = job
@@ -561,6 +591,64 @@ def perimeter(ring):
     return float(np.sum(np.hypot(*(np.roll(ring, -1, axis=0) - ring).T)))
 
 
+def split_piece(piece, roof):
+    """
+    The buildings in a piece of cells (a bool grid, with the roof's height in each cell, NaN where it has no return):
+    the piece itself, or the parts it falls into where its roof steps (a wall between two roofs) and at its necks (see
+    SPLIT_AREA). Each part is a bool grid the size of the piece.
+    """
+    if piece.sum() * CELL * CELL < SPLIT_AREA:
+        return [piece]
+    pad = SPLIT_NECK + 1
+    p = np.pad(piece, pad)
+    z = np.pad(np.where(piece, roof, np.nan), pad, constant_values=np.nan)
+    # A cell beside one whose roof is SPLIT_STEP higher or lower: a wall between two roofs. (NaN compares as no step.)
+    step = np.zeros(p.shape, bool)
+    with np.errstate(invalid="ignore"):
+        for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            big = np.abs(z - np.roll(z, (dy, dx), axis=(0, 1))) >= SPLIT_STEP   # (the padding's NaN wraps round)
+            step |= big | np.roll(big, (-dy, -dx), axis=(0, 1))
+    core = shrink(p, SPLIT_NECK) & ~step
+    labels, count = label(core)
+    if count < 2:
+        return [piece]
+    sizes = np.bincount(labels.ravel(), minlength=count + 1)
+    seeds = [k for k in range(1, count + 1) if sizes[k] * CELL * CELL >= SPLIT_SEED]
+    if len(seeds) < 2:
+        return [piece]
+    # Each cell of the piece to the part nearest it through the piece (grown from the parts a cell at a time).
+    owner = np.where(np.isin(labels, seeds), labels, 0)
+    while True:
+        grown = owner.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            moved = np.roll(owner, shift, axis=axis)
+            take = p & (grown == 0) & (moved > 0)
+            grown[take] = moved[take]
+        if np.array_equal(grown, owner):
+            break
+        owner = grown
+    owner = owner[pad:-pad, pad:-pad]
+    return [owner == k for k in seeds if (owner == k).any()]
+
+
+def piece_outline(piece):
+    """
+    The outline of a piece of cells (row = y), in cell units: its smallest rectangle (any way round) where it fills
+    that well, else that rectangle with up to two empty corners notched out (an L, a T). None for one too small.
+    """
+    if piece.sum() * CELL * CELL < MIN_AREA:
+        return None
+    ys, xs = np.nonzero(piece)
+    corners = np.concatenate([np.column_stack([xs + dx, ys + dy]) for dx in (0, 1) for dy in (0, 1)]).astype(float)
+    rect, rect_area, frame = min_rectangle(convex_hull(corners))
+    area = float(piece.sum()) * CELL * CELL
+    if area / max(rect_area, 1e-9) < FILL:
+        notched = notched_rectangle(piece, frame)
+        if notched is not None:
+            return notched
+    return rect
+
+
 def lidar_only(lidar, footprints, near):
     """
     The buildings the lidar finds that no footprint covers: [(outline in local world units, eave, top)]. `near` is
@@ -578,6 +666,10 @@ def lidar_only(lidar, footprints, near):
     ok = (c >= 0) & (c < cols) & (r >= 0) & (r < rows)
     occupied = np.zeros((rows, cols), bool)
     occupied[r[ok], c[ok]] = True
+    # The roof's height in each cell (its highest return), for telling one building from the next.
+    roof = np.full((rows, cols), np.nan, np.float32)
+    order = np.argsort(lidar.z[ok], kind="stable")
+    roof[r[ok][order], c[ok][order]] = lidar.z[ok][order]   # (the last, highest, return in a cell is kept)
     # Close gaps of a cell (sparse returns, a skylight), then drop what's only a cell or two wide (a wall's top, a line).
     solid = shrink(grow(occupied, 1), 1) | occupied
     solid = grow(shrink(solid, 1), 1) & solid
@@ -613,25 +705,20 @@ def lidar_only(lidar, footprints, near):
         else:
             ys, xs = np.nonzero(labels == i)
             sl = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
-        piece = labels[sl] == i
+        whole = labels[sl] == i
         oy, ox = sl[0].start, sl[1].start
-        ys, xs = np.nonzero(piece)
-        corners = np.concatenate([np.column_stack([xs + dx, ys + dy]) for dx in (0, 1) for dy in (0, 1)]).astype(float)
-        rect, rect_area, frame = min_rectangle(convex_hull(corners))
-        area = float(piece.sum()) * CELL * CELL
-        outline = rect
-        if area / max(rect_area, 1e-9) < FILL:
-            outline = notched_rectangle(piece, frame)
+        for piece in split_piece(whole, roof[sl]):
+            outline = piece_outline(piece)
             if outline is None:
-                outline = rect
-        outline = np.column_stack([x0 + (ox + outline[:, 0]) * CELL, y0 + (oy + outline[:, 1]) * CELL])
-        measured = lidar.heights(outline)
-        if measured is None:
-            continue
-        eave, top = measured[0], measured[1]
-        if not MIN_TOP <= top <= MAX_TOP:
-            continue
-        found.append((outline, eave, top))
+                continue
+            outline = np.column_stack([x0 + (ox + outline[:, 0]) * CELL, y0 + (oy + outline[:, 1]) * CELL])
+            measured = lidar.heights(outline)
+            if measured is None:
+                continue
+            eave, top = measured[0], measured[1]
+            if not MIN_TOP <= top <= MAX_TOP:
+                continue
+            found.append((outline, eave, top))
     return found
 
 
@@ -683,8 +770,14 @@ def run(course, args):
 
     survey = None if args.no_lidar else find_survey(course, bbox, args)
     lidar = None
+    survey_name = survey.name if survey is not None else ""
     if survey is not None:
         log(f"Survey: {survey.describe()}")
+        # (Most surveys have no buildings classified: the root node says so without reading the rest.)
+        if root_has_buildings(survey, os.path.join(args.cache, survey.name)) is False:
+            log("  the survey has no buildings classified (none in its root node), so no heights or buildings of its own")
+            survey = None
+    if survey is not None:
         # (Only the part of the box near the course is read, with room for a building that reaches out of it.)
         pad_lat, pad_lon = 40 / 111320.0, 40 / (111320.0 * math.cos(math.radians(lat0)))
         read_box = (max(w, near_ll[0] - pad_lon), max(s, near_ll[1] - pad_lat), min(e, near_ll[2] + pad_lon), min(n, near_ll[3] + pad_lat))
@@ -695,7 +788,7 @@ def run(course, args):
         else:
             log("  the survey has (almost) no buildings classified, so no heights or buildings of its own")
 
-    out, stats = [], {"osm": 0, "osm_lidar": 0, "osm_tags": 0, "lidar": 0, "class6": lidar is not None, "survey": survey.name if survey else ""}
+    out, stats = [], {"osm": 0, "osm_lidar": 0, "osm_tags": 0, "lidar": 0, "class6": lidar is not None, "survey": survey_name}
     local_rings = []
     evidence = []
     for ring, tags in footprints:

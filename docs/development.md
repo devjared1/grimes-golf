@@ -313,8 +313,10 @@ slope. Our own measured lengths stay the fallback everywhere.
 `map.osm` keeps only the golf features, so the rest come from the Overpass API, cached for a month in the lidar index
 cache), each with its eave and top measured from the lidar's building returns (class 6) where it has them, else from
 its `height` / `building:levels` tags, and the buildings the lidar finds that OpenStreetMap doesn't have (houses along
-the fairways), outlined as rectangles or notched rectangles. The survey is the one the course's trees came from. The
-notes at the top of the script say how the heights are chosen.
+the fairways), outlined as rectangles or notched rectangles (a big piece is first cut where its roof steps up or down
+and at narrow necks, so a row of houses the lidar joins comes out as its houses). The survey is the one the course's
+trees came from; whether it has any building returns is asked of its octree's root node first, and a survey without
+(most of them) isn't read further. The notes at the top of the script say how the heights are chosen.
 
 ```bash
 python tools/fetch-buildings.py --course=courses/bay-hill-golf-club
@@ -329,9 +331,23 @@ python tools/fetch-buildings.py --course=courses/bay-hill-golf-club
   it; `BuildingSurvey` reads the file and gives each mapped building the heights of the entry on it, and adds the
   others near the course (lidar-found ones not on a tee, green, fairway, bunker or water). `Props.Buildings` draws them:
   a flat roof with a parapet where the top is within a metre of the eave, a hipped roof otherwise, the ridge along the
-  building's long side; a building without heights is guessed as before. Trees and scatter keep off them.
+  building's long side; a building without heights is guessed as before. Trees and scatter keep off them. The lidar's
+  credit, where it asks for one (NOAA's), is shown with the course's other credits.
+- **In play.** A ball comes off a building. `BuildingShape` (Core) works out its floor, walls and roof from the
+  footprint, the heights and the ground, and both `Props.Buildings` (which draws it) and `BuildingField` (which flies
+  balls into it, carried by the course's `Obstacles` with the trees and props) use it, so a ball meets the building
+  where it's drawn. A ball meeting a wall or a roof bounces off it (`HoleRound`: 0.45 of its speed into the face comes
+  back, the face's grip takes some of its speed along it); on its way down it can meet another, and on a roof it rolls
+  down or along it, off the eave, and on along the ground (stopping against a wall it runs into). One that comes to
+  rest on a roof is dropped clear of the building, free, no nearer the hole (as from a grandstand), or is out of
+  bounds if the building is. The message says "Off a building", and it sounds like a prop. A building mapped out over
+  the water isn't drawn or played (`Course.SolidBuildings`). Tee benches and ball washers stay scenery: they stand off
+  the line of play by design (`CourseProps`), and a ball reaching one is a shank off the tee.
+- **The fingerprint.** The buildings that play are in it (`CourseFingerprint`: each footprint and its heights; the
+  ground is hashed already), so two PCs online need the same `buildings.json`, as they need the same trees. A course
+  with no building keeps the fingerprint it had; every course with one has a new one, so a player on a build from
+  before buildings played has a different fingerprint, as between any two builds that play differently.
 - **Where it's read from.** `buildings.json` beside the course, else the copy in its `course.json` under `buildings`.
-  Neither is part of the fingerprint: buildings are scenery, and players online needn't have the same ones.
 
 #### Course zips and older versions of the app
 
