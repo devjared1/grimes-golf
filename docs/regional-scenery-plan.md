@@ -231,7 +231,8 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   line a tee), and the sea from the land around redrawn as land within 15 wu of a pad (half a 30 m cover cell more),
   so its sheet and surf stop short of the tee, and the ball finds land there too (`TeeGround.ClearOfTees`, applied in `SeaSheet.Find`, which drawing and play share). Named landmark trees stay where they were put.
   - **It changes play**, and the fingerprint with it: the heights hashed are the ones played on, so every course with
-    elevation data has a new `CourseFingerprint` (Deer Run's went from `fd5b40dbeac9e662` to `fe171ae241ecc502`). Online
+    elevation data has a new `CourseFingerprint` (Deer Run's went from `fd5b40dbeac9e662` to `fe171ae241ecc502`, and to
+    `e29403f370f9a8ef` with the gentler banks below). Online
     play already refuses PCs on different builds, so this shows only between builds. Flat courses keep theirs; the
     trees cleared follow from the trees and tees already hashed.
   - **Checked on every course**: `CourseTool tees <folder of courses> [id]...` reports each course's steepest tee
@@ -243,8 +244,14 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     flat, and the sea from 11.9 wu over the pad to 24.5 wu off). The price is steeper shoulders: courses with a spot
     steeper than 100% just off a pad went from 96 to 332, steeper than 200% from 5 to 80, steepest 620% (Manele,
     already 509% there, a natural cliff).
-  - Not yet: a shoulder on a sea cliff or beside a pond can still be steep (the leveling fades out before the
-    water, so the bank takes it), and a tee point the map puts on a steep bank beside its box gets a deep cut.
+  - **Done since: gentler banks** (December 2026). The tees are as flat as before; a bank the leveling left steeper than
+    0.6, and steeper than the hill was, is spread over up to 36 wu of the ground round it (`Terrain.EaseBanks`), and
+    a pad close to a green, bunker or pond is built up to 2.5 wu nearer its level. Greens don't move; sand and ponds
+    give way only where the bank against them would be steeper than 0.85, and a pond's bed stays under its water. Courses
+    with a spot steeper than 100% just off a pad: 339 before, 149 now (98 have one in the ground as surveyed); steeper than 200%:
+    84 before, 22 now. `CourseTool tees ... --steep <file>` lists the pads.
+  - Left: pads the map draws over or right against a pond or bunker (Minnehaha, Streamsong, Portland), which have no
+    room for a bank, and natural cliffs.
 - **Not yet:** R4's other packs (desert, boreal, tropical). None of the new tree packs is published.
 - **Done: the famous courses' landmarks** (open question 3, decided yes). Nine downloaded courses have a
   `tools/landmarks/<id>.json`, each landmark placed from the course's map and tree survey, OpenStreetMap or a

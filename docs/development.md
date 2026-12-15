@@ -607,6 +607,10 @@ point that high leaves the water following the ground. A pond's water surface is
 under a pond that lies level (`TerrainGround`'s dry mask), whose own level is also where a ball splashes into it
 (`Hole.WaterSurfaceAt`). A tee whose level ground (its flat margin) comes within 2 wu of a pond that lies level is built
 at least 0.2 wu above the water (`TeeGround.PondFreeboard`, `Terrain.PondFloor`), its neighbors drawn up with it.
+Round the pads, a bank the leveling left steeper than `TeeGround.MaxShoulder` (0.6), and steeper than the hill was, is
+spread over up to 36 wu of ground (`Terrain.EaseBanks`). Greens never move; sand and ponds give way only to a bank steeper
+than 0.85, and a pond's bed stays under its water. `CourseTool tees <folder of courses> [course id]... [--steep <file>]`
+reports every course's tees, and with `--steep` each pad with a spot over 100% beside it.
 `CourseTool ponds <folder of courses> [course id]... [--tsv <file>] [--fingerprints <file>]` lists every pond the flat
 moved, with what the level was worked out from, and any tee still below the water beside it.
 
@@ -699,12 +703,19 @@ there's no survey keep 12 wu off it, off the beach.
 with a sea, and it adds one to courses made before): in the United States NOAA's Continually Updated Shoreline Product
 (mean high water from lidar and imagery, good to a few meters, Great Lakes included), read from the zoom-15 vector tiles
 NOAA's Shoreline Data Explorer draws (`nsde.ngs.noaa.gov/cusp/tiles`); anywhere else, or where CUSP has nothing,
-OpenStreetMap's `natural=coastline` from the Overpass API. Pieces are joined end to end and each line turned to run with
+OpenStreetMap's `natural=coastline` from the Overpass API; and for an inland "sea" neither covers, the outlines of
+OpenStreetMap's lakes, rivers and reservoirs (`--source=water` asks for those alone). `--only-without` skips courses that
+have a line, and `--raise-version` raises the version of each course it writes. Pieces are joined end to end and each line turned to run with
 the water on its right by asking the cover which side the sea is on: a closed line (an island, a pond) whole, an open one
 a stretch at a time (joined pieces run a beach on up a marsh's creeks, which mustn't outvote it), and what it can't place
 is left out. Past the end of a line that stops, the cover's shore takes over again within 40 wu. Requests go
 one at a time, with retries and timeouts, and are cached in `%LOCALAPPDATA%\SquareRange\shore-cache`. A course whose
 line is NOAA's shows "Shoreline: NOAA National Geodetic Survey, ..." under the hole's name.
+
+A lake the map outlines (`SeaSheet.IsLake`) differs from a coast: the survey has already made it flat at its level, so
+its sheet lies 0.2 wu above that rather than 0.5, with no tide and no surf. On a coast, the ground up to 75 wu inland of the
+line, gentle and no more than 2.5 wu above the water, is beach (`SeaSheet.IsBeach`): drawn as sand and played as waste
+where nothing else is mapped. An islet of a dozen cover cells or fewer, nowhere over 1 wu above the water, is dropped (`Sea.Find`).
 
 
 ## Graphics

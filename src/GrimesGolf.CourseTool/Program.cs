@@ -57,7 +57,7 @@ switch (args)
     case ["scenery", var outFolder, var liveCatalog, var id, var version, var platform, var packFile]:
         return Scenery(outFolder, liveCatalog, id, version, platform, packFile);
     default:
-        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  sea <folder of courses> [course id]  |  needs <course folder>  |  trees-kind <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>  |  scorecard <course folder> [--id <OpenGolfAPI id>]  |  scorecard --all <folder of courses> [--report <file.md>]");
+        Console.Error.WriteLine("Usage: check <course folder>  |  split <course folder> <folder of courses> [--same-version]  |  layouts <folder of courses>  |  regions <folder of courses>  |  sea <folder of courses> [course id]  |  tees <folder of courses> [course id]... [--steep <file.tsv>]  |  needs <course folder>  |  trees-kind <course folder>  |  ambience <out folder>  |  crowd <out folder>  |  publish <out folder> <folder of courses>...  |  merge <out folder> <live catalog.json, or none> [id to remove]...  |  anonymize <map.osm> <name in the map> <name to publish it under>  |  scenery <out folder> <live catalog.json, or none> <pack id> <version> <platform> <pack file>  |  scorecard <course folder> [--id <OpenGolfAPI id>]  |  scorecard --all <folder of courses> [--report <file.md>]");
         return 2;
 }
 
