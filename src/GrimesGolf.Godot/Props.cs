@@ -133,6 +133,16 @@ public static class Props
         }
         const float Overhang = 0.45f, Base = 0.25f, Parapet = 0.35f;
         var trimColor = Colors.White;
+        // Where the roof's edge comes to at each corner: out from both its walls by the overhang (a miter, kept short at a
+        // sharp corner), so the roof's faces meet there with no gap between them.
+        var eaves = new Vector3[pts.Count];
+        for (int i = 0; i < pts.Count && !flat; i++)
+        {
+            Vector3 at = Scenery.ToGodot(pts[i], eave);
+            Vector3 n0 = Outward(Scenery.ToGodot(pts[(i + pts.Count - 1) % pts.Count], eave), at), n1 = Outward(at, Scenery.ToGodot(pts[(i + 1) % pts.Count], eave));
+            eaves[i] = at + (n0 + n1) * (Overhang / Math.Max(1 + n0.Dot(n1), 0.4f)) + Vector3.Down * 0.2f;
+        }
+        static Vector3 Outward(Vector3 from, Vector3 to) => (to - from).Cross(Vector3.Up).Normalized() * -1;
         for (int i = 0; i < pts.Count; i++)
         {
             P2 a = pts[i], b = pts[(i + 1) % pts.Count];
@@ -149,10 +159,9 @@ public static class Props
                 continue;
             }
             // The roof runs from a little outside and below the wall's top up to the ridge.
-            var outward = (b1 - a1).Cross(Vector3.Up).Normalized() * -1;
-            Vector3 drop = outward * Overhang + Vector3.Down * 0.2f;
-            Quad(roof, roofColor, a1 + drop, b1 + drop, Ridge(b), Ridge(a));
-            Quad(trim, trimColor, a1, b1, b1 + drop, a1 + drop);   // the soffit under the overhang
+            Vector3 a2 = eaves[i], b2 = eaves[(i + 1) % pts.Count];
+            Quad(roof, roofColor, a2, b2, Ridge(b), Ridge(a));
+            Quad(trim, trimColor, a1, b1, b2, a2);   // the soffit under the overhang
         }
         if (flat)
         {
