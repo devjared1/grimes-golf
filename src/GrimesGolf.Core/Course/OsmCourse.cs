@@ -115,7 +115,7 @@ public static class OsmCourse
 
         var notes = new List<string>();
         var lines = holeWays.Select(w => new HoleLine(
-            w.Id, Int(w.Tag("ref")), Int(w.Tag("par")), w.Tag("name") ?? "", w.Nodes.Select(Project).ToList(),
+            w.Id, HoleNumber(w.Tag("ref")), Int(w.Tag("par")), w.Tag("name") ?? "", w.Nodes.Select(Project).ToList(),
             w.Tag("golf:course:name") ?? w.Tag("golf:course") ?? w.Tag("course") ?? "")).ToList();
 
         var boundary = outlines.Select(a => Poly(a.Ring)).Where(p => p.Points.Count >= 3).ToList();
@@ -521,6 +521,13 @@ public static class OsmCourse
         notes.Add($"Left out {lines.Count - kept.Count} hole lines with the same numbers as this course's (a second course inside its outline).");
         return kept;
     }
+
+    /// <summary>
+    /// A hole line's number: its ref, or the hole in front of a ref that says the club's course as well ("16 - #2" is
+    /// the 16th of Pinehurst's No. 2; the other courses' lines are left out by the outline).
+    /// </summary>
+    private static int? HoleNumber(string? tag) =>
+        Int(tag) ?? (tag != null && System.Text.RegularExpressions.Regex.Match(tag, @"^\s*(\d{1,2})\s*-\s*#\s*\d+\s*$") is { Success: true } m ? Int(m.Groups[1].Value) : null);
 
     private static List<(int Number, HoleLine Line)> Renumber(List<HoleLine> lines, List<string> notes)
     {

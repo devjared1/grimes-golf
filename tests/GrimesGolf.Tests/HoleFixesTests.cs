@@ -98,6 +98,18 @@ public sealed class HoleFixesTests : IDisposable
     }
 
     [Fact]
+    public void A_ref_that_names_the_clubs_course_as_well_still_numbers_the_hole()
+    {
+        // ("16 - #2" is the 16th of the No. 2 course: the holes mapped here from the far end back.)
+        string map = Map();
+        for (int i = 1; i <= 6; i++) map = map.Replace($"<tag k=\"ref\" v=\"{i}\"/>", $"<tag k=\"ref\" v=\"{7 - i} - #2\"/>");
+        var course = OsmCourse.Load(new MemoryStream(Encoding.UTF8.GetBytes(map)));
+        Assert.Equal(new[] { 4, 4, 4, 3, 4, 4 }, course.Holes.Select(h => h.Par));
+        Assert.Equal(Load(Pack(null)).Holes.Select(h => h.Tee).Reverse(), course.Holes.Select(h => h.Tee));
+        Assert.DoesNotContain(course.Notes, n => n.Contains("has no number"));
+    }
+
+    [Fact]
     public void An_app_that_doesnt_know_the_key_reads_the_course_as_before()
     {
         // What an older app does: reads the manifest by the keys it knows. A pack without the fixes is the course as mapped.
