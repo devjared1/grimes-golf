@@ -65,22 +65,28 @@ spec at `/openapi.json`). Rate limits aren't stated: requests go one at a time, 
 can carry tee yardages and rating/slope from it.
 
 **Progress (December 2026):** `CourseTool scorecard` is built (see "Checking a course against its scorecard" in
-`docs/development.md`; the comparison is `Scorecard.cs`, tested in `ScorecardTests`). The first run over the 418 local
-courses is `docs/scorecard-check.md`:
+`docs/development.md`; the comparison is `Scorecard.cs`, tested in `ScorecardTests`). The report over the 419 local
+courses is `docs/scorecard-check.md`, and what it flagged has been gone through (the report's last part says what was
+decided on each course, and why):
 
-- 409 matched and checked (385 surely, 24 fairly surely); 9 matched only loosely, left for `--id` by hand. Every card
-  fetched had hole-by-hole data.
-- 39 cards don't look like our course at all (most pars disagree), mostly OpenGolfAPI giving one card for a club of
-  several courses, or mixing up two cards; listed apart.
-- Of the rest, 84 courses disagree on at least one par (258 holes), and 122 have holes whose lengths fit another hole
-  of the card better. Five fit their card with the nines swapped (DuPont Championship, Caves Valley, Great River,
-  Forest Ridge, Buffalo Dunes): the likeliest real numbering mistakes, in the map or in the card.
+- 410 matched and checked; 9 matched only loosely, and OpenGolfAPI has no right card near for them.
+- Pars: 84 courses (258 holes) disagreed at first. About a quarter of the holes were cards with pars that can't be
+  right, which the check now leaves out; 54 courses had wrong par tags on the map, now fixed (`tools/hole-fixes`); 21
+  courses (90 holes) are left, mostly wrong cards.
+- Order: five courses fit their card with the nines swapped. The map was wrong at DuPont Championship, Caves Valley and
+  Buffalo Dunes (fixed), the card at Great River and Forest Ridge. Grand Bear's 3 and 4 were swapped (fixed), and both
+  Pinehurst courses' numbers weren't read (fixed in the import). 122 courses are still flagged; the walks from green to
+  tee say the map's order is right, so nearly all are lengths that match by chance.
+- 30 cards (39 at first) don't look like our course, mostly OpenGolfAPI giving one card for a club of several courses,
+  or mixing up two cards.
+- Left over: the import seems to play some holes backwards (perhaps 215 on 49 courses, by the walks; not checked
+  against photos), and Atkinson and Souris Valley have a par-3 course's holes mixed in.
 - Hole lengths agree well where the card is right: ours are 3 yd shorter than the back tees on the median, 17 yd apart
   on average.
 
 The game now shows the card where it fits (items 3 and 4; see "The scorecard in the game" in `docs/development.md`):
-330 of the 409 cards pass (matched surely, not doubtful, numbered as ours), and each of our blue, white and red tees
-takes the card's tee set that fits it, with its name, rating and slope, and its yardage on each hole where it agrees
+338 of the 410 cards pass (matched surely, not doubtful, numbered as ours), and each of our blue, white and red tees
+takes the card's tee set that fits it, with its name (and its tee markers' color), rating and slope, and its yardage on each hole where it agrees
 with ours. It shows on Game Setup's tee buttons, the hole card and the scorecard, with the credit. The published zip
 couldn't take `scorecard.json` (every app so far refuses a zip with a file it doesn't know, and the catalog has no
 per-course minimum app version), so a published course carries the card in its `course.json` under `scorecard`,

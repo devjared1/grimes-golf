@@ -305,7 +305,8 @@ goes in `tools/hole-fixes/<course id>.json` (`HoleFixes.cs` in Core):
 `order` gives, for each hole as played from 1, the map's number for it, and must name every hole once; `par` goes by the
 hole's number as played. `make-course.ps1` puts it in the course's `course.json` as `holeFixes` each time it makes the
 course (by hand for a course already made: add it and raise the version). Entries that can't be read are left out; a
-course never fails to load over them. Each fix adds a line to the course's import notes.
+course never fails to load over them. Each fix adds a line to the course's import notes. (Numbers the map writes with the
+club's course in them, "16 - #2" at Pinehurst, are read without a fix.)
 
 - **Is the map or the card wrong?** The walk from each green to the next tee tells: where it's short all round as mapped
   and long in the card's order, the map is right. Swapped nines don't change the walk, so those need another source (the
@@ -321,7 +322,7 @@ slope. Our own measured lengths stay the fallback everywhere.
 
 - **Which cards.** Only one matched surely (high or medium, or chosen with `--id`), with holes, that doesn't look like
   another course (`Doubtful` in the check) and isn't numbered from another hole. `scorecard <folder>` ends with what the
-  game shows from the card, and `--all`'s summary counts them (in December 2026: 330 of the 409 cards, 192 with all
+  game shows from the card, and `--all`'s summary counts them (in December 2026: 338 of the 410 cards, 198 with all
   three of our tees fitted).
 - **Which tees.** Each of our tees (blue, white, red), from the back, takes the card's tee set whose yardages are
   typically (the median over the holes) within 8% of ours from that tee, the best fit first, a set named like ours where
