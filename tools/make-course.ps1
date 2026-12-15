@@ -154,6 +154,10 @@ try {
     # tools/landmarks and put into the manifest each time the course is made.
     $landmarks = "$PSScriptRoot/landmarks/$Id.json"
     if (Test-Path $landmarks) { $entries.landmarks = Get-Content -Raw $landmarks | ConvertFrom-Json }
+    # So are the corrections to a course's hole order and pars where its map is wrong (see HoleFixes.cs): kept in
+    # tools/hole-fixes, by the course's id (a split course's other parts by theirs, put in after the split below).
+    $holeFixes = "$PSScriptRoot/hole-fixes/$Id.json"
+    if (Test-Path $holeFixes) { $entries.holeFixes = Get-Content -Raw $holeFixes | ConvertFrom-Json }
     [System.IO.File]::WriteAllText("$work/course.json", ($entries | ConvertTo-Json -Depth 8))
 
     # The scenery packs the course is drawn with (its trees) follow its region, which takes the map and the ground
@@ -176,6 +180,15 @@ try {
     # A map of two courses (36 holes) makes two: this folder plays the first 18, and the second goes in <Id>-2 beside it.
     dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- split $work ([System.IO.Path]::GetFullPath($Out)) --same-version
     if ($LASTEXITCODE -ne 0) { throw "Couldn't split the course's holes into its two courses, so $folder hasn't been changed." }
+    Get-ChildItem ([System.IO.Path]::GetFullPath($Out)) -Directory | Where-Object { $_.Name -match "^$([regex]::Escape($Id))-[0-9]+$" } | ForEach-Object {
+        $partFixes = "$PSScriptRoot/hole-fixes/$($_.Name).json"
+        if (Test-Path $partFixes) {
+            $partManifest = Join-Path $_.FullName "course.json"
+            $partEntries = Get-Content -Raw $partManifest | ConvertFrom-Json
+            $partEntries | Add-Member -Force -NotePropertyName holeFixes -NotePropertyValue (Get-Content -Raw $partFixes | ConvertFrom-Json)
+            [System.IO.File]::WriteAllText($partManifest, ($partEntries | ConvertTo-Json -Depth 8))
+        }
+    }
 
     # A course with a sea beside it gets the coast as a surveyed line (NOAA's shoreline in the United States,
     # OpenStreetMap's coastline elsewhere), kept in horizon.cover: the sea's edge follows it, in play and drawn. Each of

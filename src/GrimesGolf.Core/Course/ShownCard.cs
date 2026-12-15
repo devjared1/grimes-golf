@@ -110,6 +110,13 @@ public sealed record ShownCard(string Credit, IReadOnlyDictionary<TeeColor, Fitt
 /// </summary>
 public sealed record FittedTee(string Key, string Name, string? Gender, double? Rating, int? Slope, IReadOnlyDictionary<int, int> Holes)
 {
+    /// <summary>
+    /// The colors of the tee markers for this set, as the card names it: from its name ("Black", "Royal Blue",
+    /// "Blue/White" for a combo, one marker of each), else its color on the card; empty where neither is a color
+    /// ("Championship", "Member"), and the game keeps its own color for our tees. Scenery only.
+    /// </summary>
+    public IReadOnlyList<MarkerPaint> MarkerColors => MarkerPaint.Of(Name) is { Count: > 0 } named ? named : MarkerPaint.Of(Key);
+
     /// <summary>"Rating 72.6 · Slope 134" (and "(women's)" for a set rated for women only), or "" if the card has neither.</summary>
     public string RatingText
     {
@@ -122,5 +129,48 @@ public sealed record FittedTee(string Key, string Name, string? Gender, double? 
             bool women = Gender is { } g && (g.StartsWith("F", StringComparison.OrdinalIgnoreCase) || g.StartsWith("W", StringComparison.OrdinalIgnoreCase) || g.StartsWith("L", StringComparison.OrdinalIgnoreCase));
             return string.Join(" · ", parts) + (women ? " (women's)" : "");
         }
+    }
+}
+
+/// <summary>A tee marker's paint (sRGB, 0-1; metal for gold, silver, copper and bronze).</summary>
+public sealed record MarkerPaint(string Word, float R, float G, float B, bool Metal = false)
+{
+    private static readonly Dictionary<string, MarkerPaint> Words = new MarkerPaint[]
+    {
+        new("black", 0.04f, 0.04f, 0.04f),
+        new("blue", 0.20f, 0.35f, 0.85f),
+        new("navy", 0.08f, 0.12f, 0.40f),
+        new("white", 0.92f, 0.92f, 0.90f),
+        new("red", 0.82f, 0.14f, 0.12f),
+        new("green", 0.12f, 0.52f, 0.20f),
+        new("gold", 0.90f, 0.68f, 0.18f, true),
+        new("silver", 0.78f, 0.79f, 0.81f, true),
+        new("copper", 0.75f, 0.42f, 0.22f, true),
+        new("bronze", 0.62f, 0.42f, 0.20f, true),
+        new("yellow", 0.95f, 0.85f, 0.15f),
+        new("orange", 0.95f, 0.48f, 0.08f),
+        new("tangerine", 0.95f, 0.52f, 0.12f),
+        new("purple", 0.42f, 0.18f, 0.60f),
+        new("gray", 0.50f, 0.50f, 0.50f),
+        new("grey", 0.50f, 0.50f, 0.50f),
+        new("brown", 0.40f, 0.25f, 0.12f),
+        new("tan", 0.80f, 0.68f, 0.50f),
+        new("teal", 0.05f, 0.50f, 0.50f),
+        new("aqua", 0.20f, 0.78f, 0.80f),
+        new("maroon", 0.48f, 0.05f, 0.12f),
+        new("burgundy", 0.50f, 0.06f, 0.16f),
+        new("rust", 0.62f, 0.26f, 0.10f),
+        new("pink", 0.95f, 0.50f, 0.70f),
+    }.ToDictionary(p => p.Word, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The colors a tee set's name says, in order, at most two (a combo's two sets: "Blue/White", "White-Gold Combo");
+    /// empty if it names none.
+    /// </summary>
+    public static IReadOnlyList<MarkerPaint> Of(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return [];
+        var words = new string(name.ToLowerInvariant().Select(ch => char.IsLetter(ch) ? ch : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Select(w => Words.GetValueOrDefault(w)).OfType<MarkerPaint>().Distinct().Take(2).ToList();
     }
 }

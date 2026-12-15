@@ -401,20 +401,16 @@ public partial class CourseWorld : Node3D
         AddChild(Props.Buildings(_courseDef.SolidBuildings, GroundAt));
     }
 
-    /// <summary>Two markers either side of the tee, square to the hole, in the color of the tees being played.</summary>
+    /// <summary>
+    /// Two markers either side of the tee, square to the hole, in the color of the tees being played: the color the
+    /// course's card names them by where it does ("Black", "Gold"; a combo's two colors, one each side: see
+    /// <see cref="FittedTee.MarkerColors"/>), else our own blue, white or red. Scenery only.
+    /// </summary>
     private void AddTeeMarkers(Hole hole)
     {
-        var markerMat = new StandardMaterial3D
-        {
-            AlbedoColor = _courseDef.Tees switch
-            {
-                TeeColor.White => new Color(0.92f, 0.92f, 0.90f),
-                TeeColor.Red => new Color(0.82f, 0.14f, 0.12f),
-                _ => new Color(0.20f, 0.35f, 0.85f),
-            },
-        };
+        _markerPaint ??= MarkerMaterials();
         var across = new Vector3(3, 0, 0).Rotated(Vector3.Up, -TeeYaw(hole));
-        foreach (float s in new[] { -1f, 1f })
+        foreach (var (s, markerMat) in new[] { (-1f, _markerPaint[0]), (1f, _markerPaint[^1]) })
         {
             var at = Scenery.ToGodot(hole.Tee) + across * s;
             at.Y = GroundAt(FromGodot(at)) + (Ground != null ? 0.07f : 0.15f);
@@ -425,6 +421,31 @@ public partial class CourseWorld : Node3D
     }
 
     private readonly List<MeshInstance3D> _teeMarkers = new();
+    private StandardMaterial3D[]? _markerPaint;
+
+    /// <summary>The tee markers' materials: one, or a combo's two (left, right).</summary>
+    private StandardMaterial3D[] MarkerMaterials()
+    {
+        IReadOnlyList<MarkerPaint> paints = [];
+        try { paints = _courseDef.Card?.Value?.For(_courseDef.Tees)?.MarkerColors ?? []; }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException) { }   // (scenery: never fails a load)
+        if (paints.Count > 0)
+            return paints.Select(p => new StandardMaterial3D
+            {
+                AlbedoColor = new Color(p.R, p.G, p.B),
+                Metallic = p.Metal ? 0.7f : 0f,
+                Roughness = p.Metal ? 0.35f : 1f,
+            }).ToArray();
+        return [new StandardMaterial3D
+        {
+            AlbedoColor = _courseDef.Tees switch
+            {
+                TeeColor.White => new Color(0.92f, 0.92f, 0.90f),
+                TeeColor.Red => new Color(0.82f, 0.14f, 0.12f),
+                _ => new Color(0.20f, 0.35f, 0.85f),
+            },
+        }];
+    }
 
     /// <summary>Hides the tee markers and the aim line (development: pictures of the course alone).</summary>
     public void HideTeeMarkers()
