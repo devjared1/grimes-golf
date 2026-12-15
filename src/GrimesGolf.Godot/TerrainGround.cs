@@ -500,6 +500,7 @@ public static class TerrainGround
         // First cut of rough (the rest of the rough is deep rough): the shared areas, plus around every hole's tee.
         Paint(cut, Scenery.FirstCut(hole).Concat(course.Holes.Select(Scenery.TeeCut)), 0);
         Paint(cut, hole.Water.Where(w => terrain.WaterLevel(w) != null), 1);
+        BedUnderWaterOnly(hole.Water, terrain, area, w, h, data, cut);
         Paint(cut, hole.CartPaths, 2);
         // (A stone bridge is a model standing over the water, not a path laid on it: see Landmarks.)
         Paint(cut, hole.Bridges.Where(b => !course.Landmarks.IsStoneBridge(b)), 3);
@@ -553,6 +554,41 @@ public static class TerrainGround
             }
         }
         return Texture(data, w, h);
+    }
+
+    /// <summary>
+    /// Keeps the dark bed painted inside a pond's outline to the ground that is under its water: where the bank stands
+    /// above it (the outline drawn a little up the bank, or the carving not reaching the edge between two grid
+    /// points), the bed's color showed as a dark face along the shore. There the ground is grass down to the water.
+    /// And where a creek runs out of the pond, the first of the bed under the lip is the creek's water instead, so the
+    /// two join without a dark line.
+    /// </summary>
+    private static void BedUnderWaterOnly(IReadOnlyList<Shape> water, Terrain terrain, Bounds area, int w, int h, byte[] data, byte[] cut)
+    {
+        const double sharp = 2.5, mouth = 2, lip = 0.35;   // coverage per wu of depth; wu round a creek; wu of depth
+        var flowing = water.Where(x => terrain.WaterLevel(x) == null).ToList();
+        foreach (var pond in water)
+        {
+            if (terrain.WaterLevel(pond) is not { } level) continue;
+            var b = pond.Box.Expand(1);
+            var creeks = flowing.Where(f => f.Box.Expand(mouth) is var near && near.Min.X <= b.Max.X && near.Max.X >= b.Min.X && near.Min.Z <= b.Max.Z && near.Max.Z >= b.Min.Z).ToList();
+            int r0 = Math.Max(0, (int)((b.Min.X - area.Min.X) / Texel)), r1 = Math.Min(h - 1, (int)((b.Max.X - area.Min.X) / Texel));
+            int c0 = Math.Max(0, (int)((b.Min.Z - area.Min.Z) / Texel)), c1 = Math.Min(w - 1, (int)((b.Max.Z - area.Min.Z) / Texel));
+            System.Threading.Tasks.Parallel.For(r0, r1 + 1, r =>
+            {
+                for (int c = c0; c <= c1; c++)
+                {
+                    int idx = (r * w + c) * 4;
+                    if (cut[idx + 1] == 0) continue;
+                    var p = new P2(area.Min.X + (r + 0.5) * Texel, area.Min.Z + (c + 0.5) * Texel);
+                    double depth = level - terrain.HeightAt(p);
+                    if (depth > lip + 0.5 / sharp || pond.DistanceTo(p) > 1) continue;
+                    byte Under(double by) => (byte)(255 * Math.Clamp(0.5 + by * sharp, 0, 1));
+                    if (creeks.Any(f => f.IsNear(p, mouth))) cut[idx + 1] = Math.Min(cut[idx + 1], Under(depth - lip));
+                    else data[idx + 3] = Math.Min(data[idx + 3], Under(depth));
+                }
+            });
+        }
     }
 
     /// <summary>Adds a shape's coverage (0-255, anti-aliased) to one channel, keeping the larger value.</summary>
