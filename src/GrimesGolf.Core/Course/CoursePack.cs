@@ -190,7 +190,7 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     private static IReadOnlyList<CourseBuilding> LoadBuildings(Course course, BuildingSurvey survey)
     {
         if (course.Frame is not { } frame) return course.Buildings;
-        try { return survey.Apply(course.Buildings, frame, course.Extent.Expand(OsmCourse.BuildingMargin), course.Holes.FirstOrDefault()); }
+        try { return survey.Apply(course.Buildings, frame, course.Extent.Expand(OsmCourse.BuildingMargin), course.Holes.FirstOrDefault(), course.Holes); }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return course.Buildings; }
     }
 

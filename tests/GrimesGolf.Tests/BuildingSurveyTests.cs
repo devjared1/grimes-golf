@@ -114,6 +114,11 @@ public sealed class BuildingSurveyTests : IDisposable
         // The clubhouse keeps its mapped footprint and takes the heights measured on it.
         Assert.Same(clubhouse.Footprint, buildings[0].Footprint);
         Assert.Equal((4.5, 9.0, BuildingHeights.Lidar), (buildings[0].Eave!.Value, buildings[0].Top!.Value, buildings[0].Heights));
+        // One only the lidar found across a hole's line (a stand up the day it was flown) is left out too; a mapped one stays.
+        var across = hole with { Tee = beside + rough[1] - new P2(30, 0), Pin = beside + rough[1] + new P2(30, 0), Route = null };
+        Assert.Equal(2, survey.Apply([clubhouse], frame, course.Extent.Expand(OsmCourse.BuildingMargin), hole, [across]).Count);
+        var pastTheMapped = hole with { Tee = beside + rough[0] - new P2(30, 0), Pin = beside + rough[0] + new P2(30, 0), Route = null };
+        Assert.Contains(survey.Apply([clubhouse], frame, course.Extent.Expand(OsmCourse.BuildingMargin), hole, [pastTheMapped]), b => !b.FoundByLidar && b.Footprint.Centroid.DistanceTo(beside + rough[0]) < 0.5);
         // Then OpenStreetMap's house and the lidar's beside it; not the lidar's inside the clubhouse, the one on the
         // green (a mistake), nor the one far from the course.
         Assert.False(buildings[1].FoundByLidar);
