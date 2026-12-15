@@ -50,6 +50,9 @@ public static class TeeGround
     /// </summary>
     public const double MaxShoulder = 0.6;
 
+    /// <summary>The same where the bank meets sand or a pond, which keep their own shape up to this.</summary>
+    public const double MaxFeatureBank = 0.85;
+
     /// <summary>How far past a pad's level ground such a bank may be spread (wu).</summary>
     public const double EaseReach = 36;
 

@@ -396,7 +396,8 @@ public sealed class Terrain
     /// still leaves a bank steeper than <see cref="TeeGround.MaxShoulder"/>, and steeper than the hill was, it is spread
     /// over more of the ground round it (<see cref="EaseBanks"/>).
     /// </summary>
-    public void LevelTees(IReadOnlyList<Shape> pads, IReadOnlyList<Shape>? keep = null)
+    /// <param name="greens">Those of <paramref name="keep"/> whose ground never moves; by default, all but the ponds.</param>
+    public void LevelTees(IReadOnlyList<Shape> pads, IReadOnlyList<Shape>? keep = null, IReadOnlySet<Shape>? greens = null)
     {
         if (pads.Count == 0) return;
         const double flat = TeeGround.FlatMargin, keepOff = TeeGround.KeepOffFeatures;
@@ -418,14 +419,15 @@ public sealed class Terrain
 
         // Neighbors: their levels are drawn together until the bank between them is gentle enough to mow.
         var pairs = new List<(int A, int B, double Allowed)>();
-        // (Only those whose shoulders would crowd each other: further apart, each eases into the ground on its own.)
-        double reach = 2 * flat + TeeGround.Blend;
+        // (Only those whose shoulders would crowd each other: further apart, each eases into the ground on its own.
+        // Between, they need only be near enough for a bank of the steepest kind to fit.)
+        double crowd = 2 * flat + TeeGround.Blend, reach = 2 * flat + TeeGround.EaseReach;
         for (int a = 0; a < pads.Count; a++)
             for (int b = a + 1; b < pads.Count; b++)
             {
                 if (!Overlap(pads[a].Box.Expand(reach), pads[b].Box)) continue;
                 double gap = Gap(pads[a], pads[b]);
-                if (gap < reach) pairs.Add((a, b, TeeGround.MaxBank * Math.Max(gap - 2 * flat, 0)));
+                if (gap < reach) pairs.Add((a, b, (gap < crowd ? TeeGround.MaxBank : TeeGround.MaxShoulder) * Math.Max(gap - 2 * flat, 0)));
             }
         for (int pass = 0; pass < 50 && pairs.Count > 0; pass++)
         {
@@ -513,7 +515,7 @@ public sealed class Terrain
             }
             _h[idx] = (float)(_h[idx] * (1 - weight) + target * weight);
         }
-        EaseBanks(pads, nearFeatures, natural);
+        EaseBanks(pads, nearFeatures, greens ?? new HashSet<Shape>(nearFeatures.Where(f => WaterLevel(f) == null)), natural);
     }
 
     /// <summary>
@@ -548,21 +550,37 @@ public sealed class Terrain
     /// neighboring grid points within <see cref="TeeGround.EaseReach"/> of a pad differ by more than that slope, and by
     /// more than they did in the <paramref name="natural"/> ground, both are moved toward each other, again and
     /// again, so the bank runs out over as much ground as it needs. The pads and their flat margins don't move, nor
-    /// do the <paramref name="features"/> (<see cref="TeeGround.KeepOffFeatures"/> round them too), nor anything past
-    /// the reach; ground with no such bank is untouched, and a cliff that was there stays one.
+    /// do the greens among the <paramref name="features"/>, nor anything past the reach; ground with no such bank is
+    /// untouched, and a cliff that was there stays one. Sand and ponds (and <see cref="TeeGround.KeepOffFeatures"/> round
+    /// them) give way only to a bank steeper than <see cref="TeeGround.MaxFeatureBank"/>, where a pad stands right
+    /// against one, and a pond's bed stays under its water and its bank above it.
     /// </summary>
-    private void EaseBanks(IReadOnlyList<Shape> pads, IReadOnlyList<Shape> features, float[] natural)
+    private void EaseBanks(IReadOnlyList<Shape> pads, IReadOnlyList<Shape> features, IReadOnlySet<Shape> greens, float[] natural)
     {
         const double flat = TeeGround.FlatMargin;
         // The points that may move (true) and those that may not, round every pad.
         var free = new SortedDictionary<int, bool>();
         foreach (var pad in pads)
             Each(pad, flat + TeeGround.EaseReach, (idx, d) => free[idx] = d > flat && (!free.TryGetValue(idx, out bool was) || was));
+        // (And by a bunker or a pond, how low and how high.)
+        var held = new Dictionary<int, (double Low, double High)>();
         if (features.Count > 0)
             foreach (int idx in free.Where(f => f.Value).Select(f => f.Key).ToList())
             {
                 var p = Point(idx / CountZ, idx % CountZ);
-                if (features.Any(f => f.IsNear(p, TeeGround.KeepOffFeatures))) free[idx] = false;
+                foreach (var f in features)
+                {
+                    if (!f.IsNear(p, TeeGround.KeepOffFeatures)) continue;
+                    if (greens.Contains(f)) { free[idx] = false; break; }
+                    var (low, high) = held.TryGetValue(idx, out var other) ? other : (double.MinValue, double.MaxValue);
+                    if (WaterLevel(f) is { } level)
+                    {
+                        // (Never moved past where it is already: some beds and banks lie nearer the water than this.)
+                        if (f.Contains(p)) high = Math.Min(high, Math.Max(level - PondFreeboard, _h[idx]));
+                        else low = Math.Max(low, Math.Min(level + PondFreeboard, _h[idx]));
+                    }
+                    held[idx] = (low, high);
+                }
             }
 
         // Each pair of neighbors (diagonals too) with an end that may move, and the most they may differ by.
@@ -576,7 +594,8 @@ public sealed class Terrain
                 int b = (i + di) * CountZ + j + dj;
                 if (!free.TryGetValue(b, out bool moveB) || !(moveA || moveB)) continue;
                 double run = di != 0 && dj != 0 ? Cell * Math.Sqrt(2) : Cell;
-                links.Add((a, b, moveA, moveB, Math.Max(TeeGround.MaxShoulder * run, Math.Abs(natural[a] - natural[b]))));
+                double steepest = held.ContainsKey(a) || held.ContainsKey(b) ? TeeGround.MaxFeatureBank : TeeGround.MaxShoulder;
+                links.Add((a, b, moveA, moveB, Math.Max(steepest * run, Math.Abs(natural[a] - natural[b]))));
             }
         }
         for (int pass = 0; pass < 400; pass++)
@@ -590,11 +609,14 @@ public sealed class Terrain
                 if (over <= 1e-3) continue;
                 worst = Math.Max(worst, over);
                 double move = Math.Sign(diff) * over * (moveA && moveB ? 0.5 : 1);
-                if (moveA) _h[a] -= (float)move;
-                if (moveB) _h[b] += (float)move;
+                if (moveA) _h[a] = Held(a, _h[a] - move);
+                if (moveB) _h[b] = Held(b, _h[b] + move);
             }
             if (worst < 0.01) break;
         }
+
+        float Held(int idx, double height) =>
+            (float)(held.TryGetValue(idx, out var within) ? Math.Min(Math.Max(height, within.Low), within.High) : height);
     }
 
     /// <summary>
