@@ -201,6 +201,17 @@ public partial class NativeScatter : Node3D
         var near = new NearGrid(holes, terrain.Area, detail.Reach);
         // Nothing stands on or right beside a tee box (the grass round a tee is mown): see TeeGround.
         var pads = course.TeePads;
+        // Nor on a building: by squares of the course, as there can be a thousand of them.
+        const double BuildingCell = 40;
+        var buildings = new Dictionary<(int, int), List<Polygon>>();
+        foreach (var b in course.Buildings)
+        {
+            var box = b.Footprint.Box.Expand(1);
+            for (int bi = (int)Math.Floor(box.Min.X / BuildingCell); bi <= (int)Math.Floor(box.Max.X / BuildingCell); bi++)
+                for (int bj = (int)Math.Floor(box.Min.Z / BuildingCell); bj <= (int)Math.Floor(box.Max.Z / BuildingCell); bj++)
+                    (buildings.TryGetValue((bi, bj), out var list) ? list : buildings[(bi, bj)] = []).Add(b.Footprint);
+        }
+        bool OnBuilding(P2 p) => buildings.TryGetValue(((int)Math.Floor(p.X / BuildingCell), (int)Math.Floor(p.Z / BuildingCell)), out var list) && list.Any(f => f.IsNear(p, 1));
 
         Color C(Rgb c) => Scenery.ColorOf(c);
         var (desertA, desertB) = look.Ground(NativeGround.Desert);
@@ -241,7 +252,7 @@ public partial class NativeScatter : Node3D
                     if (holes.Any(h => h.Tee.DistanceTo(p) <= teeGrass)) continue;
                     if (TeeGround.IsNear(pads, p, TeeGround.ScatterClearance)) continue;
                     if (trees.Contains(((int)Math.Floor(p.X), (int)Math.Floor(p.Z)))) continue;
-                    if (course.Buildings.Any(b => b.IsNear(p, 1))) continue;
+                    if (OnBuilding(p)) continue;
                     row.Add((p, i, j, pick / keep));
                 }
             });

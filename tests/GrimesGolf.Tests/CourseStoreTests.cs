@@ -218,6 +218,44 @@ public sealed class CourseStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task APublishedCourseCarriesItsBuildingsInItsManifest()
+    {
+        var pack = MakePack("test-course", 1);
+        var course = pack.Load();
+        // With a scorecard too: both ride in course.json.
+        File.WriteAllText(Path.Combine(pack.Folder, Scorecard.FileName), CardFor(course).ToJson());
+        File.WriteAllText(Path.Combine(pack.Folder, BuildingSurvey.FileName), BuildingSurveyTests.HouseBeside(course, eave: 3.1, top: 6.4));
+        var entry = Serve(pack);
+
+        string[] older = { "course.json", "map.osm", "ground.dem", "trees.csv.gz", "horizon.dem", "horizon.cover" };
+        using (var zip = new ZipArchive(new MemoryStream(_served[entry.File])))
+            Assert.All(zip.Entries, e => Assert.Contains(e.FullName, older));
+
+        await NewStore().Install(entry);
+        string installed = Path.Combine(Store, "test-course");
+        Assert.False(File.Exists(Path.Combine(installed, BuildingSurvey.FileName)));
+        var again = CoursePack.Read(installed);
+        Assert.NotEqual("", again.CardText);
+        var loaded = again.Load();
+        var house = Assert.Single(loaded.Buildings);
+        Assert.Equal(3.1, house.Eave);
+        Assert.Equal(6.4, house.Top);
+        Assert.True(house.FoundByLidar);
+        Assert.Equal(CourseFingerprint.Of(course), CourseFingerprint.Of(loaded));
+    }
+
+    [Fact]
+    public void A_buildings_file_that_cant_be_read_isnt_published()
+    {
+        var pack = MakePack("test-course", 1);
+        var course = pack.Load();
+        Assert.Null(CourseStore.ManifestForZip(pack, course));
+        File.WriteAllText(Path.Combine(pack.Folder, BuildingSurvey.FileName), "{\"format\": 1}");
+        Assert.Null(CourseStore.ManifestForZip(pack, course));
+        Assert.Empty(CoursePack.Read(pack.Folder).Load().Buildings);
+    }
+
+    [Fact]
     public void A_scorecard_the_game_wouldnt_show_isnt_published()
     {
         var pack = MakePack("test-course", 1);

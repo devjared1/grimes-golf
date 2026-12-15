@@ -48,10 +48,11 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     public Bounds Extent { get; init; }
 
     /// <summary>
-    /// Footprints of the buildings mapped in and around the course (the clubhouse, a cart barn). Scenery only: a ball
-    /// flies through them, and they're no part of the course's fingerprint.
+    /// The buildings in and around the course (the clubhouse, a cart barn, the houses along a fairway): those its map
+    /// has, and those in its <c>buildings.json</c> (<see cref="BuildingSurvey"/>), with their heights where they were
+    /// measured. Scenery only: a ball flies through them, and they're no part of the course's fingerprint.
     /// </summary>
-    public IReadOnlyList<Polygon> Buildings { get; init; } = Array.Empty<Polygon>();
+    public IReadOnlyList<CourseBuilding> Buildings { get; init; } = Array.Empty<CourseBuilding>();
 
     private readonly CourseLandmarks _landmarks = CourseLandmarks.None;
 

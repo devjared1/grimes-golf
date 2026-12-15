@@ -35,6 +35,8 @@ public static class OsmCourse
     private const double TerrainMargin = 200;
     /// <summary>How far past the course surveyed trees are kept (inside the modeled ground).</summary>
     private const double TreeMargin = 150;
+    /// <summary>How far past the course's holes and outline its buildings are kept (as its other features are: their boxes reaching into it).</summary>
+    public const double BuildingMargin = 150;
 
     private sealed record Way(long Id, List<long> Nodes, Dictionary<string, string> Tags)
     {
@@ -129,7 +131,7 @@ public static class OsmCourse
         }
         var extent = Bounds.Of(lines.SelectMany(l => l.Route));
         if (boundary.Count > 0) extent = boundary.Aggregate(extent, (e, p) => e.Union(p.Box));
-        var near = extent.Expand(150);
+        var near = extent.Expand(150);   // (BuildingMargin: buildings.json's are kept as near)
         bool Near(Polygon p) => p.Box.Max.X >= near.Min.X && p.Box.Min.X <= near.Max.X && p.Box.Max.Z >= near.Min.Z && p.Box.Min.Z <= near.Max.Z;
 
         List<Polygon> AreasWhere(Func<Dictionary<string, string>, bool> pick) =>
@@ -184,7 +186,7 @@ public static class OsmCourse
         var woods = AreasWhere(t => t.GetValueOrDefault("natural") == "wood" || t.GetValueOrDefault("landuse") == "forest");
         // Buildings (scenery only): the clubhouse and its like, not sheds too small to make out.
         var buildings = AreasWhere(t => t.GetValueOrDefault("building") is { } kind && kind != "no")
-            .Where(p => (p.Box.Max.X - p.Box.Min.X) * (p.Box.Max.Z - p.Box.Min.Z) >= 20).ToList();
+            .Where(p => (p.Box.Max.X - p.Box.Min.X) * (p.Box.Max.Z - p.Box.Min.Z) >= 20).Select(p => new CourseBuilding(p)).ToList();
 
         // Ditches and streams mapped as lines are water too, as wide as tagged.
         var waterLines = ways.Values

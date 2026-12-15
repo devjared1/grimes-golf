@@ -74,7 +74,7 @@ public class CoursePropsTests
         Course Load(string body) => OsmCourse.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"<osm>{nodes}{body}</osm>")));
         var with = Load(building);
         var without = Load("");
-        var footprint = Assert.Single(with.Buildings);
+        var footprint = Assert.Single(with.Buildings).Footprint;
         Assert.Equal(4, footprint.Points.Count);
         Assert.InRange(footprint.Box.Max.X - footprint.Box.Min.X, 20, 25);   // 0.0002 degrees of latitude
         Assert.Empty(without.Buildings);

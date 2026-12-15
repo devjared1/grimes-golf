@@ -18,7 +18,8 @@
   trees.csv.gz as they were), gets its conifers marked (CourseTool trees-kind) and its version raised, so players are
   offered the update, and is checked to load (CourseTool check); one that doesn't is put back as it was. Each course's
   fingerprint before and after, and what was done, are added to <Backup>\runs.csv. Changing a course's ground or trees
-  changes its fingerprint, so players online need the same version.
+  changes its fingerprint, so players online need the same version. A course given new trees also gets its buildings
+  again from the same survey (fetch-buildings.py; update-buildings.ps1 does only that, for every course).
 
   The lidar is cached in -Cache, a folder per survey. Only the last course's survey is kept as the run goes on, so
   courses next to each other by name (a club's two courses, Pinehurst's) read it once, and the rest is deleted at the
@@ -48,6 +49,7 @@ $Cache = [System.IO.Path]::GetFullPath($Cache)
 $python = @("python", "python3", "py") | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
 if (-not $python) { throw "Python 3 is needed (https://www.python.org/downloads/)." }
 $canopy = Join-Path $PSScriptRoot "fetch-canopy.py"
+$buildings = Join-Path $PSScriptRoot "fetch-buildings.py"
 $tool = Join-Path $PSScriptRoot "../src/GrimesGolf.CourseTool"
 $env:PYTHONIOENCODING = "utf-8"
 
@@ -63,9 +65,9 @@ if (-not $List) {
 $runs = Join-Path $Backup "runs.csv"
 
 # (Windows PowerShell turns a native program's error output into an exception under "Stop", so it's relaxed round them.)
-function Run-Python([string[]]$arguments) {
+function Run-Python([string[]]$arguments, [string]$Script = $canopy) {
     $ErrorActionPreference = "Continue"
-    $out = @(& $python -I $canopy @arguments 2>&1 | ForEach-Object { "$_" })
+    $out = @(& $python -I $Script @arguments 2>&1 | ForEach-Object { "$_" })
     [pscustomobject]@{ Ok = $LASTEXITCODE -eq 0; Lines = $out }
 }
 
@@ -170,6 +172,12 @@ foreach ($dir in $folders) {
             Write-Host "    left as it was: the game would load the same course ($($done -join '; '))"
             Log $id "unchanged" $before $after "$why; $($done -join '; '); nothing the game keeps changed"
             continue
+        }
+        # The buildings come from the same survey, while it's cached (scenery only: they change no fingerprint).
+        if ($newTrees) {
+            if (Test-Path (Join-Path $folder "buildings.json")) { Copy-Item (Join-Path $folder "buildings.json") $saved }
+            $built = Run-Python @("--course=$folder", "--cache=$Cache") -Script $buildings
+            $done += $(if ($built.Ok) { "buildings: " + ($built.Lines[-1] -replace ' -> .*$', '') } else { "buildings: failed ($($built.Lines[-1]))" })
         }
         Write-Host "    done in $([int]$clock.Elapsed.TotalSeconds) s: $($done -join '; ') (version $($entries.version))"
         Log $id "changed" $before $after (($done -join "; "))
