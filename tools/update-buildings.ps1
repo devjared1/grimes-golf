@@ -71,7 +71,7 @@ for ($i = 0; $i -lt $folders.Count; $i++) {
     $lines = @(& $python -I $script "--course=$($dir.FullName)" "--cache=$Cache" "--stats=$stats" 2>&1 | ForEach-Object { "$_" })
     $ok = $LASTEXITCODE -eq 0
     $ErrorActionPreference = "Stop"
-    $lines | Where-Object { $_ -match '^(OpenStreetMap:|Survey:|No lidar|  [0-9,]+ building returns|  the survey has|[0-9]+ OpenStreetMap buildings|No buildings|Couldn)' } |
+    $lines | Where-Object { $_ -match '^(OpenStreetMap:|Survey:|No lidar|  [0-9,]+ (building|unclassified single) returns|  the survey has|[0-9]+ OpenStreetMap buildings|No buildings|Couldn)' } |
         ForEach-Object { Write-Host "    $_" }
     $found = if ($ok -and (Test-Path $stats)) { Get-Content -Raw $stats | ConvertFrom-Json } else { $null }
     if (-not $found) { Write-Warning "    failed: $($lines | Select-Object -Last 1)" }

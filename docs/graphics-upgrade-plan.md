@@ -257,7 +257,7 @@ surface in Wet weather.
    - **Benches and ball washers** at tees, placed beside the tee box away from the line of play.
    - **A clubhouse and a cart barn**, placed from OSM building footprints where mapped (`building=*` inside or beside the
      course outline). Extrude each footprint to a sensible height with a roof, giving a generic clubhouse look. Keep
-     them simple and out of play; buildings are scenery only.
+     them simple. (They were scenery only at first; a ball comes off them now, see development.md.)
    - **Optional:** trash cans, a water cooler, a starter's hut, cart path signs.
 
    Every prop sits outside the line of play and must not change physics. If one must block a ball, that is a rules

@@ -316,7 +316,9 @@ its `height` / `building:levels` tags, and the buildings the lidar finds that Op
 the fairways), outlined as rectangles or notched rectangles (a big piece is first cut along the valleys
 between its roofs, at gaps and at narrow necks, so a row of houses the lidar joins comes out as its houses). The survey is the one the course's
 trees came from; whether it has any building returns is asked of its octree's top levels first (300,000 points spread
-over the survey), and a survey without (most of them) isn't read further. The notes at the top of the script say how the heights are chosen.
+over the survey). In a survey without (most of them) the mapped footprints are measured from the unclassified single
+returns instead, where those look like a roof (they cover the footprint and lie in planes), and no others are looked
+for; `--unclassified` measures any survey that way, to check it against its class 6. The notes at the top of the script say how the heights are chosen.
 
 ```bash
 python tools/fetch-buildings.py --course=courses/bay-hill-golf-club
