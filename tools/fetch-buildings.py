@@ -88,13 +88,15 @@ STOREY = 3.0
 # comes down to the eaves; between a house's own wings it stays up at the ridge. It's also cut at gaps in the returns and
 # at narrow necks. What's left falls into parts: each with SPLIT_SEED or more square world units to start from, and
 # SPLIT_PART once it has taken the cells nearest it, is a building.
+# Checked by finding the mapped houses of three courses as if they weren't mapped: at Bay Hill (1,773 of them) 211 were
+# in pieces holding two or more before, 23 after, and 42 are cut in two; at Medinah (829) 29, 6 and 41.
 SPLIT_AREA = 300.0
 SPLIT_REACH = 6
 SPLIT_RISE = 0.8
 SPLIT_LOW = 0.35
 SPLIT_LOW_MOST = 1.0
-SPLIT_SEED = 12.0
-SPLIT_PART = 60.0
+SPLIT_SEED = 25.0
+SPLIT_PART = 100.0
 MIN_CLASSIFIED = 200   # fewer building returns than this over the course, and the survey has no buildings classified
 MIN_SAMPLED = 12       # nor if its octree's upper levels (a sixteenth of the points) have fewer than this
 # A survey with no building return among this many points sampled evenly over all of it has none classified. All 39
