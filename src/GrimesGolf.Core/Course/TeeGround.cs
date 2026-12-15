@@ -45,6 +45,21 @@ public static class TeeGround
     public const double MaxBank = 0.33;
 
     /// <summary>
+    /// Steepest bank the leveling may make round a tee (rise per wu) where the hill wasn't as steep already: a steeper
+    /// one is spread over more ground (<see cref="Terrain.LevelTees"/>).
+    /// </summary>
+    public const double MaxShoulder = 0.6;
+
+    /// <summary>The same where the bank meets sand or a pond, which keep their own shape up to this.</summary>
+    public const double MaxFeatureBank = 0.85;
+
+    /// <summary>How far past a pad's level ground such a bank may be spread (wu).</summary>
+    public const double EaseReach = 36;
+
+    /// <summary>The most a pad's level is moved toward a green, bunker or pond too close to it for a bank (wu).</summary>
+    public const double MaxShift = 2.5;
+
+    /// <summary>
     /// Greens, bunkers and water keep their own shape: the leveling fades out over this many wu before reaching them
     /// (a tee beside a pond is part of the hole's design, and the pond's level is left alone).
     /// </summary>
@@ -150,9 +165,15 @@ public static class TeeGround
         });
         // Where a surveyed line gives the shore (Sea.Line), it is drawn back smoothly instead: never nearer a pad than
         // the clearance plus the little way inland the sheet still reaches (SeaSheet.ReachFor).
-        var near = box.Expand(SeaSheet.LandReach);
-        return cleared.KeptBack((p, weight) => near.Contains(p) ? DistanceTo(pads, p) - SeaClearance - SeaSheet.ReachFor(weight) : double.PositiveInfinity,
-            -(SeaClearance + SeaSheet.LandReach + 1));
+        // (Further out that lets go smoothly, long before the pads are too far off to ask about: where it stopped short,
+        // the distance from the shore jumped, and the water's color and surf with it, along a ruled line out at sea.)
+        var near = box.Expand(200);
+        return cleared.KeptBack((p, weight) =>
+        {
+            if (!near.Contains(p)) return double.PositiveInfinity;
+            double most = DistanceTo(pads, p) - SeaClearance - SeaSheet.ReachFor(weight), past = Math.Max(most - 20, 0);
+            return most + past * past / 20;
+        }, -(SeaClearance + SeaSheet.LandReach + 1));
     }
 
     /// <summary>

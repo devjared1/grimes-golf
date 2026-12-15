@@ -305,7 +305,8 @@ public static class OsmCourse
         // Every tee is built level (see TeeGround), with the ground eased in round it; greens, sand and ponds keep their shape.
         var teePads = TeeGround.Pads(holes);
         // (Of the water, only ponds that lie level: a creek or a ditch is drawn on the ground, and moves with it.)
-        if (levelTees) terrain?.LevelTees(teePads, greens.Cast<Shape>().Concat(bunkers).Concat(allWater.Where(w => terrain.WaterLevel(w) != null)).ToList());
+        if (levelTees) terrain?.LevelTees(teePads, greens.Cast<Shape>().Concat(bunkers).Concat(allWater.Where(w => terrain.WaterLevel(w) != null)).ToList(),
+            new HashSet<Shape>(greens, ReferenceEqualityComparer.Instance));
 
         // Surveyed trees, in the same frame; those far outside the course can't be seen from it.
         List<CourseTree>? trees = null;

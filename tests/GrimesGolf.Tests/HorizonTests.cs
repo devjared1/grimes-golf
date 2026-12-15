@@ -11,7 +11,7 @@ public sealed class HorizonTests : IDisposable
     /// Deer Run as it plays (see <see cref="CourseFingerprint"/>). Scenery must never change this: PCs compare it before an online round.
     /// (It changed from fd5b40dbeac9e662 when tees were built level: that changes the ground played on.)
     /// </summary>
-    internal const string DeerRunFingerprint = "fe171ae241ecc502";
+    internal const string DeerRunFingerprint = "e29403f370f9a8ef";
 
     private static CoursePack DeerRun => CourseLibrary.All.Single(e => e.Pack.Id == "deer-run").Pack;
 

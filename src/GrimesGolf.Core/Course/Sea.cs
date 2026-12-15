@@ -36,6 +36,13 @@ public sealed class Sea
     /// <summary>Where a step in the bed (see <see cref="Bed"/>) starts and ends, as distance from the shore (wu).</summary>
     public const double StepFrom = -15, StepTo = 25;
 
+    /// <summary>
+    /// A patch of land out in the water no bigger than this (cover cells, about a hectare) and nowhere more than
+    /// <see cref="IsletHeight"/> above it (wu) isn't there: a reef, a moored ship or a whitecap the cover took for land.
+    /// </summary>
+    private const int IsletCells = 12;
+    private const double IsletHeight = 1;
+
     /// <summary>How far round a point <see cref="OpenAt"/> looks for water (cover cells each way).</summary>
     private const int OpenReach = 40;
 
@@ -69,9 +76,15 @@ public sealed class Sea
     /// (this sea if none is given): the land cover's own, where this one's has been drawn again from something the line
     /// knows better than (<see cref="SeaSheet.Find"/>).
     /// </summary>
+    /// <remarks>
+    /// Past the line's grid, the distance from the shore is then <paramref name="cover"/>'s, the one the grid eases into
+    /// at its edge (the cells stay this sea's): this sea's own may have been drawn again near the course, which moves
+    /// the distance far out too, and the drawn sea showed a straight seam in its colour and swell along the grid's edge.
+    /// Nothing that plays reads the distance there (the grid covers the course's ground and a wide margin round it).
+    /// </remarks>
     public Sea WithShoreline(Shoreline line, GeoFrame frame, Bounds area, Sea? cover = null) =>
         ShoreField.Build(line, cover ?? this, frame, area) is { } field
-            ? new Sea(Width, Height, West, South, East, North, _sea, _cell, Level, _shore, _open, field)
+            ? new Sea(Width, Height, West, South, East, North, _sea, _cell, Level, (cover ?? this)._shore, _open, field)
             : this;
 
     /// <summary>
@@ -95,7 +108,8 @@ public sealed class Sea
                 if (isSea(North - (y + 0.5) * (North - South) / Height, West + (x + 0.5) * (East - West) / Width) is { } known)
                     sea[y * Width + x] = known;
         var redrawn = new Sea(Width, Height, West, South, East, North, sea, _cell, Level);
-        return Line == null ? redrawn : new Sea(Width, Height, West, South, East, North, sea, _cell, Level, redrawn._shore, redrawn._open, Line);
+        // (With a line, the distance past its grid stays the one the grid eases into: see WithShoreline.)
+        return Line == null ? redrawn : new Sea(Width, Height, West, South, East, North, sea, _cell, Level, _shore, redrawn._open, Line);
     }
 
     public int Width { get; }
@@ -275,6 +289,35 @@ public sealed class Sea
             if (x < w - 1) Visit(k + 1);
             if (y > 0) Visit(k - w);
             if (y < h - 1) Visit(k + w);
+        }
+
+        // Land that isn't there: the surf broke in a ring round each, with nothing drawn in the middle.
+        var looked = new bool[n];
+        var patch = new List<int>();
+        for (int start = 0; start < n; start++)
+        {
+            if (sea[start] || looked[start]) continue;
+            patch.Clear();
+            patch.Add(start);
+            looked[start] = true;
+            bool stays = false;
+            for (int at = 0; at < patch.Count; at++)
+            {
+                int k = patch[at], x = k % w, y = k / w;
+                if (x == 0 || y == 0 || x == w - 1 || y == h - 1) stays = true;
+                else if (patch.Count <= IsletCells && horizon.Heights.At(Lat(y), Lon(x)) > seaLevel + IsletHeight) stays = true;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= h) continue;
+                        int to = (y + dy) * w + x + dx;
+                        if (sea[to] || looked[to]) continue;
+                        looked[to] = true;
+                        patch.Add(to);
+                    }
+            }
+            if (!stays && patch.Count <= IsletCells)
+                foreach (int k in patch) sea[k] = true;
         }
 
         return new Sea(w, h, cover.West, cover.South, cover.East, cover.North, sea, cell, seaLevel);

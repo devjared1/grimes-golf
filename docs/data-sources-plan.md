@@ -141,11 +141,27 @@ the sea test (`SceneryInPlayTests`) covers a shoreline-cut sea.
   whose landmarks change their trees and so make the standing trees part of it.
 - Checked by eye since: Kiawah 18 again, Pebble Beach 7 and 18 (made locally for the check, not published), Seminole
   14, Whistling Straits 7, Bandon Dunes 4, Monterey Peninsula Shore 9, Maidstone 15, Mauna Lani 10, Kiva Dunes 2. The
-  shore follows the coast on all of them. Left as notes: the beach above the water is drawn as the course's rough (the
+  shore follows the coast on all of them. Noted then, and since fixed (below): the beach above the water is drawn as the course's rough (the
   modeled ground has no sand color for a beach); seen from high above, the surf's foam breaks into squares (the
   noise it's cut from is too fine to draw from there); offshore, some courses show a straight seam in the water's
   color (Whistling Straits, Seminole, as at Mauna Kea); and where there's no survey, the planted woods run right up
   to the beach on bluffs that are grass and gorse (Bandon).
+- **Those notes, and the lakes** (December 2026):
+  - **Inland lakes and rivers: done.** `CourseTool shore` falls back to OpenStreetMap's water areas (`--source=water`)
+    where neither CUSP nor the coastline has a line. Of the 80 courses with a lake or river for a sea, 32 got a line;
+    the rest have none mapped near enough and keep the cover's shore (none of them loses in-bounds ground to it).
+    A lake's sheet lies 0.2 wu above the survey's water, not 0.5, with no tide, beach or surf. Seven courses lost
+    ground in bounds. Most of their wet area is the lake itself, inside the mapped boundary; the dry ground lost went
+    from 19,712 to 2,640 m2, and the water inland of the shore from 54,080 to 8,768 m2. Victoria National has no sea: its
+    water was a pond's sheet, fixed under D4.
+  - **Beach sand: done.** The low, gentle sand between a surveyed coast and the dunes (`SeaSheet.IsBeach`) is drawn as
+    sand and plays as waste. Its edge is a little stepped from straight above (Mauna Kea).
+  - **Foam from high above: done.** The noise softens into its average before it is too fine to draw.
+  - **Offshore: done.** The straight seam and the squared corner of surf were the edge of the box the tees' clearance
+    was worked out in; it now lets go smoothly. The ring of surf was round a false islet (up to a dozen cover cells, nowhere over
+    1 wu above the water), now dropped. Checked at Mauna Kea, Whistling Straits and Seminole.
+  - **Planted woods on bluffs: nothing to change.** Every coastal course with a NOAA line has a tree survey now, so none
+    is planted.
 
 The lidar and the 1 m canopy:
 
@@ -298,8 +314,9 @@ model, so a lake is already flat at its water's height inside its outline; the l
     carved bed under it. Now ground-following water across a raised stretch of bank is raised to the water's level
     (not above), eased back down its course over 8 wu per wu of lift (its banks with it, so they stay above it), and
     the bed just inside the outline at its mouth shelves down as the carving does elsewhere, filled where the channel
-    was lower. A thin seam is left at the join; the dark faces where the raised bank meets the carved bed along the
-    rest of the shore are as before.
+    was lower. (The dark faces this left along the shore were the bed's color
+    showing above the water; since December 2026 the bed is colored only below it. A dark sliver 1 to 2 wu wide is
+    left at Medinah 17's creek mouth.)
   - **Foam on a pond at Victoria National 15:** not the sea (Victoria National has none drawn); the lake's level sheet
     ran on past the modeled ground's edge over the land around, whose coarse heights lie at about the water's level,
     so it showed there as a triangle of shallow water with shore foam. The sheet is now drawn only over the modeled
@@ -319,10 +336,8 @@ model, so a lake is already flat at its water's height inside its outline; the l
     Teton Pines, The Honors Course, The Ledgend, The Misquamicut Club, The Stanwich Club, Twin Warriors, Valhalla,
     Wade Hampton, Wissahickon, Wolf Creek); no pond's level changed. Tested in `PondLevelTests` and
     `SceneryInPlayTests`.
-  Left: where a creek drawn on the ground runs out of a pond whose water rose, the creek's end is lower than the
-  water's edge and the pond's bed shows there in a dark crescent (Medinah 17), as a dark step showed there before; a
-  pond beside a lake the land cover calls sea, newly level, shows the sea's surf over it where the sea's sheet is
-  higher (Victoria National 15); a tee pad leveled against a pond's outline can still sit below the water beside it.
+  The three things first left here (the creek's dark crescent, surf over a pond, tees below a pond) are the three fixed
+  above.
 
 ### D5. SatlasPretrain (research; last)
 

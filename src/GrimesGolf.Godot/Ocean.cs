@@ -23,12 +23,6 @@ namespace GrimesGolf.Game;
 /// </summary>
 public sealed class Ocean
 {
-    /// <summary>
-    /// How far above the sea's surveyed height the sheet lies (wu). Surveys flatten the sea to exactly its level, and
-    /// the modeled ground keeps that height where it reaches over the water: the sheet has to clear it.
-    /// </summary>
-    public const double Lift = SeaSheet.Lift;
-
     /// <summary>How far inland of the mapped shore the sheet is still drawn (wu), for low ground the survey and the land cover disagree about.</summary>
     private const float LandReach = (float)SeaSheet.LandReach;
 
@@ -71,6 +65,7 @@ public sealed class Ocean
         uniform vec4 bed;
         uniform float shelf_width;
         uniform float lift;
+        uniform float surf;   // 1 at sea, 0 on a lake the map outlines (SeaSheet.IsLake), where no swell comes in to break
         #ifdef KEEP_DRY
         // The course's built surfaces, which play as themselves and so are never under the sea (SeaSheet, Hole.LieAt),
         // in red, over the modeled ground.
@@ -150,7 +145,7 @@ public sealed class Ocean
             float wander = (texture(cloud_noise, p / 310.0).r - 0.5) * 1.3;
             float roll = shore / 29.0 + t * 0.12 + wander;
             float steep = 0.4 + 2.0 * (1.0 - smoothstep(5.0, 80.0, shore));
-            slope += seaward * (-0.4 * (6.2832 / 29.0) * sin(roll * 6.2832)) * near * open * steep * (1.0 - smoothstep(0.12, 0.4, px / 29.0));
+            slope += seaward * (-0.4 * (6.2832 / 29.0) * sin(roll * 6.2832)) * near * open * surf * steep * (1.0 - smoothstep(0.12, 0.4, px / 29.0));
             // Small waves on top of it all, blown along: two copies of a ripple map sliding over each other.
             vec2 drift = wind * t;
             vec2 small = (texture(ripples, p / 13.0 - drift * 0.055).xy - 0.5) * 0.9 + (texture(ripples, p.yx / 47.0 + drift.yx * 0.021 + 0.37).yx - 0.5) * 1.3;
@@ -175,7 +170,10 @@ public sealed class Ocean
                 #ifdef HAS_LINE
                 offshore = smoothstep(8.0, 25.0, shore);
                 #endif
-                seen += depth * max(smoothstep(0.45 * lift, 0.9 * lift, seen), offshore);
+                // (No deeper than that, though: past the modeled ground the bed the land around draws is already the
+                // shelf's (Sea.Bed), and adding the two made the water a shade deeper there than over the modeled
+                // ground's floor, along its straight edge.)
+                seen = mix(seen, max(seen, depth), max(smoothstep(0.45 * lift, 0.9 * lift, seen), offshore));
                 depth = mix(seen, depth, smoothstep(700.0, 1500.0, away));
             }
             #endif
@@ -183,8 +181,14 @@ public sealed class Ocean
             // Surf. Each line that rolls in breaks as it nears the beach and leaves white water behind it (to
             // seaward), torn into patches; and the last of it washes up and back along the waterline.
             // (The foam's holes: the clouds' noise read small, at two sizes sliding past each other, 0..1.)
+            // (Seen from far or high up, a pixel spans many of the lace's holes: the noise's small mip levels are a few
+            // texels repeated every couple of wu, which the foam's sharp cut below turns into squares. There the lace is
+            // its mean, and the cut is softened as far as the pixel's size calls for, so the foam is how much of it there is.)
+            float coarse = smoothstep(0.04, 0.16, px);
             float lace = clamp((texture(cloud_noise, p / 1.9 - drift * 0.03).r * 0.55 + texture(cloud_noise, p.yx / 0.83 + drift.yx * 0.05).r * 0.45 - 0.33) / 0.34, 0.0, 1.0);
+            lace = mix(lace, 0.5, coarse);
             float patches = clamp((texture(cloud_noise, p / 11.0 + drift * 0.004).r - 0.3) / 0.4, 0.0, 1.0);
+            patches = mix(patches, 0.5, smoothstep(1.5, 5.0, px));
             float phase = fract(roll);
             float breaking = (1.0 - smoothstep(20.0, 75.0, shore)) * smoothstep(-6.0, 3.0, shore);
             // (Thick just behind the crest, thinning to nothing a third of the way back to the next.)
@@ -194,7 +198,7 @@ public sealed class Ocean
             much = max(much, (1.0 - smoothstep(0.0, 0.12 + 0.2 * wash, depth)) * 0.9);
             // (Whitecaps far out, in a blow.)
             much = max(much, patches * 0.45 * smoothstep(12.0, 22.0, scenery_wind.z) * (1.0 - smoothstep(0.3, 1.2, px)));
-            float foam = smoothstep(1.0 - much, 1.2 - much, lace * 0.75 + patches * 0.25) * open;
+            float foam = smoothstep(1.0 - much - 0.35 * coarse, 1.2 - much + 0.35 * coarse, lace * 0.75 + patches * 0.25) * open * surf;
 
             NORMAL_MAP = normalize(vec3(-slope, 1.0)) * 0.5 + 0.5;
             vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -226,11 +230,11 @@ public sealed class Ocean
 
     private readonly Sea _sea;
     private readonly GeoFrame _frame;
-    private readonly double _datum, _surface, _step;
+    private readonly double _datum, _surface, _lift, _step;
 
-    private Ocean(Sea sea, GeoFrame frame, double datum, double surface, double step)
+    private Ocean(Sea sea, GeoFrame frame, double datum, double surface, double lift, double step)
     {
-        _sea = sea; _frame = frame; _datum = datum; _surface = surface; _step = step;
+        _sea = sea; _frame = frame; _datum = datum; _surface = surface; _lift = lift; _step = step;
     }
 
     /// <summary>
@@ -241,7 +245,7 @@ public sealed class Ocean
     /// </summary>
     public static Ocean? Find(Course course, Terrain terrain) =>
         course.Holes.Count > 0 && course.Holes[0].Sea is { } sheet && course.Frame is { } frame
-            ? new Ocean(sheet.Sea, frame, terrain.Datum, sheet.Surface, sheet.Step) : null;
+            ? new Ocean(sheet.Sea, frame, terrain.Datum, sheet.Surface, sheet.Above, sheet.Step) : null;
 
     /// <summary>
     /// The height the land around is drawn at a course point where the survey has <paramref name="surveyed"/> (both
@@ -263,7 +267,7 @@ public sealed class Ocean
     public void Build(Node3D parent, Dry? dry = null)
     {
         var sea = _sea;
-        float y = (float)(_surface + Lift);
+        float y = (float)(_surface + _lift);
         // The sea's grid in the world: north is -z and east is +x, so the map's rows run along +z and its columns along +x.
         var northWest = Scenery.ToGodot(_frame.Point(sea.North, sea.West));
         var southEast = Scenery.ToGodot(_frame.Point(sea.South, sea.East));
@@ -302,9 +306,10 @@ public sealed class Ocean
         }
         // (Where the sheet was raised above the horizon's sea to meet a beach (SeaSheet.Find), the bed is that much deeper under it.)
         double raised = Math.Max(_surface - (sea.Level - _datum), 0);
-        material.SetShaderParameter("bed", new Vector4((float)(Lift + _step + raised), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
+        material.SetShaderParameter("bed", new Vector4((float)(_lift + _step + raised), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
         material.SetShaderParameter("shelf_width", (float)Sea.ShelfWidth);
-        material.SetShaderParameter("lift", (float)Lift);
+        material.SetShaderParameter("lift", (float)_lift);
+        material.SetShaderParameter("surf", _lift == SeaSheet.LakeLift ? 0f : 1f);
 
         // Squares of the grid with sea in or beside them, and from those on the grid's edge a strip running out to
         // the horizon (outward from the grid's middle, so neighboring strips share their sides).

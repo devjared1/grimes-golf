@@ -442,6 +442,36 @@ public sealed class SceneryInPlayTests
     }
 
     [Fact]
+    public void The_sand_between_the_water_and_the_dunes_is_beach()
+    {
+        var ground = TidalBeach(1.5);
+        var sea = Cut(ground);
+        var hole = Coastal(sea);
+        Assert.True(sea.IsCoast);
+        // The sand rises from 1.5 at the line to 4 (2.5 above the water) 50 wu inland, where the flat top begins.
+        var sand = new P2(0, LineZ(0) - 25);
+        Assert.True(sea.IsBeach(sand));
+        Assert.Equal(Lie.Waste, hole.LieAt(sand));
+        Assert.False(sea.IsBeach(new P2(0, LineZ(0) - SeaSheet.BeachReach - 10)), "no beach far inland");
+        Assert.Equal(Lie.Water, hole.LieAt(new P2(0, LineZ(0) + 30)));
+        // None on top of a cliff, nor where only the land cover gives the shore.
+        Assert.False(Cut(TidalBeach(0, cliff: true)).IsBeach(sand));
+        Assert.False(SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4), Frame, ground)!.IsBeach(sand));
+    }
+
+    [Fact]
+    public void A_lake_the_map_outlines_has_no_tide_and_no_beach_and_floods_less()
+    {
+        var line = Line();
+        var outline = new Shoreline(SeaSheet.WaterSource, null, line.West, line.South, line.East, line.North, line.Lines);
+        var lake = SeaSheet.Find(Around((_, z) => z >= Shore, 0, 4, outline), Frame, TidalBeach(1.5))!;
+        Assert.True(lake.IsLake);
+        Assert.Equal(SeaSheet.LakeLift, lake.Top, 2);
+        Assert.False(lake.IsCoast);
+        Assert.False(lake.IsBeach(new P2(0, LineZ(0) - 25)));
+    }
+
+    [Fact]
     public void Only_a_beach_raises_the_water_and_never_far()
     {
         // At the foot of a cliff the line says nothing of the tide: the water stays at the survey's level.
