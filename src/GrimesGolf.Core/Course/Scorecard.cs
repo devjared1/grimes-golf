@@ -323,9 +323,12 @@ public static class ScorecardCheck
     /// another hole (ours n is the card's n + Shift, round the course: 9 on an 18-hole course is its nines swapped).
     /// <paramref name="Doubtful"/> is set when the card doesn't look like our course at all (most pars disagree, or the
     /// lengths are typically a quarter out, and no shift explains it): then the card is more likely wrong (another
-    /// course of the club, a card mixed up on OpenGolfAPI's side) than our import.
+    /// course of the club, a card mixed up on OpenGolfAPI's side) than our import. A card whose lengths fit hole by hole
+    /// is ours, whatever its pars say. <paramref name="ParsUnusable"/> is set when the card's pars can't be right by
+    /// the card's own word (see <see cref="ParsUsable"/>); they aren't compared then.
     /// </summary>
-    public sealed record Report(IReadOnlyList<HoleRow> Holes, int OurHoles, int CardHoles, int? OurPar, int? CardPar, string? BackTee, int? Shift, bool Doubtful = false)
+    public sealed record Report(IReadOnlyList<HoleRow> Holes, int OurHoles, int CardHoles, int? OurPar, int? CardPar, string? BackTee, int? Shift, bool Doubtful = false,
+        bool ParsUnusable = false)
     {
         public int ParMismatches => Holes.Count(h => h.Problems.HasFlag(Problem.Par));
         public int LengthsOff => Holes.Count(h => h.Problems.HasFlag(Problem.Length));
@@ -345,6 +348,7 @@ public static class ScorecardCheck
         var cardHoles = card.Holes.GroupBy(h => h.Number).ToDictionary(g => g.Key, g => g.First());
         int? CardYards(int number) => back != null && cardHoles.TryGetValue(number, out var h) && h.Yards.TryGetValue(back, out int y) ? y : null;
 
+        bool parsUsable = ParsUsable(ours, card);
         var rows = new List<HoleRow>();
         foreach (var o in ours)
         {
@@ -352,7 +356,7 @@ public static class ScorecardCheck
             if (c == null) { rows.Add(new HoleRow(o.Number, o.Par, null, o.Yards, null, [], null, Problem.Missing)); continue; }
             int? cy = CardYards(o.Number);
             var problems = Problem.None;
-            if (c.Par is { } cp && cp != o.Par) problems |= Problem.Par;
+            if (parsUsable && c.Par is { } cp && cp != o.Par) problems |= Problem.Par;
             if (cy is { } y && Off(o.Yards, y)) problems |= Problem.Length;
             int? fits = null;
             if (cy is { } own && Misfit(o.Yards, own) > 0.12)
@@ -360,7 +364,7 @@ public static class ScorecardCheck
                 // The card's hole this length fits best, if it fits that one far better (and its par is ours).
                 var better = ours.Select(x => x.Number).Where(n => n != o.Number)
                     .Select(n => (Number: n, Yards: CardYards(n), Par: cardHoles.TryGetValue(n, out var ch) ? ch.Par : null))
-                    .Where(x => x.Yards != null && (x.Par == null || x.Par == o.Par))
+                    .Where(x => x.Yards != null && (!parsUsable || x.Par == null || x.Par == o.Par))
                     .Select(x => (x.Number, Misfit: Misfit(o.Yards, x.Yards!.Value)))
                     .OrderBy(x => x.Misfit).FirstOrDefault();
                 if (better.Number != 0 && better.Misfit < 0.05 && better.Misfit < Misfit(o.Yards, own) / 3)
@@ -381,10 +385,27 @@ public static class ScorecardCheck
         int? shift = Shifted(ours, CardYards);
         var both = rows.Where(r => r.Par != null && r.CardPar != null).ToList();
         var misfits = rows.Where(r => r.Yards != null && r.CardYards != null).Select(r => Misfit(r.Yards!.Value, r.CardYards!.Value)).Order().ToList();
-        bool doubtful = shift == null && both.Count > 0
-            && (both.Count(r => r.Par != r.CardPar) * 2 > both.Count || (misfits.Count > 0 && misfits[misfits.Count / 2] > 0.25));
+        // (Lengths that fit hole by hole, over most of a round, don't happen by chance.)
+        bool lengthsFit = misfits.Count >= 9 && misfits.Count * 2 > ours.Count && misfits[misfits.Count / 2] < 0.05
+            && rows.Count(r => r.Problems.HasFlag(Problem.Length)) * 5 <= misfits.Count;
+        bool doubtful = shift == null && both.Count > 0 && !lengthsFit
+            && ((parsUsable && both.Count(r => r.Par != r.CardPar) * 2 > both.Count) || (misfits.Count > 0 && misfits[misfits.Count / 2] > 0.25));
         return new Report(rows.OrderBy(r => r.Number).ToList(), ours.Count, card.Holes.Count, ours.Count == 0 ? null : ours.Sum(o => o.Par), cardPar, back,
-            shift, doubtful);
+            shift, doubtful, !parsUsable);
+    }
+
+    /// <summary>
+    /// Whether the card's pars can be compared. OpenGolfAPI fills some courses' in with the same par for every hole, or
+    /// with pars that add up to far more than the par it rates the course's own tees at; neither says anything of ours.
+    /// </summary>
+    private static bool ParsUsable(IReadOnlyList<OurHole> ours, Scorecard card)
+    {
+        var numbers = ours.Select(o => o.Number).ToHashSet();
+        var pars = card.Holes.Where(h => numbers.Contains(h.Number) && h.Par != null).Select(h => h.Par!.Value).ToList();
+        if (pars.Count < 18) return true;
+        if (pars.Distinct().Count() == 1) return false;
+        var rated = card.Tees.Where(t => t.Par is >= 54 and <= 80).Select(t => t.Par!.Value).ToList();
+        return rated.Count == 0 || rated.Min(p => Math.Abs(p - pars.Sum())) <= 3;
     }
 
     /// <summary>Whether our length (yd) is off the card's: by more than <see cref="LengthYards"/> and <see cref="LengthShare"/> of it.</summary>

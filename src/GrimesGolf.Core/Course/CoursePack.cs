@@ -27,8 +27,9 @@ namespace GrimesGolf.Core.Course;
 /// The manifest's <c>scorecard</c>, as written: the copy of the course's <see cref="Scorecard"/> a published course
 /// carries (see <see cref="LoadScorecard"/>), or "".
 /// </param>
+/// <param name="FixesText">The manifest's <see cref="HoleFixes.Key"/>, as written: hand-made corrections to the holes' order and pars, or "".</param>
 public sealed partial record CoursePack(string Folder, string Id, string Name, string? Place, string Description, int Version, string SceneryList = "", string Landmarks = "",
-    int Part = 0, string Layout = "", string RegionName = "", string CardText = "")
+    int Part = 0, string Layout = "", string RegionName = "", string CardText = "", string FixesText = "")
 {
     /// <summary>
     /// The key in <c>course.json</c> a published course carries its scorecard under. Every version of the app reads the
@@ -87,8 +88,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
             string landmarks = root.TryGetProperty("landmarks", out var marks) && marks.ValueKind == JsonValueKind.Object ? marks.GetRawText() : "";
             int part = root.TryGetProperty("part", out var p) && p.TryGetInt32(out int which) && which > 0 ? which : 0;
             string card = root.TryGetProperty(CardKey, out var c) && c.ValueKind == JsonValueKind.Object ? c.GetRawText() : "";
+            string fixes = root.TryGetProperty(HoleFixes.Key, out var f) && f.ValueKind == JsonValueKind.Object ? f.GetRawText() : "";
             return new CoursePack(folder, id, name, Text("place"), Text("description") ?? "", version, string.Join(",", scenery), landmarks,
-                part, part == 0 ? "" : Text("layout") ?? $"Course {part}", Text("region") ?? "", card);
+                part, part == 0 ? "" : Text("layout") ?? $"Course {part}", Text("region") ?? "", card, fixes);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -104,7 +106,8 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     internal Course Load(bool ground, bool trees, bool shapeWater, bool levelTees = true)
     {
         using var map = File.OpenRead(Path.Combine(Folder, MapFile));
-        var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null, Part, levelTees);
+        var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null, Part, levelTees,
+            HoleFixes.Parse(FixesText));
         var region = Regions.Parse(RegionName) ?? (course.Frame is { } at
             ? Regions.Of(at.Lat0, at.Lon0, (course.Terrain?.Datum ?? 0) * Units.WorldToFeet) : Region.Southeast);
         // Where the region's unwatered ground isn't grass, it's a lie of its own on every hole; so is the floor of

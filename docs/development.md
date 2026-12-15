@@ -263,6 +263,7 @@ hole by hole:
 ```bash
 dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/anchorage-golf-course
 dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/some-course --id <OpenGolfAPI course id>
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/some-course --nearby
 dotnet run --project src/GrimesGolf.CourseTool -- scorecard --all courses --report docs/scorecard-check.md
 ```
 
@@ -274,13 +275,45 @@ dotnet run --project src/GrimesGolf.CourseTool -- scorecard --all courses --repo
   its line from its own tee, which is the back tee) against the card's longest tees, off past 30 yd and 10%; for each
   of the card's tees, its yardage and the nearest of our mapped tees' lengths; and holes probably out of order, whose
   length fits another hole of the same par on the card far better, or a course that fits the card numbered from another
-  hole (nines swapped). `--all` writes a summary with the courses whose pars disagree and the worst ones first.
+  hole (nines swapped). `--all` writes a summary with the courses whose pars disagree and the worst ones first; what's
+  below the report's "written by hand" line (the triage) is kept when it's made again.
+- **Cards that are wrong themselves.** A card's pars aren't compared when they're the same for every hole, or add up to
+  more than 3 from the par the card rates its own tees at: OpenGolfAPI has many like that. And a card whose lengths fit
+  ours hole by hole is our course's, however its pars disagree.
+- **Finding the right card.** `--nearby` checks every course on OpenGolfAPI near ours (or named like it) against our
+  holes and lists them, the best fit first, with their ids for `--id`. It saves nothing.
 - **Requests** go one at a time with a pause between, under a generic user agent, with a wait and retry on errors and
   on 429. Every answer is cached in `courses/.opengolfapi/`, and a course with a `scorecard.json` isn't asked about
   again (`--rematch` matches it again, from the cache where it can, keeping a card chosen with `--id`; `--offline`
   never asks; `--match-only` matches without fetching cards; delete the cache folder to fetch afresh). OpenGolfAPI
   allows 500 requests a day without a key; the run stops asking with a few left, and running it again the next day
   carries on where it stopped.
+
+#### Fixing the order or the par of a course's holes
+
+Where the map numbers the holes wrongly or tags a wrong par, and it can't be fixed on OpenStreetMap from here, the fix
+goes in `tools/hole-fixes/<course id>.json` (`HoleFixes.cs` in Core):
+
+```json
+{
+    "order": [10, 11, 12, 13, 14, 15, 16, 17, 18, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "par": { "2": 5 },
+    "why": "The map has the nines the other way round: ..."
+}
+```
+
+`order` gives, for each hole as played from 1, the map's number for it, and must name every hole once; `par` goes by the
+hole's number as played. `make-course.ps1` puts it in the course's `course.json` as `holeFixes` each time it makes the
+course (by hand for a course already made: add it and raise the version). Entries that can't be read are left out; a
+course never fails to load over them. Each fix adds a line to the course's import notes. (Numbers the map writes with the
+club's course in them, "16 - #2" at Pinehurst, are read without a fix.)
+
+- **Is the map or the card wrong?** The walk from each green to the next tee tells: where it's short all round as mapped
+  and long in the card's order, the map is right. Swapped nines don't change the walk, so those need another source (the
+  club's card, a tournament's holes, a write-up of a round). A par is only changed where the lengths agree and the change
+  brings the course's total to the par its tees are rated at.
+- **Older apps** pass over `holeFixes` and play the holes as mapped. Order and par are in the course's fingerprint, so
+  they can't play such a course online with an app that has the fix until they update.
 
 #### The scorecard in the game
 
@@ -289,7 +322,7 @@ slope. Our own measured lengths stay the fallback everywhere.
 
 - **Which cards.** Only one matched surely (high or medium, or chosen with `--id`), with holes, that doesn't look like
   another course (`Doubtful` in the check) and isn't numbered from another hole. `scorecard <folder>` ends with what the
-  game shows from the card, and `--all`'s summary counts them (in December 2026: 330 of the 409 cards, 192 with all
+  game shows from the card, and `--all`'s summary counts them (in December 2026: 338 of the 410 cards, 198 with all
   three of our tees fitted).
 - **Which tees.** Each of our tees (blue, white, red), from the back, takes the card's tee set whose yardages are
   typically (the median over the holes) within 8% of ours from that tee, the best fit first, a set named like ours where
@@ -304,6 +337,9 @@ slope. Our own measured lengths stay the fallback everywhere.
 - **Where it's read from.** `scorecard.json` beside the course if there is one, else the copy in the course's
   `course.json` under `scorecard` (what a downloaded course has: see below). It's worked out when first asked for
   (`Course.Card`), on the loading screen's worker thread.
+- **Tee markers** are the color the card names the tees by ("Black", "Royal Blue"; one of each for a combo such as
+  "Blue/White"), else the card's color for the set; where neither is a color ("Championship") they stay our blue, white or
+  red (`MarkerPaint` in `ShownCard.cs`). Scenery, so not in the fingerprint.
 - **Play.** None of it changes play: the holes are played from where they're mapped, and neither the file nor the copy
   in `course.json` is part of the course's fingerprint (`ScorecardTests` checks both).
 

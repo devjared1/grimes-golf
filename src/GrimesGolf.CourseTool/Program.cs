@@ -284,8 +284,12 @@ static int Split(string folder, string root, bool bumpVersion)
 
         string manifest = Path.Combine(folder, CoursePack.ManifestFile);
         var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
+        // (A course's hole fixes are for its own holes: the other parts get theirs from tools/hole-fixes, by their own ids.)
+        var fixes = json[HoleFixes.Key]?.DeepClone();
         string Write(string id, int part, int version)
         {
+            json.Remove(HoleFixes.Key);
+            if (part == 1 && fixes != null) json[HoleFixes.Key] = fixes.DeepClone();
             json["id"] = id;
             json["part"] = part;
             json["layout"] = layouts[part - 1];

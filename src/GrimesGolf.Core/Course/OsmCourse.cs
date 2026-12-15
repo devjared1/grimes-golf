@@ -58,8 +58,9 @@ public static class OsmCourse
 
     /// <param name="shapeWater">False leaves ponds as the elevation data has them (tests check the map against them).</param>
     /// <param name="levelTees">False leaves the tees as the elevation data has them (the course tool compares the two).</param>
+    /// <param name="fixes">The course's hand-made corrections to its holes' order and pars (<see cref="HoleFixes"/>), if any.</param>
     internal static Course Load(Stream osm, string? name, ElevationGrid? elevation, bool shapeWater, IReadOnlyList<TreeSurvey.Tree>? survey, int part = 0,
-                                bool levelTees = true)
+                                bool levelTees = true, HoleFixes? fixes = null)
     {
         XDocument doc;
         using (var reader = XmlReader.Create(osm, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
@@ -114,7 +115,7 @@ public static class OsmCourse
 
         var notes = new List<string>();
         var lines = holeWays.Select(w => new HoleLine(
-            w.Id, Int(w.Tag("ref")), Int(w.Tag("par")), w.Tag("name") ?? "", w.Nodes.Select(Project).ToList(),
+            w.Id, HoleNumber(w.Tag("ref")), Int(w.Tag("par")), w.Tag("name") ?? "", w.Nodes.Select(Project).ToList(),
             w.Tag("golf:course:name") ?? w.Tag("golf:course") ?? w.Tag("course") ?? "")).ToList();
 
         var boundary = outlines.Select(a => Poly(a.Ring)).Where(p => p.Points.Count >= 3).ToList();
@@ -229,6 +230,8 @@ public static class OsmCourse
 
         lines = WithoutSecondCourse(lines, notes);
         var numbered = Renumber(lines, notes);
+        // (Where the map's numbers or pars are known to be wrong: course.json's holeFixes.)
+        if (fixes != null) numbered = fixes.Apply(numbered, l => l.Par, (l, par) => l with { Par = par }, notes);
 
         if (boundary.Count == 0)
         {
@@ -518,6 +521,13 @@ public static class OsmCourse
         notes.Add($"Left out {lines.Count - kept.Count} hole lines with the same numbers as this course's (a second course inside its outline).");
         return kept;
     }
+
+    /// <summary>
+    /// A hole line's number: its ref, or the hole in front of a ref that says the club's course as well ("16 - #2" is
+    /// the 16th of Pinehurst's No. 2; the other courses' lines are left out by the outline).
+    /// </summary>
+    private static int? HoleNumber(string? tag) =>
+        Int(tag) ?? (tag != null && System.Text.RegularExpressions.Regex.Match(tag, @"^\s*(\d{1,2})\s*-\s*#\s*\d+\s*$") is { Success: true } m ? Int(m.Groups[1].Value) : null);
 
     private static List<(int Number, HoleLine Line)> Renumber(List<HoleLine> lines, List<string> notes)
     {
