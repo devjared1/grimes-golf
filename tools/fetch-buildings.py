@@ -24,8 +24,8 @@ How it works
    wings).
 
 A survey with no class 6 classified finds no building of its own; the OpenStreetMap ones are still written. Whether it
-has any is asked of its octree's root node first (an even sample of the whole survey, one small file): with none there,
-nothing more of it is read, which takes a course's run from a minute to a few seconds.
+has any is asked of its octree's top levels first (an even sample of the whole survey, a few megabytes, and the answer
+is remembered beside the survey index): with none there, nothing more of it is read.
 
 Output: ``buildings.json``: ``{"format": 1, "lidar": <where the heights came from>, "credit": <NOAA's courtesy credit,
 or "">, "buildings": [{"from": "osm" | "lidar", "outline": "lat,lon lat,lon ...", "eave": <wu>, "top": <wu>,
@@ -82,17 +82,25 @@ NOTCH_EMPTY = 0.12  # a corner of that rectangle this empty (or emptier) is cut 
 NOTCH_SIDE = 3      # cells: no narrower than this
 NOTCH_AREA, NOTCH_SHARE = 16.0, 0.1   # and no smaller than this, nor this share of the rectangle
 STOREY = 3.0
-# Several buildings the lidar joins into one piece (houses whose roofs nearly touch, a row of them through the trees
-# between): a piece bigger than SPLIT_AREA is cut where its roof steps up or down by SPLIT_STEP or more from one cell to
-# the next (a wall between two roofs), and at necks: what's left after taking SPLIT_NECK cells off all round falls
-# into parts. Each part of at least SPLIT_SEED square world units is a building, and takes the cells nearest it.
+# Several buildings the lidar joins into one piece (houses whose eaves nearly touch): a piece of SPLIT_AREA or more is
+# cut along the valleys between its roofs: cells lower than SPLIT_LOW of the way (SPLIT_LOW_MOST at most) from the lowest
+# to the highest roof within SPLIT_REACH cells, where those differ by SPLIT_RISE or more. Between two houses the roof
+# comes down to the eaves; between a house's own wings it stays up at the ridge. It's also cut at gaps in the returns and
+# at narrow necks. What's left falls into parts: each with SPLIT_SEED or more square world units to start from, and
+# SPLIT_PART once it has taken the cells nearest it, is a building.
 SPLIT_AREA = 300.0
-SPLIT_STEP = 1.5
-SPLIT_NECK = 2
-SPLIT_SEED = 30.0
+SPLIT_REACH = 6
+SPLIT_RISE = 0.8
+SPLIT_LOW = 0.35
+SPLIT_LOW_MOST = 1.0
+SPLIT_SEED = 12.0
+SPLIT_PART = 60.0
 MIN_CLASSIFIED = 200   # fewer building returns than this over the course, and the survey has no buildings classified
 MIN_SAMPLED = 12       # nor if its octree's upper levels (a sixteenth of the points) have fewer than this
-ROOT_SAMPLE = 2000     # a root node with at least this many points and no building returns: the survey has none
+# A survey with no building return among this many points sampled evenly over all of it has none classified. All 39
+# surveys with buildings the courses use have 110 or more in such a sample (the octree's top 3 to 5 levels); the root
+# node alone isn't enough (St. Johns County's has none in 8,539 points, and 4,502 in the top 525,000).
+SURVEY_SAMPLE = 300000
 
 
 # ---- OpenStreetMap ---------------------------------------------------------------------------
@@ -430,23 +438,48 @@ def survey_of_trees(trees_path):
     return None
 
 
-def root_has_buildings(survey, cache):
+def survey_has_buildings(survey, cache, index_cache):
     """
-    Whether the survey has building returns (class 6) classified, from its octree's root node: an even sample of the
-    whole survey, a few tens of thousands of points in one small file. None if that can't say (too few points, or it
-    can't be read). A survey that classifies buildings has 1 to 5% of its points in class 6, so a root node of
-    ROOT_SAMPLE points or more without one has none (Orange County's has 124 in 13,153; Anchorage's 0 in 24,931).
+    Whether the survey has building returns (class 6) classified, from its octree's top levels: an even sample of the
+    whole survey (see SURVEY_SAMPLE). None if that can't say (too few points near the top, or they can't be read). The
+    answer is kept in `index_cache` for the next course of the survey.
     """
+    known_path = os.path.join(index_cache, "buildings-classified.json")
+    try:
+        with open(known_path, encoding="utf-8") as f:
+            known = json.load(f)
+    except (OSError, ValueError):
+        known = {}
+    if survey.name in known:
+        return known[survey.name]
+    found = None
     try:
         import laspy
-        path = canopy.download_nodes(survey, [("0-0-0-0", 0, 0, 1.0)], cache)[0]
-        cls = np.asarray(laspy.read(path).classification)
+        nodes = json.loads(canopy.get(f"{survey.root}/ept-hierarchy/0-0-0-0.json"))
+        sampled = 0
+        for depth in range(6):
+            level = [(k, depth, count, 1.0) for k, count in nodes.items() if count > 0 and int(k.split("-")[0]) == depth]
+            if not level or len(level) > 150:
+                break
+            for path in canopy.download_nodes(survey, level, cache):
+                classes = np.asarray(laspy.read(path).classification)
+                sampled += classes.size
+                if (classes == 6).any():
+                    found = True
+                    break
+            if found or sampled >= SURVEY_SAMPLE:
+                found = bool(found)
+                break
     except Exception as ex:
-        log(f"  couldn't read the survey's root node ({ex})")
+        log(f"  couldn't sample the survey ({ex})")
         return None
-    if cls.size < ROOT_SAMPLE:
-        return None
-    return bool((cls == 6).any())
+    if found is not None:
+        known[survey.name] = found
+        os.makedirs(index_cache, exist_ok=True)
+        with open(known_path + ".part", "w", encoding="utf-8") as f:
+            json.dump(known, f, indent=1, sort_keys=True)
+        os.replace(known_path + ".part", known_path)
+    return found
 
 
 def summarize(job):
@@ -591,44 +624,62 @@ def perimeter(ring):
     return float(np.sum(np.hypot(*(np.roll(ring, -1, axis=0) - ring).T)))
 
 
+def around(z, steps, largest):
+    """The highest (or lowest) value within `steps` cells of each cell, NaN left out (NaN where there's none)."""
+    out = np.where(np.isnan(z), -np.inf if largest else np.inf, z)
+    pick = np.maximum if largest else np.minimum
+    for axis in (0, 1):
+        line = out.copy()
+        for k in range(1, steps + 1):
+            line = pick(line, pick(np.roll(out, k, axis=axis), np.roll(out, -k, axis=axis)))   # (the caller pads)
+        out = line
+    return np.where(np.isfinite(out), out, np.nan)
+
+
 def split_piece(piece, roof):
     """
     The buildings in a piece of cells (a bool grid, with the roof's height in each cell, NaN where it has no return):
-    the piece itself, or the parts it falls into where its roof steps (a wall between two roofs) and at its necks (see
+    the piece itself, or the parts it falls into along the valleys between roofs, the gaps and the necks (see
     SPLIT_AREA). Each part is a bool grid the size of the piece.
     """
     if piece.sum() * CELL * CELL < SPLIT_AREA:
         return [piece]
-    pad = SPLIT_NECK + 1
+    pad = SPLIT_REACH + 1
     p = np.pad(piece, pad)
     z = np.pad(np.where(piece, roof, np.nan), pad, constant_values=np.nan)
-    # A cell beside one whose roof is SPLIT_STEP higher or lower: a wall between two roofs. (NaN compares as no step.)
-    step = np.zeros(p.shape, bool)
+    gap = np.isnan(z) & p
+    # (A lone cell without a return is a sparse spot in a roof; two or more in a row are a gap between two.)
+    beside = sum(np.roll(gap, (dy, dx), axis=(0, 1)).astype(int) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+    gap &= beside >= 2
+    lowest, highest = around(z, SPLIT_REACH, False), around(z, SPLIT_REACH, True)
+    rise = highest - lowest
     with np.errstate(invalid="ignore"):
-        for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
-            big = np.abs(z - np.roll(z, (dy, dx), axis=(0, 1))) >= SPLIT_STEP   # (the padding's NaN wraps round)
-            step |= big | np.roll(big, (-dy, -dx), axis=(0, 1))
-    core = shrink(p, SPLIT_NECK) & ~step
+        valley = (rise >= SPLIT_RISE) & (z < lowest + np.minimum(SPLIT_LOW * rise, SPLIT_LOW_MOST))
+    core = shrink(shrink(p, 1) & ~valley & ~gap, 1)
     labels, count = label(core)
     if count < 2:
         return [piece]
     sizes = np.bincount(labels.ravel(), minlength=count + 1)
     seeds = [k for k in range(1, count + 1) if sizes[k] * CELL * CELL >= SPLIT_SEED]
-    if len(seeds) < 2:
-        return [piece]
-    # Each cell of the piece to the part nearest it through the piece (grown from the parts a cell at a time).
-    owner = np.where(np.isin(labels, seeds), labels, 0)
-    while True:
-        grown = owner.copy()
-        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
-            moved = np.roll(owner, shift, axis=axis)
-            take = p & (grown == 0) & (moved > 0)
-            grown[take] = moved[take]
-        if np.array_equal(grown, owner):
-            break
-        owner = grown
-    owner = owner[pad:-pad, pad:-pad]
-    return [owner == k for k in seeds if (owner == k).any()]
+    while len(seeds) >= 2:
+        # Each cell of the piece to the part nearest it through the piece (grown from the parts a cell at a time).
+        owner = np.where(np.isin(labels, seeds), labels, 0)
+        while True:
+            grown = owner.copy()
+            for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                moved = np.roll(owner, shift, axis=axis)
+                take = p & (grown == 0) & (moved > 0)
+                grown[take] = moved[take]
+            if np.array_equal(grown, owner):
+                break
+            owner = grown
+        areas = np.bincount(owner.ravel(), minlength=count + 1)
+        least = min(seeds, key=lambda k: areas[k])
+        if areas[least] * CELL * CELL >= SPLIT_PART:
+            owner = owner[pad:-pad, pad:-pad]
+            return [owner == k for k in seeds]
+        seeds.remove(least)   # (too small for a building: a porch, a dormer; its cells go to what's beside it)
+    return [piece]
 
 
 def piece_outline(piece):
@@ -773,9 +824,9 @@ def run(course, args):
     survey_name = survey.name if survey is not None else ""
     if survey is not None:
         log(f"Survey: {survey.describe()}")
-        # (Most surveys have no buildings classified: the root node says so without reading the rest.)
-        if root_has_buildings(survey, os.path.join(args.cache, survey.name)) is False:
-            log("  the survey has no buildings classified (none in its root node), so no heights or buildings of its own")
+        # (Most surveys have no buildings classified: their top levels say so without reading the rest.)
+        if survey_has_buildings(survey, os.path.join(args.cache, survey.name), args.index_cache) is False:
+            log("  the survey has no buildings classified, so no heights or buildings of its own")
             survey = None
     if survey is not None:
         # (Only the part of the box near the course is read, with room for a building that reaches out of it.)

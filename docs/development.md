@@ -313,10 +313,10 @@ slope. Our own measured lengths stay the fallback everywhere.
 `map.osm` keeps only the golf features, so the rest come from the Overpass API, cached for a month in the lidar index
 cache), each with its eave and top measured from the lidar's building returns (class 6) where it has them, else from
 its `height` / `building:levels` tags, and the buildings the lidar finds that OpenStreetMap doesn't have (houses along
-the fairways), outlined as rectangles or notched rectangles (a big piece is first cut where its roof steps up or down
-and at narrow necks, so a row of houses the lidar joins comes out as its houses). The survey is the one the course's
-trees came from; whether it has any building returns is asked of its octree's root node first, and a survey without
-(most of them) isn't read further. The notes at the top of the script say how the heights are chosen.
+the fairways), outlined as rectangles or notched rectangles (a big piece is first cut along the valleys
+between its roofs, at gaps and at narrow necks, so a row of houses the lidar joins comes out as its houses). The survey is the one the course's
+trees came from; whether it has any building returns is asked of its octree's top levels first (300,000 points spread
+over the survey), and a survey without (most of them) isn't read further. The notes at the top of the script say how the heights are chosen.
 
 ```bash
 python tools/fetch-buildings.py --course=courses/bay-hill-golf-club
