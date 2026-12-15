@@ -14,7 +14,7 @@ static class Scorecards
     public static int Run(string[] args)
     {
         string? id = null, report = null, target = null;
-        bool all = false, rematch = false, offline = false, matchOnly = false;
+        bool all = false, rematch = false, offline = false, matchOnly = false, nearby = false;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -23,6 +23,7 @@ static class Scorecards
                 case "--rematch": rematch = true; break;
                 case "--offline": offline = true; break;
                 case "--match-only": matchOnly = true; break;
+                case "--nearby": nearby = true; break;
                 case "--id" when i + 1 < args.Length: id = args[++i]; break;
                 case "--report" when i + 1 < args.Length: report = args[++i]; break;
                 default:
@@ -31,10 +32,12 @@ static class Scorecards
                     break;
             }
         }
-        if (target == null || (all && id != null)) return Usage();
+        if (target == null || (all && (id != null || nearby))) return Usage();
         string root = all ? target : Path.GetDirectoryName(Path.GetFullPath(target))!;
         var api = new OpenGolfApi(Path.Combine(root, ".opengolfapi"), offline);
         var lists = BucketList.Read(Path.Combine(root, "bucket-list.csv"));
+
+        if (nearby) return Nearby(target, api, lists);
 
         if (!all)
         {
@@ -70,7 +73,7 @@ static class Scorecards
 
     static int Usage()
     {
-        Console.Error.WriteLine("Usage: scorecard <course folder> [--id <OpenGolfAPI id>] [--rematch] [--offline] [--match-only] [--report <file.md>]  |  scorecard --all <folder of courses> [--rematch] [--offline] [--match-only] [--report <file.md>]");
+        Console.Error.WriteLine("Usage: scorecard <course folder> [--id <OpenGolfAPI id>] [--rematch] [--offline] [--match-only] [--nearby] [--report <file.md>]  |  scorecard --all <folder of courses> [--rematch] [--offline] [--match-only] [--report <file.md>]");
         return 2;
     }
 
@@ -163,6 +166,45 @@ static class Scorecards
         }
     }
 
+    /// <summary>
+    /// Every course on OpenGolfAPI near ours (or named like it), checked against our holes, the best fit first: for
+    /// finding the right card by hand (then <c>--id</c>). Nothing is saved but the answers, in the cache.
+    /// </summary>
+    static int Nearby(string folder, OpenGolfApi api, Dictionary<string, string> lists)
+    {
+        var pack = CoursePack.Read(folder);
+        var course = pack.Load(ground: false, trees: false, shapeWater: false);
+        if (course.Frame is not { } frame) { Console.Error.WriteLine($"{pack.Id}: has no place on the map to match by"); return 1; }
+        var names = new List<string> { pack.Name, pack.Title, $"{pack.Name} {pack.Layout}" };
+        if (lists.TryGetValue(pack.Id, out var listed)) names.Add(listed);
+        var measured = ScorecardCheck.Measure(course);
+        try
+        {
+            var near = Candidates(api, CoursePlace.StateCode(pack.Place), frame.Lat0, frame.Lon0)
+                .Select(c => (Course: c, Km: ScorecardMatch.DistanceKm(frame.Lat0, frame.Lon0, c.Lat, c.Lng), Name: names.Max(n => ScorecardMatch.NameScore(n, c.Name))))
+                .Where(c => c.Km <= 3 || (c.Km <= ScorecardMatch.ReachKm && c.Name >= 0.5))
+                .OrderByDescending(c => c.Name - c.Km * 0.05).Take(10).ToList();
+            var fits = new List<(string Line, double Order)>();
+            foreach (var (c, km, name) in near)
+            {
+                var card = Fetch(api, c.Id, new ScorecardMatchInfo(MatchConfidence.Low, name, km, "nearby"));
+                var check = ScorecardCheck.Compare(measured, card);
+                string line = $"  {c.Id}  \"{c.Name}\", {c.City}  name {name:0.00}, {km:0.0} km  holes {check.OurHoles}/{check.CardHoles}  par {check.OurPar}/{check.CardPar}  " +
+                    $"pars off {check.ParMismatches}, lengths off {check.LengthsOff}, out of order {check.OutOfOrder}, |difference| {check.MeanAbsDifference:0} yd" +
+                    $"{(check.Shift is { } s ? $", numbered {s} holes out" : "")}{(check.Doubtful ? ", doubtful" : "")}{(ShownCard.For(card with { Match = card.Match! with { Confidence = MatchConfidence.Given } }, course) is { } shown ? $", would show {shown.Tees.Count} tees" : "")}";
+                fits.Add((line, check.Compared == 0 ? double.MaxValue : check.MeanAbsDifference!.Value + 20 * check.ParMismatches));
+            }
+            Console.WriteLine($"{pack.Id}: \"{pack.Title}\", {pack.Place}: {near.Count} courses near or named like it ({api.Requests} requests)");
+            foreach (var f in fits.OrderBy(f => f.Order)) Console.WriteLine(f.Line);
+            return 0;
+        }
+        catch (Exception ex) when (ex is QuotaException or InvalidDataException or IOException or HttpRequestException or TaskCanceledException)
+        {
+            Console.Error.WriteLine($"{pack.Id}: {ex.Message}");
+            return 1;
+        }
+    }
+
     /// <summary>Our course's best match on OpenGolfAPI, by its names (course.json's, its layout's, the list it was made from) and the middle of its map.</summary>
     static ScorecardMatch.Result? Match(CoursePack pack, Course course, GeoFrame frame, OpenGolfApi api, Dictionary<string, string> lists)
     {
@@ -214,7 +256,7 @@ static class Scorecards
         var m = r.Card.Match;
         string how = m == null ? "" : m.Confidence == MatchConfidence.Given ? " (id given)" : $" ({m.Confidence.ToString().ToLowerInvariant()}: name {m.NameScore:0.00}, {m.DistanceKm:0.0} km)";
         Console.WriteLine($"{r.Id}: \"{r.Card.Name}\", {r.Card.City}, {r.Card.State}{how}  holes {c.OurHoles}/{c.CardHoles}  par {c.OurPar}/{c.CardPar}  " +
-            $"pars off {c.ParMismatches}, lengths off {c.LengthsOff}, out of order {c.OutOfOrder}{(c.Shift is { } s ? $", numbered {s} holes out" : "")}{(c.Doubtful ? ", card doubtful" : "")}" +
+            $"pars off {c.ParMismatches}, lengths off {c.LengthsOff}, out of order {c.OutOfOrder}{(c.Shift is { } s ? $", numbered {s} holes out" : "")}{(c.Doubtful ? ", card doubtful" : "")}{(c.ParsUnusable ? ", card's pars unusable" : "")}" +
             (c.MeanDifference is { } d ? $", length vs {c.BackTee} {Signed(d)} yd a hole" : ""));
         if (!detail) return;
         Console.WriteLine($"  Card: {Scorecard.OpenGolfApi} {r.Card.SourceId}, fetched {r.Card.Fetched}; {r.Card.Credit}");
@@ -263,6 +305,7 @@ static class Scorecards
         var doubtful = holed.Where(r => r.Check!.Doubtful).ToList();
         sb.AppendLine($"- Cards that don't look like our course at all (most pars disagree, or lengths a quarter out; left out of what follows): {doubtful.Count}");
         var withHoles = holed.Where(r => !r.Check!.Doubtful).ToList();
+        sb.AppendLine($"- Cards whose pars can't be right (the same for every hole, or far from the par its own tees are rated at), so only lengths are checked: {withHoles.Count(r => r.Check!.ParsUnusable)}");
         var parOff = withHoles.Where(r => r.Check!.ParMismatches > 0).ToList();
         sb.AppendLine($"- Disagree on par on at least one hole: {parOff.Count} ({parOff.Sum(r => r.Check!.ParMismatches)} holes)");
         sb.AppendLine($"- With holes probably out of order: {withHoles.Count(r => r.Check!.OutOfOrder > 0 || r.Check.Shift != null)}");

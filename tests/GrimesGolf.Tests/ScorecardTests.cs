@@ -194,6 +194,45 @@ public sealed class ScorecardTests
         Assert.False(ScorecardCheck.Compare([H(1, 4, 360), H(2, 3, 155), H(3, 5, 480)], Card()).Doubtful);
     }
 
+    /// <summary>A round of 18 holes of ours, and a card with these pars, lengths a given share of ours, its tees rated at par 72.</summary>
+    private static (List<ScorecardCheck.OurHole> Ours, Scorecard Card) Round(Func<int, int> cardPar, double lengths)
+    {
+        var ours = Enumerable.Range(1, 18).Select(n => n % 9 is 3 or 7 ? H(n, 3, 150 + 5 * n) : n % 9 is 5 or 0 ? H(n, 5, 500 + 5 * n) : H(n, 4, 350 + 5 * n)).ToList();
+        var card = new Scorecard(Scorecard.OpenGolfApi, "x", "2026-12-12T10:00:00Z", Scorecard.OpenGolfApiCredit, new ScorecardMatchInfo(MatchConfidence.High, 1, 0.2, "name and place"),
+            "Test", null, null, 0, 0, null, null, null, null, [new ScorecardTee("Blue", "blue", "Male", 72.0, 130, 72, null)],
+            ours.Select(o => new ScorecardHole(o.Number, cardPar(o.Number), null, new Dictionary<string, int> { ["blue"] = (int)(o.Yards * (o.Number % 2 == 0 ? lengths : 2 - lengths)) })).ToList(), []);
+        return (ours, card);
+    }
+
+    [Fact]
+    public void Pars_that_cant_be_right_by_the_cards_own_word_arent_compared()
+    {
+        // The same par for every hole; and pars that add up to 90 where the tees are rated at 72.
+        foreach (var pars in new Func<int, int>[] { _ => 4, _ => 5, n => n % 2 == 0 ? 5 : 4 })
+        {
+            var (ours, card) = Round(pars, 1.02);
+            var report = ScorecardCheck.Compare(ours, card);
+            Assert.True(report.ParsUnusable);
+            Assert.Equal(0, report.ParMismatches);
+            Assert.False(report.Doubtful);
+        }
+    }
+
+    [Fact]
+    public void A_card_whose_lengths_fit_hole_by_hole_is_ours_whatever_its_pars()
+    {
+        // Pars that add up to 72 but are dealt out to the wrong holes (most of them disagree).
+        int Dealt(int n) => n % 2 == 0 ? 3 : 5;
+        var (ours, card) = Round(Dealt, 1.02);
+        var fits = ScorecardCheck.Compare(ours, card);
+        Assert.False(fits.ParsUnusable);
+        Assert.True(fits.ParMismatches > 9);
+        Assert.False(fits.Doubtful);
+        // The same pars with lengths that don't fit: another course's card.
+        (ours, card) = Round(Dealt, 1.35);
+        Assert.True(ScorecardCheck.Compare(ours, card).Doubtful);
+    }
+
     [Fact]
     public void Holes_missing_from_either_side_are_listed()
     {
