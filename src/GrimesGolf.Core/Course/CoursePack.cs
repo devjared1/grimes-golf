@@ -36,6 +36,12 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     /// </summary>
     public const string CardKey = "scorecard";
 
+    /// <summary>
+    /// The key in <c>course.json</c> a published course carries its <c>buildings.json</c> under
+    /// (<see cref="BuildingSurvey"/>), passed over as <see cref="CardKey"/> is by versions that don't know it.
+    /// </summary>
+    public const string BuildingsKey = "buildings";
+
     /// <summary>The name players see: the course's, and which of its 18s this is if it's one of two.</summary>
     public string ShownName => Part == 0 || Layout.Length == 0 ? Name : $"{Name}: {Layout}";
 
@@ -123,6 +129,8 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         var built = course with
         {
             Region = region,
+            // (Like the trees, only for the whole course: the course list's summaries and regions don't show them.)
+            Buildings = trees ? LoadBuildings(course) : course.Buildings,
             Credit = HorizonCredit() is { } landCredit ? (course.Credit is { } mapCredit ? $"{mapCredit}\n{landCredit}" : landCredit) : course.Credit,
             Horizon = horizon,
             Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(LandmarksSource?.Invoke(Id) ?? Landmarks, frame) : CourseLandmarks.None,
@@ -147,6 +155,38 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The course's buildings.json: the file beside it (where <c>tools/fetch-buildings.py</c> writes it), else the copy
+    /// in its manifest (a downloaded course has only that); null if there's neither, or it can't be read.
+    /// </summary>
+    public BuildingSurvey? LoadBuildingSurvey()
+    {
+        try
+        {
+            string file = Path.Combine(Folder, BuildingSurvey.FileName);
+            if (File.Exists(file)) return BuildingSurvey.Parse(File.ReadAllText(file));
+            // (Read from the manifest only now, not kept with the pack: it can be a few hundred kilobytes, and the
+            // course list holds hundreds of packs.)
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Folder, ManifestFile)));
+            return doc.RootElement.TryGetProperty(BuildingsKey, out var b) && b.ValueKind == JsonValueKind.Object ? BuildingSurvey.Parse(b.GetRawText()) : null;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The course's buildings with its buildings.json in (<see cref="BuildingSurvey.Apply"/>). Never throws: a course
+    /// never fails to load over scenery.
+    /// </summary>
+    private IReadOnlyList<CourseBuilding> LoadBuildings(Course course)
+    {
+        if (course.Frame is not { } frame || LoadBuildingSurvey() is not { } survey) return course.Buildings;
+        try { return survey.Apply(course.Buildings, frame, course.Extent.Expand(OsmCourse.BuildingMargin), course.Holes.FirstOrDefault()); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return course.Buildings; }
     }
 
     /// <summary>What the game shows from the course's scorecard (<see cref="ShownCard"/>). Never throws: a course never fails to load over its card.</summary>

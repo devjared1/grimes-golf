@@ -390,15 +390,16 @@ public partial class CourseWorld : Node3D
         AddChild(washer);
     }
 
-    /// <summary>The mapped buildings (the clubhouse and its like), as plain houses on their footprints. Scenery only.</summary>
+    /// <summary>
+    /// The buildings (the clubhouse, the houses along the fairways), as plain houses on their footprints, as tall as
+    /// they were measured where they were. Scenery only.
+    /// </summary>
     private void AddBuildings()
     {
-        if (!Shared) return;
+        if (!Shared || _courseDef.Buildings.Count == 0) return;
         // (One mapped out over the water, a boathouse or a dock, is left out: it would stand on the pond's bed.)
         var water = _hole.Water;
-        foreach (var footprint in _courseDef.Buildings)
-            if (!water.Any(w => w.Contains(footprint.Centroid)))
-                AddChild(Props.Building(footprint, GroundAt));
+        AddChild(Props.Buildings(_courseDef.Buildings.Where(b => !water.Any(w => w.Box.Contains(b.Footprint.Centroid) && w.Contains(b.Footprint.Centroid))), GroundAt));
     }
 
     /// <summary>Two markers either side of the tee, square to the hole, in the color of the tees being played.</summary>
@@ -634,6 +635,8 @@ public partial class CourseWorld : Node3D
                 // Nor where the landmarks clear the trees, or stand their own.
                 if (marks.Clear.Any(c => c.Contains(p)) || named.Any(t => t.At.DistanceTo(p) < t.Crown + 2)
                     || marks.Areas.Any(a => a.Kind == LandmarkAreaKind.Stand && a.Ring.Contains(p))) continue;
+                // Nor in a house (a planted tree's trunk a couple of wu from its walls).
+                if (_courseDef.Buildings.Any(b => b.Footprint.IsNear(p, 2))) continue;
                 double chance = !h.InBounds(p) ? 0.8
                     : h.IsNearPlayArea(p, 26) ? 0
                     : _courseDef.Woods.Any(w => w.Contains(p)) ? 0.8 : 0.45;

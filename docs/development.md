@@ -307,6 +307,32 @@ slope. Our own measured lengths stay the fallback everywhere.
 - **Play.** None of it changes play: the holes are played from where they're mapped, and neither the file nor the copy
   in `course.json` is part of the course's fingerprint (`ScorecardTests` checks both).
 
+### Buildings and their heights
+
+`tools/fetch-buildings.py` writes a course's `buildings.json`: every OpenStreetMap building near the course (the course's
+`map.osm` keeps only the golf features, so the rest come from the Overpass API, cached for a month in the lidar index
+cache), each with its eave and top measured from the lidar's building returns (class 6) where it has them, else from
+its `height` / `building:levels` tags, and the buildings the lidar finds that OpenStreetMap doesn't have (houses along
+the fairways), outlined as rectangles or notched rectangles. The survey is the one the course's trees came from. The
+notes at the top of the script say how the heights are chosen.
+
+```bash
+python tools/fetch-buildings.py --course=courses/bay-hill-golf-club
+./tools/update-buildings.ps1 -Only bay-hill-golf-club        # or every course; -Skip leaves those done, -RaiseVersion
+```
+
+- **When it runs.** `make-course.ps1` runs it after the trees (from the same lidar cache), `update-lidar.ps1` after
+  changing a course's trees, and `update-buildings.ps1` over courses already made without fetching their trees again
+  (it backs up a `buildings.json` it replaces and writes what it found to `runs.csv` in its backup folder). A failure
+  only warns: the course is made without it.
+- **In the game.** `CourseBuilding` (Core) carries a footprint and, where known, an eave and top above the ground round
+  it; `BuildingSurvey` reads the file and gives each mapped building the heights of the entry on it, and adds the
+  others near the course (lidar-found ones not on a tee, green, fairway, bunker or water). `Props.Buildings` draws them:
+  a flat roof with a parapet where the top is within a metre of the eave, a hipped roof otherwise, the ridge along the
+  building's long side; a building without heights is guessed as before. Trees and scatter keep off them.
+- **Where it's read from.** `buildings.json` beside the course, else the copy in its `course.json` under `buildings`.
+  Neither is part of the fingerprint: buildings are scenery, and players online needn't have the same ones.
+
 #### Course zips and older versions of the app
 
 Every version of the app up to this one refuses a course zip holding any file but the six it knows (`course.json`,
@@ -319,7 +345,9 @@ app. So a new file in a zip breaks downloading that course for everyone who hasn
   `course.json` under `scorecard`, only for a card the game would show. Any app can download such a zip; older ones
   just don't show the card. `scorecard.json` itself never goes in the zip, and the local `course.json` isn't changed
   (`make-course.ps1` rewrites it each time; `scorecard.json` beside it survives a remake).
-- **To get the card to players,** raise the course's version (make it again, or raise `version` in its `course.json`)
+- **Buildings ride the same way.** `buildings.json` goes into the zipped `course.json` under `buildings` (the file as
+  it is, if the game can read it); older apps pass over the key and draw the buildings `map.osm` has, as before.
+- **To get the card or buildings to players,** raise the course's version (make it again, or raise `version` in its `course.json`)
   and publish: a course at the same version as the live one keeps the live zip.
 - **From this version on, the app passes over files it doesn't know** in a zip instead of refusing it (only the six
   names are ever written, so nothing can land outside the folder). That makes a new optional file possible later, but

@@ -7,8 +7,8 @@ NOAA Digital Coast and SatlasPretrain. This is what the course tools take from e
 
 | Source | Used? | For |
 | --- | --- | --- |
-| **OpenStreetMap** | Yes, the backbone | Every hole's layout: tees, fairways, greens, bunkers, water, cart paths, woods, buildings (`map.osm`, by Overpass: `find-course.ps1`, `overpass-local.ps1`) |
-| **USGS 3DEP** | Yes, twice | Ground elevation (`fetch-elevation.ps1` → `ground.dem`; lidar-grade about 1 m where flown) and the trees (`fetch-canopy.py`: canopy height from the lidar point clouds → `trees.csv.gz`). Also the land around in Alaska (`fetch-horizon.ps1`) |
+| **OpenStreetMap** | Yes, the backbone | Every hole's layout: tees, fairways, greens, bunkers, water, cart paths, woods, buildings (`map.osm`, by Overpass: `find-course.ps1`, `overpass-local.ps1`). Every building footprint round the course (`fetch-buildings.py` → `buildings.json`, D4) |
+| **USGS 3DEP** | Yes, twice | Ground elevation (`fetch-elevation.ps1` → `ground.dem`; lidar-grade about 1 m where flown) and the trees (`fetch-canopy.py`: canopy height from the lidar point clouds → `trees.csv.gz`), and the buildings' heights and the buildings OSM lacks from the same point clouds' class 6 (`fetch-buildings.py` → `buildings.json`, D4). Also the land around in Alaska (`fetch-horizon.ps1`) |
 | **NOAA Digital Coast** | Yes | C-CAP land cover is the land around in Hawaii (`fetch-horizon.ps1 -Source hawaii`, `GeoRaster.Cover.FromCcap`). The coastal lidar for trees and coarse ground where 3DEP has none or is old, and C-CAP's 1 m canopy for estimated trees where there's no lidar (`fetch-canopy.py`) |
 | **OpenGolfAPI** | For checking, and shown | Each course's published scorecard (`scorecard.json`, by `CourseTool scorecard`), to check the import, and its tee names, yardages, ratings and slopes in the game where it fits (D1) |
 | **USDA NAIP** | No | |
@@ -211,6 +211,50 @@ Already the main source. Two cheap extras from the point clouds `fetch-canopy.py
   boxes of the right size, where OSM has only a footprint or nothing.
 - **Hydro-flattened water levels:** the lake and pond surfaces' heights from the lidar, so water sits at its real
   level instead of the lowest ground point of the polygon.
+
+**Progress (December 2026): buildings with their heights are done.** `tools/fetch-buildings.py` writes each course's
+`buildings.json` (see "Buildings and their heights" in development.md).
+
+- Sources: the course's own lidar survey (the one its trees came from, 3DEP or NOAA's), class 6 and class 2 returns
+  read down to about 2 points a square world unit (1 lost 49 of Bay Hill's 899 measurements), and OpenStreetMap's
+  `building=*` footprints. `map.osm` keeps only the golf features (0 to 5 buildings a course), so the footprints round
+  the course are asked of the Overpass API (generic user agent, cached a month). Nothing new to credit: OSM is credited
+  already, and NOAA's survey credit is written into the file.
+- Heights: above the median ground 1.5 to 6 wu outside the footprint, from the building returns more than 0.7 wu inside
+  it. The eave is their 5th percentile, the top their 98th. Evidence: on Bay Hill's 1,526 pitched roofs, the 5th
+  percentile is the eave the roof's slope runs down to (median 0.03 wu below it; the 10th is 0.14 above, the 2nd 0.16
+  below); the 98th is 0.12 below the highest return (the 99th and max take chimneys and trees). At The Park West Palm
+  (693 pitched, 283 flat by their tags) the flat roofs' spread is 0.37 wu, the pitched 1.35, with a dip in the
+  histogram near 1: a top within 1 wu of the eave is a flat roof. Where the lidar has under 8 returns or 30% cover in
+  a footprint, OSM's `height` / `building:levels` (3 wu a storey) / `roof:shape=flat` are used; else the game guesses
+  as before.
+- Buildings OSM lacks: 1 m cells of building returns, closed over a cell's gap, in connected pieces of 40 square wu or
+  more, 2.5 wu tall or more, not on an OSM footprint. Each is outlined as its smallest rectangle (any way round) where
+  it fills 72% of it, else that rectangle with up to two empty corners notched out (L and T shapes). Traced outlines
+  were tried first and looked ragged. The game leaves out any whose middle is on a tee, green, fringe, fairway, bunker
+  or water.
+- Stored: `buildings.json` beside the course, and in a published course in its zipped `course.json` under `buildings`
+  (as the scorecard is), so the zip keeps its six files and older apps download it as before and pass over the key.
+  It isn't part of the fingerprint. A course's next version carries it (`update-buildings.ps1 -RaiseVersion`); no
+  version was raised here.
+- Drawn: `Props.Buildings`, three meshes (walls, trim, roof) per 250 wu tile, each building its own wall and roof
+  colour. Measured heights give the eave and ridge; a flat roof gets a parapet; the ridge runs along the building's
+  long side. Trees from the scenery and native scatter keep off the footprints.
+- Local courses (`update-buildings.ps1`, all 419): 416 have a `buildings.json` (3 have no building near them). 97,519
+  OSM buildings written (69 at Newport, run by hand), 19,934 of them measured by the lidar and 6,458 from their tags;
+  9,896 more found by the lidar alone (the most at TPC Sawgrass, 1,523, and Medinah, 556). Counting each club once
+  (392): 90,984 OSM buildings, 15,748 measured, 6,196 found. Only 78 courses (66 clubs) have a survey with buildings
+  classified. 307 courses' surveys have none (Newport's among them): 3DEP's base specification doesn't ask for class
+  6, and the root nodes of Oakland County's, Ohio's and King County's surveys hold classes 1, 2, 7, 9, 17, 18 and 20
+  only. 34 courses have no survey at all. So most courses got OSM's footprints round them (where before they had
+  none), heights from tags where OSM has them, and the game's guess otherwise.
+- Checked by eye, before and after: Bay Hill 10, 12 and 18 (houses along the fairways, none before) and 9 (the lodge
+  by the tee). Tested in `BuildingSurveyTests` and `CourseStoreTests` (the zip keeps its six files, the installed
+  course draws the buildings from the manifest, the fingerprint doesn't change).
+- Left: surveys without class 6 could find buildings from the first returns over flat ground (not tried); the NOAA
+  credit is in the file but not yet in the game's credit line; a few lidar pieces join several buildings into one big
+  one (6,716 square wu at Bay Hill); the batch read of a survey with no class 6 still takes about a minute a course,
+  mostly the early levels of the octree.
 
 **Progress (December 2026): water at its real level is done.** No new data: `ground.dem` is 3DEP's hydro-flattened
 model, so a lake is already flat at its water's height inside its outline; the lidar's class 9 returns weren't needed.

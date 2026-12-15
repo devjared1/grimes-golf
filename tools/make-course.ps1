@@ -20,7 +20,9 @@
 
   The trees come from lidar: USGS 3DEP's, or NOAA's coastal lidar where 3DEP has none or only a much older survey; where
   the elevation service has only coarse data over the box, the ground comes from that lidar too (see fetch-canopy.ps1).
-  Where no lidar covers the box, the trees are estimated from NOAA C-CAP's 1 m tree canopy where it has one.
+  Where no lidar covers the box, the trees are estimated from NOAA C-CAP's 1 m tree canopy where it has one. The
+  buildings round the course come last (fetch-buildings.py, buildings.json): OpenStreetMap's footprints with their
+  heights from the same lidar's building returns, and the buildings the lidar finds that OpenStreetMap doesn't map.
 
   Elevation and trees come from US surveys, so outside the United States use -NoElevation -NoTrees (the course is
   then flat, with trees planted at random that a ball passes through; -NoElevation also skips the land around, though
@@ -185,6 +187,21 @@ try {
         foreach ($part in $parts) {
             dotnet run --no-build --project "$PSScriptRoot/../src/GrimesGolf.CourseTool" -- shore $part
             if ($LASTEXITCODE -ne 0) { Write-Warning "Couldn't fetch the shoreline for $part; its sea will follow the land cover." }
+        }
+    }
+
+    # The buildings round the course with their heights (buildings.json): OpenStreetMap's footprints, measured by the
+    # trees' lidar (class 6, read from its cache), and the ones the lidar finds that OpenStreetMap lacks. Scenery only,
+    # so a failure here isn't one (the course then has its map's buildings, their heights guessed).
+    if (-not $NoElevation) {
+        $python = @("python", "python3", "py") | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+        $parts = @($work) + @(Get-ChildItem ([System.IO.Path]::GetFullPath($Out)) -Directory |
+            Where-Object { $_.Name -match "^$([regex]::Escape($Id))-[0-9]+$" } | ForEach-Object { $_.FullName })
+        foreach ($part in $parts) {
+            $arguments = @("-I", "$PSScriptRoot/fetch-buildings.py", "--course=$part", "--cache=$lidar")
+            if ($NoTrees) { $arguments += "--no-lidar" }
+            & $python @arguments
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Couldn't find the buildings for $part; it will have its map's, their heights guessed." }
         }
     }
 
