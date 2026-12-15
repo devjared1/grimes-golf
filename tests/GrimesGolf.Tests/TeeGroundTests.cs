@@ -74,6 +74,33 @@ public sealed class TeeGroundTests
         Assert.Equal(touching.HeightAt(new P2(-18, 0)), touching.HeightAt(new P2(-6, 0)), 3);
     }
 
+    [Theory]
+    [InlineData(0.45)]
+    [InlineData(0.55)]
+    public void The_bank_of_a_tee_cut_into_a_steep_hill_is_spread_until_it_is_gentle(double hill)
+    {
+        // A pad 19 wu across the hill with its flat margin: the ground moved at its edges is several wu.
+        var terrain = new Terrain(Area, 2.0, p => p.Z * hill);
+        var tee = new Ellipse(new P2(0, 0), TeeGround.PadRadius, TeeGround.PadRadius);
+        terrain.LevelTees(new Shape[] { tee });
+        Assert.True(SteepestOn(terrain, tee) < 0.001);
+        for (double x = -40; x <= 40; x++)
+            for (double z = -40; z <= 40; z++)
+                Assert.True(terrain.Gradient(new P2(x, z)).Length < 0.8, $"{terrain.Gradient(new P2(x, z)).Length:0.00} at {x},{z}");
+        double past = TeeGround.PadRadius + TeeGround.FlatMargin + TeeGround.EaseReach + 4;
+        Assert.Equal(past * hill, terrain.HeightAt(new P2(0, past)), 3);
+    }
+
+    [Fact]
+    public void A_cliff_that_was_there_by_a_tee_stays_one()
+    {
+        double Cliff(P2 p) => p.Z < 16 ? 0 : p.Z < 20 ? (p.Z - 16) * 3 : 12;
+        var terrain = new Terrain(Area, 2.0, Cliff);
+        terrain.LevelTees(new[] { Box(-6, -4, 6, 4) });
+        Assert.Equal(12, terrain.HeightAt(new P2(0, 22)), 3);
+        Assert.Equal(0, terrain.HeightAt(new P2(0, 14)), 3);
+    }
+
     [Fact]
     public void Mapped_water_beside_a_tee_is_left_as_it_was()
     {

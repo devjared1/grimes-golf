@@ -124,6 +124,9 @@ public sealed class SeaSheet
     /// <summary>How far the sheet is above <see cref="Surface"/>: <see cref="Lift"/>, or <see cref="LakeLift"/> on a lake the map outlines.</summary>
     public double Above { get; }
 
+    /// <summary>Whether it is a lake or a river the map outlines (<see cref="WaterSource"/>): no tide, no surf, no beach.</summary>
+    public bool IsLake => Above == LakeLift;
+
     /// <summary>How much lower than the horizon's sea the course's is (wu, never less than 0), for lowering the horizon's sea bed to meet it.</summary>
     public double Step { get; }
 

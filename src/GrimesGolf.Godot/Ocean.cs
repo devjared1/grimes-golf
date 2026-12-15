@@ -65,6 +65,7 @@ public sealed class Ocean
         uniform vec4 bed;
         uniform float shelf_width;
         uniform float lift;
+        uniform float surf;   // 1 at sea, 0 on a lake the map outlines (SeaSheet.IsLake), where no swell comes in to break
         #ifdef KEEP_DRY
         // The course's built surfaces, which play as themselves and so are never under the sea (SeaSheet, Hole.LieAt),
         // in red, over the modeled ground.
@@ -144,7 +145,7 @@ public sealed class Ocean
             float wander = (texture(cloud_noise, p / 310.0).r - 0.5) * 1.3;
             float roll = shore / 29.0 + t * 0.12 + wander;
             float steep = 0.4 + 2.0 * (1.0 - smoothstep(5.0, 80.0, shore));
-            slope += seaward * (-0.4 * (6.2832 / 29.0) * sin(roll * 6.2832)) * near * open * steep * (1.0 - smoothstep(0.12, 0.4, px / 29.0));
+            slope += seaward * (-0.4 * (6.2832 / 29.0) * sin(roll * 6.2832)) * near * open * surf * steep * (1.0 - smoothstep(0.12, 0.4, px / 29.0));
             // Small waves on top of it all, blown along: two copies of a ripple map sliding over each other.
             vec2 drift = wind * t;
             vec2 small = (texture(ripples, p / 13.0 - drift * 0.055).xy - 0.5) * 0.9 + (texture(ripples, p.yx / 47.0 + drift.yx * 0.021 + 0.37).yx - 0.5) * 1.3;
@@ -197,7 +198,7 @@ public sealed class Ocean
             much = max(much, (1.0 - smoothstep(0.0, 0.12 + 0.2 * wash, depth)) * 0.9);
             // (Whitecaps far out, in a blow.)
             much = max(much, patches * 0.45 * smoothstep(12.0, 22.0, scenery_wind.z) * (1.0 - smoothstep(0.3, 1.2, px)));
-            float foam = smoothstep(1.0 - much - 0.35 * coarse, 1.2 - much + 0.35 * coarse, lace * 0.75 + patches * 0.25) * open;
+            float foam = smoothstep(1.0 - much - 0.35 * coarse, 1.2 - much + 0.35 * coarse, lace * 0.75 + patches * 0.25) * open * surf;
 
             NORMAL_MAP = normalize(vec3(-slope, 1.0)) * 0.5 + 0.5;
             vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -308,6 +309,7 @@ public sealed class Ocean
         material.SetShaderParameter("bed", new Vector4((float)(_lift + _step + raised), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
         material.SetShaderParameter("shelf_width", (float)Sea.ShelfWidth);
         material.SetShaderParameter("lift", (float)_lift);
+        material.SetShaderParameter("surf", _lift == SeaSheet.LakeLift ? 0f : 1f);
 
         // Squares of the grid with sea in or beside them, and from those on the grid's edge a strip running out to
         // the horizon (outward from the grid's middle, so neighboring strips share their sides).
