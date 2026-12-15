@@ -165,9 +165,15 @@ public static class TeeGround
         });
         // Where a surveyed line gives the shore (Sea.Line), it is drawn back smoothly instead: never nearer a pad than
         // the clearance plus the little way inland the sheet still reaches (SeaSheet.ReachFor).
-        var near = box.Expand(SeaSheet.LandReach);
-        return cleared.KeptBack((p, weight) => near.Contains(p) ? DistanceTo(pads, p) - SeaClearance - SeaSheet.ReachFor(weight) : double.PositiveInfinity,
-            -(SeaClearance + SeaSheet.LandReach + 1));
+        // (Further out that lets go smoothly, long before the pads are too far off to ask about: where it stopped short,
+        // the distance from the shore jumped, and the water's color and surf with it, along a ruled line out at sea.)
+        var near = box.Expand(200);
+        return cleared.KeptBack((p, weight) =>
+        {
+            if (!near.Contains(p)) return double.PositiveInfinity;
+            double most = DistanceTo(pads, p) - SeaClearance - SeaSheet.ReachFor(weight), past = Math.Max(most - 20, 0);
+            return most + past * past / 20;
+        }, -(SeaClearance + SeaSheet.LandReach + 1));
     }
 
     /// <summary>

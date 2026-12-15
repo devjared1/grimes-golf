@@ -222,8 +222,8 @@ public sealed class SeaSheet
         return a + (c - a) * tx >= 0.5;
     }
 
-    /// <summary>Whether the course has any beach (<see cref="IsBeach"/>).</summary>
-    public bool HasBeach => _beach.Value != null;
+    /// <summary>Whether a survey of the shore says this is a coast (not a lake the map outlines, nor a shore only the land cover gives).</summary>
+    public bool IsCoast => _coast;
 
     /// <summary>
     /// The beach on a grid over the modeled ground (1 on the beach, else 0), or null where there's none: grown out from

@@ -183,7 +183,7 @@ public sealed class Ocean
             // (Seen from far or high up, a pixel spans many of the lace's holes: the noise's small mip levels are a few
             // texels repeated every couple of wu, which the foam's sharp cut below turns into squares. There the lace is
             // its mean, and the cut is softened as far as the pixel's size calls for, so the foam is how much of it there is.)
-            float coarse = smoothstep(0.08, 0.45, px);
+            float coarse = smoothstep(0.04, 0.16, px);
             float lace = clamp((texture(cloud_noise, p / 1.9 - drift * 0.03).r * 0.55 + texture(cloud_noise, p.yx / 0.83 + drift.yx * 0.05).r * 0.45 - 0.33) / 0.34, 0.0, 1.0);
             lace = mix(lace, 0.5, coarse);
             float patches = clamp((texture(cloud_noise, p / 11.0 + drift * 0.004).r - 0.3) / 0.4, 0.0, 1.0);

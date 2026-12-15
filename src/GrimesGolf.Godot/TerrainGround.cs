@@ -524,7 +524,7 @@ public static class TerrainGround
     /// <param name="holes">Every hole drawn, for the turf round each tee.</param>
     private static ImageTexture? NativeMask(Hole hole, IReadOnlyList<Hole> holes, Bounds area)
     {
-        bool beach = hole.Sea is { HasBeach: true };
+        bool beach = hole.Sea is { IsCoast: true };
         if (hole.Native == NativeGround.Grass && hole.NativeAreas.Count == 0 && !beach) return null;
         int w = (int)Math.Ceiling((area.Max.Z - area.Min.Z) / Texel), h = (int)Math.Ceiling((area.Max.X - area.Min.X) / Texel);
         var data = new byte[w * h * 4];
@@ -532,11 +532,15 @@ public static class TerrainGround
             if (patch.Kind is NativeGround.PineStraw or NativeGround.Sand or NativeGround.Marsh)
                 Rasterize(patch.Shape, area, w, h, data, patch.Kind == NativeGround.PineStraw ? 1 : patch.Kind == NativeGround.Sand ? 2 : 3);
         // The beach the map doesn't draw (SeaSheet.IsBeach), as sand: it plays as waste sand (Hole.LieAt).
+        // And the bed under the sea, where grass showed through the shallows.
         if (beach)
             System.Threading.Tasks.Parallel.For(0, h, r =>
             {
                 for (int c = 0; c < w; c++)
-                    if (hole.Sea!.IsBeach(new P2(area.Min.X + (r + 0.5) * Texel, area.Min.Z + (c + 0.5) * Texel))) data[(r * w + c) * 4 + 2] = 255;
+                {
+                    var p = new P2(area.Min.X + (r + 0.5) * Texel, area.Min.Z + (c + 0.5) * Texel);
+                    if (hole.Sea!.IsBeach(p) || hole.Sea.Covers(p)) data[(r * w + c) * 4 + 2] = 255;
+                }
             });
         if (hole.Native != NativeGround.Grass || hole.Turf.Count > 0)
         {
@@ -565,7 +569,7 @@ public static class TerrainGround
     /// </summary>
     private static void BedUnderWaterOnly(IReadOnlyList<Shape> water, Terrain terrain, Bounds area, int w, int h, byte[] data, byte[] cut)
     {
-        const double sharp = 2.5, mouth = 2, lip = 0.35;   // coverage per wu of depth; wu round a creek; wu of depth
+        const double sharp = 2.5, mouth = 4, lip = 0.8;   // coverage per wu of depth; wu round a creek; wu of depth
         var flowing = water.Where(x => terrain.WaterLevel(x) == null).ToList();
         foreach (var pond in water)
         {
@@ -582,10 +586,10 @@ public static class TerrainGround
                     if (cut[idx + 1] == 0) continue;
                     var p = new P2(area.Min.X + (r + 0.5) * Texel, area.Min.Z + (c + 0.5) * Texel);
                     double depth = level - terrain.HeightAt(p);
-                    if (depth > lip + 0.5 / sharp || pond.DistanceTo(p) > 1) continue;
+                    if (pond.DistanceTo(p) is var beyond && (beyond > 1 || (depth > lip + 0.5 / sharp && (creeks.Count == 0 || beyond < -lip * 3)))) continue;
                     byte Under(double by) => (byte)(255 * Math.Clamp(0.5 + by * sharp, 0, 1));
-                    if (creeks.Any(f => f.IsNear(p, mouth))) cut[idx + 1] = Math.Min(cut[idx + 1], Under(depth - lip));
-                    else data[idx + 3] = Math.Min(data[idx + 3], Under(depth));
+                    if (creeks.Any(f => f.IsNear(p, mouth))) cut[idx + 1] = beyond > -lip * 3 ? (byte)0 : Math.Min(cut[idx + 1], Under(depth - lip));
+                    if (!creeks.Any(f => f.Contains(p))) data[idx + 3] = Math.Min(data[idx + 3], Under(depth));
                 }
             });
         }
