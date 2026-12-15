@@ -43,7 +43,7 @@ static class Scorecards
         {
             var result = One(target, id, rematch, matchOnly, tryRunnerUp: !matchOnly, api, lists);
             Print(result, detail: true);
-            if (report != null) File.WriteAllText(report, Summary([result], api));
+            if (report != null) WriteReport(report, Summary([result], api));
             return result.Error == null ? 0 : 1;
         }
 
@@ -66,9 +66,19 @@ static class Scorecards
                     if (r.Error == null) results[i] = r;
                 }
         string summary = Summary(results, api);
-        if (report != null) { File.WriteAllText(report, summary); Console.WriteLine($"Report written to {report}"); }
+        if (report != null) { WriteReport(report, summary); Console.WriteLine($"Report written to {report}"); }
         else Console.WriteLine(summary);
         return 0;
+    }
+
+    /// <summary>The line in a report under which what's written by hand is kept when the report is made again.</summary>
+    const string ByHand = "<!-- Written by hand from here on: kept when the report is made again. -->";
+
+    static void WriteReport(string file, string summary)
+    {
+        string kept = "";
+        if (File.Exists(file) && File.ReadAllText(file) is var old && old.IndexOf(ByHand, StringComparison.Ordinal) is >= 0 and var at) kept = Environment.NewLine + old[at..];
+        File.WriteAllText(file, summary.TrimEnd() + Environment.NewLine + kept);
     }
 
     static int Usage()
