@@ -23,12 +23,6 @@ namespace GrimesGolf.Game;
 /// </summary>
 public sealed class Ocean
 {
-    /// <summary>
-    /// How far above the sea's surveyed height the sheet lies (wu). Surveys flatten the sea to exactly its level, and
-    /// the modeled ground keeps that height where it reaches over the water: the sheet has to clear it.
-    /// </summary>
-    public const double Lift = SeaSheet.Lift;
-
     /// <summary>How far inland of the mapped shore the sheet is still drawn (wu), for low ground the survey and the land cover disagree about.</summary>
     private const float LandReach = (float)SeaSheet.LandReach;
 
@@ -235,11 +229,11 @@ public sealed class Ocean
 
     private readonly Sea _sea;
     private readonly GeoFrame _frame;
-    private readonly double _datum, _surface, _step;
+    private readonly double _datum, _surface, _lift, _step;
 
-    private Ocean(Sea sea, GeoFrame frame, double datum, double surface, double step)
+    private Ocean(Sea sea, GeoFrame frame, double datum, double surface, double lift, double step)
     {
-        _sea = sea; _frame = frame; _datum = datum; _surface = surface; _step = step;
+        _sea = sea; _frame = frame; _datum = datum; _surface = surface; _lift = lift; _step = step;
     }
 
     /// <summary>
@@ -250,7 +244,7 @@ public sealed class Ocean
     /// </summary>
     public static Ocean? Find(Course course, Terrain terrain) =>
         course.Holes.Count > 0 && course.Holes[0].Sea is { } sheet && course.Frame is { } frame
-            ? new Ocean(sheet.Sea, frame, terrain.Datum, sheet.Surface, sheet.Step) : null;
+            ? new Ocean(sheet.Sea, frame, terrain.Datum, sheet.Surface, sheet.Above, sheet.Step) : null;
 
     /// <summary>
     /// The height the land around is drawn at a course point where the survey has <paramref name="surveyed"/> (both
@@ -272,7 +266,7 @@ public sealed class Ocean
     public void Build(Node3D parent, Dry? dry = null)
     {
         var sea = _sea;
-        float y = (float)(_surface + Lift);
+        float y = (float)(_surface + _lift);
         // The sea's grid in the world: north is -z and east is +x, so the map's rows run along +z and its columns along +x.
         var northWest = Scenery.ToGodot(_frame.Point(sea.North, sea.West));
         var southEast = Scenery.ToGodot(_frame.Point(sea.South, sea.East));
@@ -311,9 +305,9 @@ public sealed class Ocean
         }
         // (Where the sheet was raised above the horizon's sea to meet a beach (SeaSheet.Find), the bed is that much deeper under it.)
         double raised = Math.Max(_surface - (sea.Level - _datum), 0);
-        material.SetShaderParameter("bed", new Vector4((float)(Lift + _step + raised), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
+        material.SetShaderParameter("bed", new Vector4((float)(_lift + _step + raised), (float)Sea.StepFrom, (float)Sea.StepTo, (float)Sea.ShelfSlope));
         material.SetShaderParameter("shelf_width", (float)Sea.ShelfWidth);
-        material.SetShaderParameter("lift", (float)Lift);
+        material.SetShaderParameter("lift", (float)_lift);
 
         // Squares of the grid with sea in or beside them, and from those on the grid's edge a strip running out to
         // the horizon (outward from the grid's middle, so neighboring strips share their sides).

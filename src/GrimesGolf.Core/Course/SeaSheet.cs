@@ -19,6 +19,12 @@ public sealed class SeaSheet
     /// </summary>
     public const double Lift = 0.5;
 
+    /// <summary>
+    /// And above a lake's, where the map's outline of the lake is the shore (<see cref="WaterSource"/>): a lake has no tide
+    /// for two surveys to disagree about, and every bit higher floods low ground round it that is dry.
+    /// </summary>
+    public const double LakeLift = 0.2;
+
     /// <summary>How far inland of the mapped shore the sheet is still drawn (wu), for low ground the survey and the land cover disagree about.</summary>
     public const double LandReach = 60;
 
@@ -94,8 +100,9 @@ public sealed class SeaSheet
     private readonly bool _coast;
     private readonly Lazy<(float[] Grid, P2 Origin, int CountX, int CountZ)?> _beach;
 
-    private SeaSheet(Sea sea, GeoFrame frame, Terrain terrain, double surface, double step, bool coast)
+    private SeaSheet(Sea sea, GeoFrame frame, Terrain terrain, double surface, double above, double step, bool coast)
     {
+        Above = above;
         Sea = sea; _frame = frame; _terrain = terrain; Surface = surface; Step = step;
         _area = terrain.Area;
         _coast = coast;
@@ -107,12 +114,15 @@ public sealed class SeaSheet
 
     /// <summary>
     /// The sea's surveyed height in the course's frame (wu above the terrain's datum), or higher to meet a surveyed
-    /// line on a beach (<see cref="Find"/>); the sheet is <see cref="Lift"/> above it.
+    /// line on a beach (<see cref="Find"/>); the sheet is <see cref="Above"/> above it.
     /// </summary>
     public double Surface { get; }
 
     /// <summary>The height of the water's surface (the course's frame).</summary>
-    public double Top => Surface + Lift;
+    public double Top => Surface + Above;
+
+    /// <summary>How far the sheet is above <see cref="Surface"/>: <see cref="Lift"/>, or <see cref="LakeLift"/> on a lake the map outlines.</summary>
+    public double Above { get; }
 
     /// <summary>How much lower than the horizon's sea the course's is (wu, never less than 0), for lowering the horizon's sea bed to meet it.</summary>
     public double Step { get; }
@@ -147,6 +157,7 @@ public sealed class SeaSheet
                 if (sea.ShoreAt(frame.Lat(p), frame.Lon(p)) > 45) heights.Add(terrain.HeightAt(p));
             }
         double surface = level;
+        double above = horizon.Cover?.Shoreline is { Source: WaterSource } ? LakeLift : Lift;
         if (heights.Count >= 40)
         {
             heights.Sort();
@@ -162,7 +173,7 @@ public sealed class SeaSheet
                 int under = 0;
                 for (int i = -1; i <= 1; i++)
                     for (int j = -1; j <= 1; j++)
-                        if (terrain.HeightAt(p + new P2(i * 10, j * 10)) < surface + Lift) under++;
+                        if (terrain.HeightAt(p + new P2(i * 10, j * 10)) < surface + above) under++;
                 return under >= 5;
             });
         }
@@ -174,13 +185,15 @@ public sealed class SeaSheet
         // water the survey was flown over, often at a lower tide: the sand between is a wide dry flat in front of the
         // line. There the sheet is raised to the height of the sand along the line (never lowered, and never far), so
         // the water reaches the line on the beach, in play and drawn alike.
-        if (sea.Line is { } field && BeachHeight(field, terrain) is { } beach)
+        // (A lake has no tide: its survey is flattened to the water's real height, and where the map's outline runs up
+        // a lawn it is the outline that is off.)
+        bool coast = sea.Line != null && horizon.Cover?.Shoreline is { } surveyed && surveyed.Source != WaterSource;
+        if (coast && sea.Line is { } field && BeachHeight(field, terrain) is { } beach)
             surface = Math.Max(surface, Math.Min(beach - Lift, surface + MostRise));
         if (teePads is { Count: > 0 }) sea = TeeGround.ClearOfTees(sea, frame, teePads);
         // Where that is lower than the horizon's sea, the horizon's sea bed is lowered to match (never raised).
         // (A beach only on a coast a survey of the shore gives: a lake's outline from the map has lawns down to it.)
-        bool coast = sea.Line != null && horizon.Cover?.Shoreline is { } surveyed && surveyed.Source != WaterSource;
-        return new SeaSheet(sea, frame, terrain, surface, Math.Max(level - surface, 0), coast);
+        return new SeaSheet(sea, frame, terrain, surface, above, Math.Max(level - surface, 0), coast);
     }
 
     /// <summary>The <see cref="Shoreline.Source"/> of a line that is the outline the map draws round a lake or a river, not a coast.</summary>

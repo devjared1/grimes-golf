@@ -368,6 +368,9 @@ static int SeaOf(string root, string? only)
             var dry = hole with { Sea = null };
             var wet = new Dictionary<Lie, int>();
             var kept = new Dictionary<Lie, int>();
+            // (Of the new water: what the survey itself has as water, flattened to its level or under it; and what is
+            // inland of the shore the sea has.)
+            int flooded = 0, inland = 0;
             var e = course.Extent;
             for (double x = e.Min.X; x <= e.Max.X; x += step)
                 for (double z = e.Min.Z; z <= e.Max.Z; z += step)
@@ -378,10 +381,13 @@ static int SeaOf(string root, string? only)
                     if (before is Lie.OutOfBounds or Lie.Water) continue;
                     var counts = hole.LieAt(p) == Lie.Water ? wet : kept;
                     counts[before] = counts.GetValueOrDefault(before) + 1;
+                    if (counts != wet) continue;
+                    if (course.Terrain!.HeightAt(p) > sea.Surface + 0.1) flooded++;
+                    if (course.Frame is { } fr && sea.Sea.ShoreAt(fr.Lat(p), fr.Lon(p)) < 0) inland++;
                 }
             string List(Dictionary<Lie, int> counts) => string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Key} {c.Value * step * step:0}"));
             string lineSource = pack.LoadHorizon()?.Cover?.Shoreline?.Source ?? "cover";
-            Console.WriteLine($"{pack.Id,-48} level {sea.Top:0.0}  line {lineSource,-20}  now water in bounds {wet.Values.Sum() * step * step,8:0} m² ({List(wet)})  kept dry: {List(kept)}");
+            Console.WriteLine($"{pack.Id,-48} level {sea.Top:0.0}  line {lineSource,-20}  now water in bounds {wet.Values.Sum() * step * step,8:0} m² ({List(wet)}), {flooded * step * step:0} above the survey's water, {inland * step * step:0} inland of the shore  kept dry: {List(kept)}");
             if (only == null) continue;
             foreach (var h in course.Holes)
             {
