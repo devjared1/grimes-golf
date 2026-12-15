@@ -241,7 +241,9 @@ public sealed class CourseStoreTests : IDisposable
         Assert.Equal(3.1, house.Eave);
         Assert.Equal(6.4, house.Top);
         Assert.True(house.FoundByLidar);
-        Assert.Equal(CourseFingerprint.Of(course), CourseFingerprint.Of(loaded));
+        // The buildings play (a ball comes off them): the installed course plays as the one it was published from.
+        Assert.Equal(CourseFingerprint.Of(pack.Load()), CourseFingerprint.Of(loaded));
+        Assert.NotEqual(CourseFingerprint.Of(course), CourseFingerprint.Of(loaded));
     }
 
     [Fact]

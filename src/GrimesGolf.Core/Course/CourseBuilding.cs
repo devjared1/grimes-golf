@@ -123,7 +123,7 @@ public sealed class BuildingSurvey
     /// (<paramref name="near"/>, as the map's are kept) and, for the lidar's own, not on the course's tees, greens,
     /// fairways, bunkers or water (a building there is a mistake: the lidar taking something else for a roof).
     /// </summary>
-    public IReadOnlyList<CourseBuilding> Apply(IReadOnlyList<CourseBuilding> mapped, GeoFrame frame, Bounds near, Hole? hole = null)
+    public IReadOnlyList<CourseBuilding> Apply(IReadOnlyList<CourseBuilding> mapped, GeoFrame frame, Bounds near, Hole? hole = null, IReadOnlyList<Hole>? holes = null)
     {
         var placed = Buildings.Select(b => (Entry: b, Footprint: new Polygon(b.Outline.Select(p => frame.Point(p.Lat, p.Lon)).ToList()))).ToList();
         var centers = placed.Select(p => p.Footprint.Centroid).ToList();
@@ -155,8 +155,29 @@ public sealed class BuildingSurvey
             var c = centers[i];
             if (mapped.Any(m => m.Footprint.Box.Contains(c) && m.Footprint.Contains(c))) continue;
             if (e.FoundByLidar && hole != null && hole.LieAt(c) is Lie.Tee or Lie.Green or Lie.Fringe or Lie.Fairway or Lie.Bunker or Lie.Water) continue;
+            // (Nor one on a hole's line: a stand or a tent up for a tournament the day of the survey, in front of a tee.)
+            if (e.FoundByLidar && holes != null && holes.Any(h => OnLine(footprint, h))) continue;
             result.Add(new CourseBuilding(footprint, e.Eave, e.Top, e.Heights, e.FoundByLidar));
         }
         return result;
+    }
+
+    /// <summary>Whether a hole's line (tee to pin, by its corners) runs through a footprint, or within a world unit of it.</summary>
+    private static bool OnLine(Polygon footprint, Hole hole)
+    {
+        var box = footprint.Box.Expand(1);
+        var line = hole.Route is { Count: > 1 } route ? route : [hole.Tee, hole.Pin];
+        for (int i = 1; i < line.Count; i++)
+        {
+            P2 a = line[i - 1], d = line[i] - a;
+            if (Math.Max(a.X, line[i].X) < box.Min.X || Math.Min(a.X, line[i].X) > box.Max.X || Math.Max(a.Z, line[i].Z) < box.Min.Z || Math.Min(a.Z, line[i].Z) > box.Max.Z) continue;
+            int steps = (int)Math.Ceiling(d.Length);
+            for (int s = 0; s <= steps; s++)
+            {
+                var p = a + d * ((double)s / Math.Max(1, steps));
+                if (box.Contains(p) && footprint.IsNear(p, 1)) return true;
+            }
+        }
+        return false;
     }
 }

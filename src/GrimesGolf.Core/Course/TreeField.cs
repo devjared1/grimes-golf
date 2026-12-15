@@ -5,6 +5,9 @@ public readonly record struct TreeContact(int Index, FlightPoint At, double Velo
 {
     /// <summary>The prop met, when it wasn't a tree (a grandstand, a tower).</summary>
     public PropKind? Prop { get; init; }
+
+    /// <summary>The building's face met, when it was a building (<see cref="At"/> is then the ball's last point outside it).</summary>
+    public BuildingHit? Building { get; init; }
 }
 
 /// <summary>
@@ -62,6 +65,9 @@ public sealed class TreeField
     /// <summary>The course's solid props (null = none). A ball meeting one comes off it as off a trunk.</summary>
     public PropField? Props { get; init; }
 
+    /// <summary>The course's buildings (null = none). A ball meeting one comes off its wall or roof.</summary>
+    public BuildingField? Buildings { get; init; }
+
     /// <summary>The first tree this path meets, if any. <paramref name="start"/> is where the shot was played from.</summary>
     public TreeContact? FirstContact(IReadOnlyList<FlightPoint> path, P2 start, Random random)
     {
@@ -75,11 +81,16 @@ public sealed class TreeField
             if (length < 1e-6) continue;
             int steps = Math.Max(1, (int)Math.Ceiling(length / Step));
             double ds = length / steps;
+            var before = a;
             for (int s = 1; s <= steps; s++)
             {
                 double f = (double)s / steps;
                 var at = new FlightPoint(a.T + dt * f, a.X + (b.X - a.X) * f, a.Y + (b.Y - a.Y) * f, a.Z + (b.Z - a.Z) * f);
                 var flat = new P2(at.X, at.Z);
+                // A building: off its wall or roof, from the last point outside it.
+                if (Buildings != null && Buildings.Meets(new P2(before.X, before.Z), before.Y, flat, at.Y, start, out var face))
+                    return new TreeContact(i, before, (b.X - a.X) / dt, (b.Y - a.Y) / dt, (b.Z - a.Z) / dt, false, new P2(before.X, before.Z)) { Building = face };
+                before = at;
                 // L2 (props): off the face it met (as a trunk: `TreeAt` is a step back through it), or about in it from the top (as a branch).
                 if (Props != null && Props.Meets(flat, at.Y, start, out var away, out var prop))
                     return new TreeContact(i, at, (b.X - a.X) / dt, (b.Y - a.Y) / dt, (b.Z - a.Z) / dt, away.Length > 0, flat - away) { Prop = prop?.Kind };

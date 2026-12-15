@@ -314,7 +314,7 @@ public partial class Main
             _hud.Online.Close();
             _hud.ShowMainMenu(false);
             EnterCourse();
-            fingerprint = CourseFingerprint.Of(holes, _courseDef.Terrain, _courseDef.Trees);
+            fingerprint = CourseFingerprint.Of(holes, _courseDef.Terrain, _courseDef.Trees, buildings: _courseDef.SolidBuildings);
         });
         if (_online != session) return;
         if (fingerprint == null) { OnlineFailed(problem ?? "Couldn't load the course."); return; }

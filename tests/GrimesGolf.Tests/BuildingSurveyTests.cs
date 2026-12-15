@@ -114,6 +114,11 @@ public sealed class BuildingSurveyTests : IDisposable
         // The clubhouse keeps its mapped footprint and takes the heights measured on it.
         Assert.Same(clubhouse.Footprint, buildings[0].Footprint);
         Assert.Equal((4.5, 9.0, BuildingHeights.Lidar), (buildings[0].Eave!.Value, buildings[0].Top!.Value, buildings[0].Heights));
+        // One only the lidar found across a hole's line (a stand up the day it was flown) is left out too; a mapped one stays.
+        var across = hole with { Tee = beside + rough[1] - new P2(30, 0), Pin = beside + rough[1] + new P2(30, 0), Route = null };
+        Assert.Equal(2, survey.Apply([clubhouse], frame, course.Extent.Expand(OsmCourse.BuildingMargin), hole, [across]).Count);
+        var pastTheMapped = hole with { Tee = beside + rough[0] - new P2(30, 0), Pin = beside + rough[0] + new P2(30, 0), Route = null };
+        Assert.Contains(survey.Apply([clubhouse], frame, course.Extent.Expand(OsmCourse.BuildingMargin), hole, [pastTheMapped]), b => !b.FoundByLidar && b.Footprint.Centroid.DistanceTo(beside + rough[0]) < 0.5);
         // Then OpenStreetMap's house and the lidar's beside it; not the lidar's inside the clubhouse, the one on the
         // green (a mistake), nor the one far from the course.
         Assert.False(buildings[1].FoundByLidar);
@@ -123,7 +128,7 @@ public sealed class BuildingSurveyTests : IDisposable
     }
 
     [Fact]
-    public void ACourseLoadsItsBuildingsAndTheyDontChangeTheFingerprint()
+    public void ACourseLoadsItsBuildingsAndTheyAreInTheFingerprint()
     {
         string folder = Path.Combine(_root, "test-course");
         Directory.CreateDirectory(folder);
@@ -136,8 +141,17 @@ public sealed class BuildingSurveyTests : IDisposable
         var house = with.Buildings[^1];
         Assert.True(house.FlatRoof);
         Assert.InRange(house.Footprint.Area, 140, 150);   // 12 wu square
-        Assert.Equal(CourseFingerprint.Of(without), CourseFingerprint.Of(with));
+        // A ball comes off the house, so the course plays differently; its lies are the same.
+        Assert.NotEqual(CourseFingerprint.Of(without), CourseFingerprint.Of(with));
         Assert.Equal(without.Holes[0].LieAt(house.Footprint.Centroid), with.Holes[0].LieAt(house.Footprint.Centroid));
+        // No credit asked for: the course's credits are as they were.
+        Assert.Equal(without.Credit, with.Credit);
+        // NOAA's lidar asks for one: it's shown with the course's other credits (once).
+        const string noaa = "Lidar: NOAA Office for Coastal Management, Digital Coast (dataset 6209, 2015)";
+        File.WriteAllText(Path.Combine(folder, BuildingSurvey.FileName), HouseBeside(without, eave: 3.0, top: 3.4).Replace("\"credit\": \"\"", $"\"credit\": \"{noaa}\""));
+        var credited = CoursePack.Read(folder).Load();
+        Assert.Equal($"{without.Credit}\n{noaa}", credited.Credit);
+        Assert.Contains(noaa, ShownCard.CreditOf(credited));
         // A file that can't be read leaves the course as it was.
         File.WriteAllText(Path.Combine(folder, BuildingSurvey.FileName), "{");
         Assert.Equal(without.Buildings.Count, CoursePack.Read(folder).Load().Buildings.Count);

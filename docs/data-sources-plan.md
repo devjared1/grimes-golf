@@ -257,7 +257,7 @@ Already the main source. Two cheap extras from the point clouds `fetch-canopy.py
   or water.
 - Stored: `buildings.json` beside the course, and in a published course in its zipped `course.json` under `buildings`
   (as the scorecard is), so the zip keeps its six files and older apps download it as before and pass over the key.
-  It isn't part of the fingerprint. A course's next version carries it (`update-buildings.ps1 -RaiseVersion`); no
+  It's part of the fingerprint since buildings came into play (below). A course's next version carries it (`update-buildings.ps1 -RaiseVersion`); no
   version was raised here.
 - Drawn: `Props.Buildings`, three meshes (walls, trim, roof) per 250 wu tile, each building its own wall and roof
   colour. Measured heights give the eave and ridge; a flat roof gets a parapet; the ridge runs along the building's
@@ -272,11 +272,38 @@ Already the main source. Two cheap extras from the point clouds `fetch-canopy.py
   none), heights from tags where OSM has them, and the game's guess otherwise.
 - Checked by eye, before and after: Bay Hill 10, 12 and 18 (houses along the fairways, none before) and 9 (the lodge
   by the tee). Tested in `BuildingSurveyTests` and `CourseStoreTests` (the zip keeps its six files, the installed
-  course draws the buildings from the manifest, the fingerprint doesn't change).
-- Left: surveys without class 6 could find buildings from the first returns over flat ground (not tried); the NOAA
-  credit is in the file but not yet in the game's credit line; a few lidar pieces join several buildings into one big
-  one (6,716 square wu at Bay Hill); the batch read of a survey with no class 6 still takes about a minute a course,
-  mostly the early levels of the octree.
+  course draws the buildings from the manifest).
+- What was left then is done (below).
+
+**Progress (December 2026): the buildings' follow-ups.**
+
+1. **A ball comes off buildings: done.** Walls and roofs are solid where they're drawn, and the buildings that play are
+   in the fingerprint ("Buildings and their heights" in development.md has the rules). Checked over all 419 courses:
+   three shots off each of 7,488 tees (22,464), none ended in a building and 17 met one. One lidar-found building
+   stood on the line in front of a tee (East Lake's 5th, likely a stand up when it was flown): those are left out now.
+   Tee benches and ball washers stay scenery. The roofs' edges are mitered too: a gap showed along every hip.
+2. **Joined buildings: done.** The 6,716 square wu piece at Bay Hill was ten houses in a row. A big piece is cut along
+   the valleys between its roofs. Scored by finding the mapped houses as if they weren't mapped: at Bay Hill, of 1,773,
+   211 were in a piece with another house before and 23 after, and 42 are cut in two (none before); at Medinah, of 829,
+   29, 6 and 41.
+3. **NOAA's credit: done.** It shows with the course's other credits.
+4. **Speed: done.** Whether a survey classifies buildings is asked of 300,000 points spread over it, once a survey. All
+   39 surveys in use that do have 110 building returns or more in that; the root node alone (tried first) has none in
+   several of them. Anchorage went from 81 s to 5, and under 1 once its survey is known.
+   (Since item 5 such a survey is read after all, for the roofs: Anchorage takes about 35 s.)
+5. **Surveys without class 6: the tool does it; the courses aren't rerun.** The roofs are among the unclassified
+   returns, so a mapped footprint is measured from its single returns where they cover it and lie in planes. Checked by
+   hiding the classes at Bay Hill, Medinah and TPC Sawgrass: 93 to 96% of the buildings class 6 measures are measured,
+   the eave within 0.5 wu for 90 to 99% of them, the top for 91 to 97%. On nine courses whose surveys have no class 6
+   it measures most of the mapped buildings (857 of 1,064 at Winged Foot, 1,400 of 2,417 at San Francisco, all 15 at
+   Wissahickon), and San Francisco's 857 with a height tag agree within 1.5 wu for 89%. Five of them were looked at in
+   the game. Buildings OpenStreetMap lacks aren't looked for this way.
+- Rerun for the splitting (`update-buildings.ps1 -RaiseVersion`): the 70 courses with a lidar-found building of 250
+  square wu or more. 47 changed (versions raised), no mapped building among them; 9,867 lidar-found buildings became
+  10,811, and those over 1,000 square wu went from 453 to 303. The biggest left at Medinah are real (warehouses).
+- Left: running `update-buildings.ps1` over the courses whose surveys have no class 6 (item 5: some 340 courses, 20 to
+  75 s each, and their fingerprints and versions change); a very big building can have a sliver cut off it; a joined
+  row's houses are rectangles that can overlap a little.
 
 **Progress (December 2026): water at its real level is done.** No new data: `ground.dem` is 3DEP's hydro-flattened
 model, so a lake is already flat at its water's height inside its outline; the lidar's class 9 returns weren't needed.
