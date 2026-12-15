@@ -343,7 +343,7 @@ python tools/fetch-buildings.py --course=courses/bay-hill-golf-club
   down or along it, off the eave, and on along the ground (stopping against a wall it runs into). One that comes to
   rest on a roof is dropped clear of the building, free, no nearer the hole (as from a grandstand), or is out of
   bounds if the building is. The message says "Off a building", and it sounds like a prop. A building mapped out over
-  the water isn't drawn or played (`Course.SolidBuildings`). Tee benches and ball washers stay scenery: they stand off
+  the water isn't drawn or played (`Course.SolidBuildings`). Nor is one only the lidar found that stands on a hole's line. Tee benches and ball washers stay scenery: they stand off
   the line of play by design (`CourseProps`), and a ball reaching one is a shank off the tee.
 - **The fingerprint.** The buildings that play are in it (`CourseFingerprint`: each footprint and its heights; the
   ground is hashed already), so two PCs online need the same `buildings.json`, as they need the same trees. A course
@@ -832,8 +832,8 @@ Ponds are level sheets over the carved bed (`Scenery.Water`); creeks are part of
   the line of play, behind the front of the tee, on the cart path's side, on grass. `Props` models them in code and
   `CourseWorld.AddTeeFurniture` stands them there. They're scenery: a ball flies through them.
 - **Buildings.** `OsmCourse` keeps the footprints of mapped buildings (`building=*`) in `Course.Buildings`, and
-  `Props.Building` raises each into a plain house with a hipped roof. They're no part of the course's fingerprint
-  and don't stop a ball. `OsmAnonymizer` now keeps the `building` tag; Deer Run's map was anonymized before it did,
+  `Props.Building` raises each into a plain house with a hipped roof. A ball comes off them, and they're part of the
+  course's fingerprint (see "Buildings and their heights"). `OsmAnonymizer` now keeps the `building` tag; Deer Run's map was anonymized before it did,
   so it has none until its map is fetched again.
 - **Landmarks.** A course's own scenery that the map doesn't tell (`CourseLandmarks` in Core): which of its mapped
   bridges are stone arch bridges, and the outlines of its azalea beds. It's hand-made, in latitude and longitude, in
