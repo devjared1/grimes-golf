@@ -191,14 +191,17 @@ The lidar and the 1 m canopy:
   25 from NOAA (7 of them where NOAA's survey is much newer: Fishers Island, Friar's Head, National Golf Links,
   Sebonack, Kiawah, Inverness, Royal New Kent), 8 estimated from C-CAP. 28 got the lidar's ground: 21 of them along
   with their trees, 7 courses that already had trees.
-- Left without trees, 28. 20 have surveys 3DEP lists but hasn't published as point tiles yet (Kentucky, Santa Fe,
-  Nebraska, the Dakotas, Kansas, Alabama, Tennessee, Vermont); 5 have none from 3DEP or NOAA. Stock Farm's only survey has no ground classified.
-  Coral Canyon's and Forest Ridge's surveys only clip the box's edge, so no tree comes near the course and nothing
-  changed. 3 coarse courses keep their ground for the same reasons (Dancing Rabbit, Fields Ranch East, Firekeeper).
-- C-CAP covers too few of them: of the 33 courses with no lidar, C-CAP's 1 m canopy has 8 (all now have estimated
-  trees), and the other 25 are in states it hasn't mapped (mostly the coasts and the Great Lakes are). For the rest, ESA WorldCover (10 m, worldwide, on AWS,
-  already read for the land around) has a tree class that would do the same job more coarsely, and NAIP (D3 step 1)
-  would do it better. Neither is done yet.
+- The 28 left without trees then have them now, but for Black Mesa (10 of these have no lidar, 18 do):
+  - 18 from 3DEP, whose sets are in the bucket though The National Map doesn't list them, or lists a newer one that
+    isn't: found by their bounds (`usgs_by_bounds`). Coral Canyon's covers 3% of the box; WorldCover fills the rest.
+  - 10 estimated from ESA WorldCover's 10 m tree cover, C-CAP having none there: both at Las Campanas, Stock Farm, Shoal
+    Creek, Fields Ranch East, Hawktree, Black Mesa and the three around Rapid City and Hot Springs. Black Mesa's few all
+    lie beyond the course, so it is as it was and its scenery plants its own. Estimated heights are a regional guess.
+  - Stock Farm's trees can't be measured from the first returns less the elevation model: its one published survey has
+    0.007 points per square world unit over the course.
+  - Dancing Rabbit and Firekeeper have lidar now, so their coarse ground could come from it too (`update-lidar.ps1`
+    does that for courses whose elevation is coarse). Not done.
+- Not used: NAIP (D3), which would place the estimated trees better.
 - Checked by eye: Mid Pines 1, Hokuala 3, Sugarloaf 1 and Pinehurst No. 2's 1st, before and after. Each fairway is
   lined by its woods instead of planted trees. The tees stay clear, since `Course.StandingTrees` clears every tree
   near a tee at load, whatever its source.
