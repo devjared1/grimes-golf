@@ -59,8 +59,9 @@ public static class OsmCourse
     /// <param name="shapeWater">False leaves ponds as the elevation data has them (tests check the map against them).</param>
     /// <param name="levelTees">False leaves the tees as the elevation data has them (the course tool compares the two).</param>
     /// <param name="fixes">The course's hand-made corrections to its holes' order and pars (<see cref="HoleFixes"/>), if any.</param>
+    /// <param name="landmarks">The course's landmarks (JSON), for the footbridges they name: those are kept, where other footpaths aren't.</param>
     internal static Course Load(Stream osm, string? name, ElevationGrid? elevation, bool shapeWater, IReadOnlyList<TreeSurvey.Tree>? survey, int part = 0,
-                                bool levelTees = true, HoleFixes? fixes = null)
+                                bool levelTees = true, HoleFixes? fixes = null, string? landmarks = null)
     {
         XDocument doc;
         using (var reader = XmlReader.Create(osm, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
@@ -199,10 +200,13 @@ public static class OsmCourse
 
         // Cart paths: lines as wide as tagged (about 3 yd if not), or mapped as areas (area=yes). Bridges carry them over water.
         bool NearBox(Bounds b) => b.Max.X >= near.Min.X && b.Min.X <= near.Max.X && b.Max.Z >= near.Min.Z && b.Min.Z <= near.Max.Z;
+        // (Other footpaths are left out, but for a bridge the course's landmarks name as a stone one: the Swilcan Bridge is a footbridge.)
+        var named = CourseLandmarks.Parse(landmarks, new GeoFrame(lat0, lon0, k, kLon));
         var pathLines = ways.Values
-            .Where(w => w.Nodes.Count >= 2 && IsCartPath(w.Tags) && !(w.Closed && w.Tag("area") == "yes"))
+            .Where(w => w.Nodes.Count >= 2 && !(w.Closed && w.Tag("area") == "yes"))
+            .Where(w => IsCartPath(w.Tags) || named.StoneBridges.Count > 0 && IsFootbridge(w.Tags))
             .Select(w => (Way: w, Shape: (Shape)new Strip(w.Nodes.Select(Project).ToList(), TaggedWidth(w) ?? CartPathWidth)))
-            .Where(x => NearBox(x.Shape.Box))
+            .Where(x => NearBox(x.Shape.Box) && (IsCartPath(x.Way.Tags) || named.IsStoneBridge(x.Shape)))
             .ToList();
         var cartPaths = pathLines.Select(x => x.Shape)
             .Concat(AreasWhere(t => IsCartPath(t) && t.GetValueOrDefault("area") == "yes"))
@@ -646,6 +650,10 @@ public static class OsmCourse
     private static bool IsCartPath(Dictionary<string, string> t) =>
         t.GetValueOrDefault("golf") == "cartpath"
         || (t.GetValueOrDefault("golf_cart") is "designated" or "yes" && t.GetValueOrDefault("highway") is "path" or "track" or "service" or "footway");
+
+    private static bool IsFootbridge(Dictionary<string, string> t) =>
+        t.GetValueOrDefault("bridge") is { } b && b != "no"
+        && (t.GetValueOrDefault("golf") == "path" || t.GetValueOrDefault("highway") is "path" or "footway");
 
     private static int GuessPar(double units) => units < 230 ? 3 : units < 430 ? 4 : 5;
 
