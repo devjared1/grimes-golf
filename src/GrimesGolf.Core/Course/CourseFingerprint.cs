@@ -30,7 +30,10 @@ public static class CourseFingerprint
     /// trees that aren't conifers: <see cref="TreeShape.FormOf"/>) are hashed too: until its tree pack was made they
     /// played as conifers and broadleaves, so an older build plays those courses differently.
     /// </remarks>
-    public static string Of(Course course) => Of(course.Holes, course.Terrain, course.Trees,
+    public static string Of(Course course) => Of(course, course.Holes);
+
+    /// <summary>The same for a round on only some of the course's holes (what online play checks).</summary>
+    public static string Of(Course course, IReadOnlyList<Hole> holes) => Of(holes, course.Terrain, course.Trees,
         course.Landmarks.ChangesTrees || course.TreesChangedAtLoad ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings, course.Region);
 
     /// <param name="landmarked">The trees that stand once the landmarks are in, where the landmarks change them (else null).</param>

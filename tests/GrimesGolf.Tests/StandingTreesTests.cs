@@ -55,6 +55,17 @@ public sealed class StandingTreesTests
     }
 
     [Fact]
+    public void ARoundOnSomeHolesChecksTheTreesThatStandToo()
+    {
+        var course = Played([Tree(100, 100), Tree(150, 100)]) with { Holes = [Hole, Hole with { Number = 2 }] };
+        // A named tree isn't in the survey: only the trees that stand show it.
+        var marked = course with { Landmarks = new CourseLandmarks([], []) { Trees = [new LandmarkTree("live-oak", new P2(200, 100), 15)] } };
+        Assert.NotEqual(CourseFingerprint.Of(course, [Hole]), CourseFingerprint.Of(marked, [Hole]));
+        Assert.NotEqual(CourseFingerprint.Of(course), CourseFingerprint.Of(course, [Hole]));
+        Assert.Equal(CourseFingerprint.Of(marked), CourseFingerprint.Of(marked, marked.Holes));
+    }
+
+    [Fact]
     public void OnlyACourseWhoseTreesChangeGetsANewFingerprint()
     {
         var plain = Played([Tree(100, 100), Tree(150, 100)]);
