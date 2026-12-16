@@ -1,0 +1,91 @@
+{
+  "id": "ironwood",
+  "name": "Ironwood (casuarina)",
+  "kind": "conifer",
+  "stands": true,
+  "share": 1.0,
+  "height": 20,
+  "variants": [
+    {
+      "aspect": 0.45,
+      "seed": 941
+    },
+    {
+      "aspect": 0.56,
+      "seed": 942
+    },
+    {
+      "aspect": 0.7,
+      "seed": 943
+    }
+  ],
+  "grow": {
+    "whorls": 18,
+    "branches": 5,
+    "pitch_low": -20,
+    "pitch_high": 16,
+    "curl": -22,
+    "arch": 0.05,
+    "fill": 0.88,
+    "spacing": 0.9,
+    "laterals": 0.9,
+    "lateral_length": 0.4
+  },
+  "bark": {
+    "texture": "stringy",
+    "color": [
+      0.17,
+      0.14,
+      0.11
+    ],
+    "trunk": 0.014,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4
+  },
+  "foliage": {
+    "color": [
+      0.05,
+      0.09,
+      0.06
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.9,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2400,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "spray": 1.1,
+    "length": 0.24,
+    "width": 0.005,
+    "per_tuft": 50,
+    "color": [
+      0.13,
+      0.2,
+      0.14
+    ],
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14
+  },
+  "maxHeight": 32,
+  "leaf_seed": 95
+}

@@ -1,0 +1,84 @@
+{
+  "id": "joshua-tree",
+  "name": "Joshua tree",
+  "kind": "column",
+  "stands": true,
+  "share": 0.6,
+  "height": 7,
+  "maxHeight": 13,
+  "variants": [
+    {
+      "aspect": 0.5,
+      "seed": 711
+    },
+    {
+      "aspect": 0.64,
+      "seed": 712
+    },
+    {
+      "aspect": 0.8,
+      "seed": 713
+    }
+  ],
+  "grow": {
+    "style": "joshua",
+    "fork": 0.33,
+    "branch": 0.26,
+    "levels": 3,
+    "angle": 48,
+    "shorten": 0.85,
+    "lift": 0.3,
+    "three": 0.25
+  },
+  "bark": {
+    "texture": "stringy",
+    "color": [
+      0.15,
+      0.13,
+      0.1
+    ],
+    "trunk": 0.04,
+    "twig": 0.07,
+    "taper": 2.0,
+    "lod0_min": 0.02,
+    "lod1_min": 0.05,
+    "tile": 0.8
+  },
+  "foliage": {
+    "color": [
+      0.11,
+      0.15,
+      0.06
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 0.7,
+    "per_tip": 7,
+    "aspect": 1.0,
+    "back": 0.45,
+    "down": 0.25
+  },
+  "leaf": {
+    "spray_kind": "spikes",
+    "count": 60,
+    "spread": 200,
+    "width": 0.07,
+    "length": 0.52,
+    "fold": 0.35,
+    "color": [
+      0.36,
+      0.43,
+      0.2
+    ],
+    "dead": 0.18,
+    "dead_color": [
+      0.46,
+      0.41,
+      0.33
+    ],
+    "vary": 0.1
+  },
+  "leaf_seed": 72
+}

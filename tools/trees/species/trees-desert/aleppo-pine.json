@@ -1,0 +1,91 @@
+{
+  "id": "aleppo-pine",
+  "name": "Aleppo pine",
+  "kind": "conifer",
+  "stands": false,
+  "share": 1.0,
+  "height": 14,
+  "variants": [
+    {
+      "aspect": 0.55,
+      "seed": 761
+    },
+    {
+      "aspect": 0.72,
+      "seed": 762
+    },
+    {
+      "aspect": 0.9,
+      "seed": 763
+    }
+  ],
+  "grow": {
+    "whorls": 14,
+    "branches": 5,
+    "pitch_low": -5,
+    "pitch_high": 35,
+    "curl": 28,
+    "arch": 0.06,
+    "fill": 0.92,
+    "spacing": 0.75,
+    "laterals": 0.6,
+    "lateral_length": 0.34
+  },
+  "bark": {
+    "texture": "plated",
+    "color": [
+      0.2,
+      0.16,
+      0.13
+    ],
+    "trunk": 0.014,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4
+  },
+  "foliage": {
+    "color": [
+      0.07,
+      0.12,
+      0.05
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.9,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2000,
+    "lod1_cards": 620,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "spray": 1.1,
+    "length": 0.14,
+    "width": 0.006,
+    "per_tuft": 45,
+    "color": [
+      0.18,
+      0.27,
+      0.11
+    ],
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14
+  },
+  "maxHeight": 22,
+  "leaf_seed": 77
+}

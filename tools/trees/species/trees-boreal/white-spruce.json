@@ -1,0 +1,91 @@
+{
+  "id": "white-spruce",
+  "name": "White spruce",
+  "kind": "conifer",
+  "stands": true,
+  "share": 1.5,
+  "height": 20,
+  "maxHeight": 35,
+  "variants": [
+    {
+      "aspect": 0.42,
+      "seed": 811
+    },
+    {
+      "aspect": 0.52,
+      "seed": 812
+    },
+    {
+      "aspect": 0.64,
+      "seed": 813
+    }
+  ],
+  "grow": {
+    "whorls": 30,
+    "branches": 6,
+    "pitch_low": -22,
+    "pitch_high": 14,
+    "curl": 34,
+    "arch": 0.0,
+    "fill": 0.8,
+    "spacing": 1.0,
+    "laterals": 0.95,
+    "lateral_length": 0.34
+  },
+  "bark": {
+    "texture": "plated",
+    "trunk": 0.014,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.2,
+    "color": [
+      0.13,
+      0.105,
+      0.09
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.4,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.1,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 3400,
+    "lod1_cards": 760,
+    "lod1_scale": 1.45,
+    "color": [
+      0.05,
+      0.095,
+      0.08
+    ]
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14,
+    "spray": 0.4,
+    "length": 0.04,
+    "width": 0.008,
+    "per_tuft": 120,
+    "color": [
+      0.1,
+      0.17,
+      0.15
+    ]
+  },
+  "leaf_seed": 82
+}

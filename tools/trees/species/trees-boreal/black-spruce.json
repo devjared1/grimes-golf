@@ -1,0 +1,91 @@
+{
+  "id": "black-spruce",
+  "name": "Black spruce",
+  "kind": "conifer",
+  "stands": true,
+  "share": 1.3,
+  "height": 12,
+  "maxHeight": 20,
+  "variants": [
+    {
+      "aspect": 0.3,
+      "seed": 801
+    },
+    {
+      "aspect": 0.38,
+      "seed": 802
+    },
+    {
+      "aspect": 0.46,
+      "seed": 803
+    }
+  ],
+  "grow": {
+    "whorls": 40,
+    "branches": 5,
+    "pitch_low": -45,
+    "pitch_high": -5,
+    "curl": 26,
+    "arch": 0.0,
+    "fill": 0.62,
+    "spacing": 1.0,
+    "laterals": 0.55,
+    "lateral_length": 0.24
+  },
+  "bark": {
+    "texture": "plated",
+    "trunk": 0.014,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.2,
+    "color": [
+      0.1,
+      0.085,
+      0.075
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.0,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.1,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2600,
+    "lod1_cards": 640,
+    "lod1_scale": 1.45,
+    "color": [
+      0.03,
+      0.06,
+      0.05
+    ]
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14,
+    "spray": 0.4,
+    "length": 0.03,
+    "width": 0.008,
+    "per_tuft": 110,
+    "color": [
+      0.07,
+      0.13,
+      0.11
+    ]
+  },
+  "leaf_seed": 81
+}

@@ -503,8 +503,8 @@ static int TreesKind(string folder)
         string Forms(Course c)
         {
             var forms = (c.Trees ?? []).Select(t => TreeShape.FormOf(t, c.Region)).ToList();
-            int palms = forms.Count(f => f == TreeForm.Palm);
-            return $"{forms.Count(f => f == TreeForm.Conifer):#,0} conifers, {forms.Count(f => f == TreeForm.Broadleaf):#,0} broadleaves{(palms > 0 ? $", {palms:#,0} palms" : "")}";
+            int palms = forms.Count(f => f == TreeForm.Palm), columns = forms.Count(f => f == TreeForm.Column);
+            return $"{forms.Count(f => f == TreeForm.Conifer):#,0} conifers, {forms.Count(f => f == TreeForm.Broadleaf):#,0} broadleaves{(palms > 0 ? $", {palms:#,0} palms" : "")}{(columns > 0 ? $", {columns:#,0} columns" : "")}";
         }
         Console.WriteLine($"{pack.Id} ({Regions.Look(before.Region).Name}): survey {count.Conifers:#,0} conifers, {count.Broadleaves:#,0} broadleaves, {count.Undecided:#,0} by shape; " +
             $"on the course before {Forms(before)}; after {Forms(after)}");

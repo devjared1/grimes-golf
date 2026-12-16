@@ -318,6 +318,10 @@ public static class LandmarkSpecies
 
     public static bool IsPalm(string species) => species.Contains("palm", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Whether it plays as a column (<see cref="TreeForm.Column"/>): a saguaro or a Joshua tree.</summary>
+    public static bool IsColumn(string species) =>
+        species.Equals("saguaro", StringComparison.OrdinalIgnoreCase) || species.Equals("joshua-tree", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsConifer(string species) =>
         !IsPalm(species) && Needles.Any(n => species.Contains(n, StringComparison.OrdinalIgnoreCase));
 
@@ -354,6 +358,7 @@ public static class LandmarkSpecies
             "monterey-cypress" => 0.55,   // wind-shaped: flat-topped and wider than it's tall
             "live-oak" or "coast-live-oak" => 0.6,
             _ when IsPalm(s) => 0.24,
+            _ when IsColumn(s) => 0.2,
             _ when IsConifer(s) => 0.2,
             _ => 0.36,
         };

@@ -4,6 +4,8 @@ Bark pictures made here rather than downloaded, for the barks no CC0 photo cover
 divides a picture by its own average), and the species gives the color.
 
     papery   paper birch: chalk white, with short dark lenticels across the trunk and a few black scars
+    areoles  a cactus's skin (saguaro): smooth, a little mottled, with a column of pale woolly areoles up the middle
+             (the picture is one rib wide: treegen's ribbed tubes run one tile of u per rib, its crest at u = 0.5)
 
 The picture tiles both ways: its u runs round the trunk, its v up it.
 """
@@ -52,7 +54,28 @@ def papery(rng, size=1024):
     return np.clip(rgb, 0, 1)
 
 
-MAKERS = {"papery": papery}
+def areoles(rng, size=512):
+    """Rows are v (up the stem), columns u (one rib across, its crest in the middle). Returns sRGB, (size, size, 3)."""
+    light = 0.62 + 0.035 * _noise(rng, size, 0.03, 0.08) + 0.02 * _noise(rng, size, 0.004, 0.01)
+    vv, uu = np.mgrid[0:size, 0:size] / size
+    # The grooves either side of the crest a little darker (the light catches the crest).
+    light = light * (0.86 + 0.14 * np.cos((uu - 0.5) * np.pi) ** 2)
+    rgb = np.stack([light * 0.95, light, light * 0.9], axis=2)
+    # The areoles: woolly pale dots up the crest, each with a faint dark ring where the spines leave it.
+    spacing = 1 / 10
+    for k in range(10):
+        cv = (k + 0.5) * spacing + rng.uniform(-0.01, 0.01)
+        cu = 0.5 + rng.uniform(-0.02, 0.02)
+        dv = np.minimum(np.abs(vv - cv), 1 - np.abs(vv - cv))
+        d = np.hypot((uu - cu) / 0.07, dv / 0.03)
+        wool = np.clip(1.4 - d * 1.4, 0, 1)
+        ring = np.clip(1 - np.abs(d - 1.25) * 3, 0, 1) * 0.25
+        rgb = rgb * (1 - ring[..., None])
+        rgb = rgb * (1 - wool[..., None] * 0.9) + np.array([0.9, 0.88, 0.8]) * wool[..., None] * 0.9
+    return np.clip(rgb, 0, 1)
+
+
+MAKERS = {"papery": papery, "areoles": areoles}
 
 
 def make(kind, path, seed=7):
