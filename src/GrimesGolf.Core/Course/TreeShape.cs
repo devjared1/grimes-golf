@@ -168,11 +168,11 @@ public static class TreeShape
 /// </summary>
 public static class Understory
 {
-    /// <summary>The share of the broad crowns over this tall that have a palm under them, by region (none outside the Lowcountry).</summary>
-    public static double PalmShare(Region region) => region == Region.Lowcountry ? 0.2 : 0;
+    /// <summary>The share of the big broad crowns (<see cref="MinHeightAbove"/>, <see cref="MinCrownAbove"/>) that have a palm under them, by region (none outside the Lowcountry).</summary>
+    public static double PalmShare(Region region) => region == Region.Lowcountry ? 0.35 : 0;
 
-    /// <summary>How big a crown must be to have a palm under it (wu): an oak's, not a sapling's.</summary>
-    public const double TallestBelow = 12, WidestBelow = 3.5;
+    /// <summary>How tall a tree, and how wide its crown, must be to have a palm under it (wu): an oak's, not a sapling's.</summary>
+    public const double MinHeightAbove = 12, MinCrownAbove = 3.5;
 
     /// <summary>The palms' height range and crown (wu): a sabal palmetto under the canopy, 5 to 9 m, fronds about 2.5 m round.</summary>
     public const double Shortest = 5, Tallest = 9, Crown = 2.3;
@@ -209,7 +209,7 @@ public static class Understory
         foreach (var t in trees) Add(t.At);
         foreach (var t in trees)
         {
-            if (t.Species != null || t.Understory || t.Height < TallestBelow || t.Crown < WidestBelow) continue;
+            if (t.Species != null || t.Understory || t.Height < MinHeightAbove || t.Crown < MinCrownAbove) continue;
             if (TreeShape.FormOf(t, region) != TreeForm.Broadleaf || TreeShape.Unit(t.At, 2) >= share) continue;
             double angle = TreeShape.Unit(t.At, 3) * 2 * Math.PI, reach = t.Crown * (0.4 + 0.4 * TreeShape.Unit(t.At, 4));
             var p = t.At + new P2(Math.Cos(angle), Math.Sin(angle)) * reach;

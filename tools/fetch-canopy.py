@@ -739,6 +739,36 @@ def window_radius(height):
     return np.clip(1.0 + 0.11 * height, 1.5, 6.0)
 
 
+SPIKE = 8.0   # world units a canopy cell may stand above all but one of the eight round it
+
+
+def despike(chm, measured):
+    """
+    The canopy without stray returns in the air (birds, haze, noise the survey didn't class as such): a cell more than
+    SPIKE above all but one of its eight neighbors is lowered to the second highest of them. A crown covers many cells,
+    and its top stands only a little above those beside it. Only where at least six of the eight have returns of their
+    own (`measured`): in a sparse survey a real crown's neighbors are often empty, and read as ground. (The survey over Victory Ranch, Utah, had thousands, spread
+    evenly from the ground up past 50 world units, each of which would be a tree.)
+    """
+    padded = np.pad(chm, 1, mode="edge")
+    has = np.pad(measured, 1, mode="edge")
+    rows, cols = chm.shape
+    first = np.zeros_like(chm)
+    second = np.zeros_like(chm)
+    known = np.zeros(chm.shape, np.uint8)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            if dy == 1 and dx == 1:
+                continue
+            v = padded[dy:dy + rows, dx:dx + cols]
+            second = np.maximum(second, np.minimum(first, v))
+            first = np.maximum(first, v)
+            known += has[dy:dy + rows, dx:dx + cols]
+    spikes = (chm - second > SPIKE) & (known >= 6)
+    log(f"  {int(spikes.sum()):,} stray returns in the air left out")
+    return np.where(spikes, second, chm)
+
+
 def find_tops(chm, cell_size, min_height, max_height):
     """(row, col, height) of tree tops: local maxima of the smoothed canopy, taller than min_height."""
     s = smooth(chm)
@@ -1466,6 +1496,7 @@ def main():
         log(f"Ground from the lidar in {100 * np.mean(~np.isnan(z)):.0f}% of {width} x {height} cells -> {os.path.abspath(args.ground_out)}")
 
     log("Finding the trees")
+    chm = despike(chm, (np.isfinite(grid.top) | (grid.ground_count > 0)).reshape(chm.shape))
     rows, cols, heights = find_tops(chm, args.cell_size, args.min_height, args.max_height)
     # Only those inside the latitude/longitude box (the set's frame can hold a little more round it).
     lon, lat = survey.crs.inverse(box[0] + (cols + 0.5) * args.cell_size / k, box[1] + (rows + 0.5) * args.cell_size / k)

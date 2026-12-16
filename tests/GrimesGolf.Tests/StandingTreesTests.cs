@@ -78,7 +78,7 @@ public sealed class StandingTreesTests
         }
         var course = Played(wood, Region.Lowcountry);
         var palms = course.StandingTrees!.Where(t => t.Understory).ToList();
-        Assert.InRange(palms.Count, wood.Count * 0.12, wood.Count * 0.25);
+        Assert.InRange(palms.Count, wood.Count * 0.25, wood.Count * 0.4);
         Assert.Equal(wood.Count + palms.Count, course.StandingTrees!.Count);
         Assert.All(palms, p =>
         {
