@@ -29,8 +29,9 @@ public sealed class TreeCatalog
 {
     /// <summary>
     /// The newest <c>format</c> this reader understands. 2 is a list with a species of a form other than conifer and
-    /// broadleaf (a palm, a column; a version that doesn't know a form leaves its species out): versions of the game that read only 1 would draw it as a broadleaf, so they're kept from
-    /// reading it at all and draw the first pack instead. A list with only those two forms is still written as 1.
+    /// broadleaf (a palm, a column): versions of the game that read only 1 would draw it as a broadleaf, so they're kept
+    /// from reading it at all and draw the first pack instead. A list with only those two forms is still written as 1.
+    /// (A version that reads 2 but doesn't know a form leaves that species out.)
     /// </summary>
     public const int Format = 2;
 

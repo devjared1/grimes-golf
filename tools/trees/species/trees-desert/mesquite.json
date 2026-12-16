@@ -38,7 +38,7 @@
   },
   "bark": {
     "texture": "furrowed",
-    "trunk": 0.04,
+    "trunk": 0.026,
     "twig": 0.01,
     "taper": 2.4,
     "lod0_min": 0.035,

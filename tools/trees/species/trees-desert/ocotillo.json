@@ -54,8 +54,8 @@
     "scatter": 0.08,
     "back": 0.1,
     "bend": 0.04,
-    "lod0_cards": 1100,
-    "lod1_cards": 300,
+    "lod0_cards": 750,
+    "lod1_cards": 230,
     "lod1_scale": 1.5,
     "color": [
       0.1,

@@ -26,14 +26,17 @@ public static class CourseFingerprint
     /// (<see cref="BuildingShape"/>). A course with none keeps the fingerprint it had; one with buildings has a new one
     /// (players online on an older build, where buildings were scenery, have a different fingerprint, as between any
     /// two builds that play differently).
+    /// In the desert, the trees that play as palms and columns (<see cref="TreeShape.FormOf"/>) are hashed too: until its
+    /// tree pack was made they played as conifers and broadleaves, so an older build plays those courses differently.
     /// </remarks>
     public static string Of(Course course) => Of(course.Holes, course.Terrain, course.Trees,
-        course.Landmarks.ChangesTrees || course.TreesChangedAtLoad ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings);
+        course.Landmarks.ChangesTrees || course.TreesChangedAtLoad ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings, course.Region);
 
     /// <param name="landmarked">The trees that stand once the landmarks are in, where the landmarks change them (else null).</param>
     /// <param name="buildings">The buildings that stand (<see cref="Course.SolidBuildings"/>), or none.</param>
+    /// <param name="region">Where the course is: in the desert, which trees are palms and columns is hashed.</param>
     public static string Of(IReadOnlyList<Hole> holes, Terrain? terrain, IReadOnlyList<CourseTree>? trees = null, IReadOnlyList<CourseTree>? landmarked = null,
-        IReadOnlyList<CourseBuilding>? buildings = null)
+        IReadOnlyList<CourseBuilding>? buildings = null, Region region = default)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var sb = new StringBuilder();
@@ -95,6 +98,14 @@ public static class CourseFingerprint
             // course whose survey says nothing of it, hash as they always did.
             foreach (var t in trees)
                 sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)}{t.Conifer switch { true => " c", false => " b", null => "" }}\n");
+            Flush();
+        }
+        // (Only in the desert, whose trees changed form when its pack was made; every other course keeps the fingerprint it had.)
+        if (trees != null && region == Region.Desert)
+        {
+            foreach (var t in trees)
+                if (TreeShape.FormOf(t, region) is var form and (TreeForm.Palm or TreeForm.Column))
+                    sb.Append($"DF|{P(t.At)} {(form == TreeForm.Palm ? 'p' : 'k')}\n");
             Flush();
         }
         // The sea drawn over the course's ground is water to the ball (SeaSheet). Only where a course has one, so every
