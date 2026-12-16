@@ -123,6 +123,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
         // Each surveyed tree's woods and wet ground, from the land cover around the course and its mapped water.
         if (course.Trees is { Count: > 0 } surveyed)
             course = course with { Trees = TreeSites.Mark(surveyed, LoadCover(), course.Frame, course.Holes.Count > 0 ? course.Holes[0].Water : []) };
+        // And which of the region's kinds of tree don't grow in this part of it.
+        if (course.Frame is { } spot && TreeShape.LackingAt(region, spot.Lat0, spot.Lon0) is var lacks && lacks != TreeForms.None && course.Trees is { } standing)
+            course = course with { Trees = standing.Select(t => t with { Lacks = lacks }).ToList() };
         // The sea in the land around, where it's drawn over the course's ground, is water to the ball (SeaSheet): the
         // one thing in the land around that plays. Read now only where there's ground for it to cover.
         var horizon = new Lazy<Horizon?>(LoadHorizon);

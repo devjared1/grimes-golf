@@ -271,8 +271,13 @@ public static class ModelTrees
     private static readonly List<ShaderMaterial> Materials = [];
     private static Mesh? _card;
 
-    /// <summary>The trees made from now on are a region's (the course about to be built; the range keeps the first region's).</summary>
-    public static void UseRegion(Region region) => _region = region;
+    private static (double Lat, double Lon)? _place;
+
+    /// <summary>
+    /// The trees made from now on are a region's (the course about to be built; the range keeps the first region's), and
+    /// of the species that grow at the course's place in it (latitude and longitude; null where it isn't known).
+    /// </summary>
+    public static void UseRegion(Region region, (double Lat, double Lon)? place = null) => (_region, _place) = (region, place);
 
     /// <summary>
     /// The models to draw trees with, each pack loaded the first time it's wanted: the region's own, or failing that
@@ -352,7 +357,7 @@ public static class ModelTrees
             {
                 if (tree.Species != null && Missing.Add(tree.Species))
                     GD.Print($"Landmarks: no tree pack here has {tree.Species}; drawing the nearest {form.ToString().ToLowerInvariant()} there is.");
-                if (home.Catalog.Choose(xform.Origin.X, xform.Origin.Z, form, aspect) is { } pick)
+                if (home.Catalog.Choose(xform.Origin.X, xform.Origin.Z, form, aspect, place: _place) is { } pick)
                     model = home.Models[pick.Species][pick.Variant];
             }
             if (model == null) { rest.Add(tree); continue; }
@@ -533,7 +538,7 @@ public static class ModelTrees
             var (xform, height, width, form, shade, wet) = of(plant);
             // (Godot's x and z here; any fixed mapping of the spot does.) A palm where the pack has none is left to
             // TreeFactory, which draws it as a palm: never as another form, with a crown where the ball meets none.
-            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, form, width / height, height, wet);
+            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, form, width / height, height, wet, _place);
             if (pick == null || pack.Models[pick.Value.Species][pick.Value.Variant] is not { } model)
             {
                 rest.Add(plant);

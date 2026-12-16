@@ -57,7 +57,10 @@ each surveyed tree and picks the variant built most like it, so none is stretche
   twigs, `leaf` the leaves in the atlas; `variants` lists the builds and their random seeds; `share` is how common it
   is among its kind and `stands` whether it grows in stands of its own. `maxHeight` (wu; `tallest` is read the same) is as tall as it grows: the
   game never draws it for a taller surveyed tree. `wet` marks the species of wet ground (beside mapped water or in a
-  wetland), which most trees of its kind there become.
+  wetland), which most trees of its kind there become. `ranges` is where it grows, for a species that isn't found all
+  over the pack's part of the world: boxes of `[south, west, north, east]` (degrees). A course outside them all gets
+  the pack's other species of that kind (if it has none, the range is ignored). Saguaro's and Joshua tree's are also
+  `TreeShape.Saguaros` and `JoshuaTrees`, as a desert course outside both has no columns at all; a test checks they agree.
 - `bark.json`: the bark of each `texture` name: an ambientCG photo, or `made:<kind>` for one `barkgen.py` draws
   (paper birch's white and a saguaro's skin, which no CC0 photo covers). Add new names at the end.
   - `kind` is the shape it plays as: `conifer`, `broadleaf`, `palm` or `column`. Which surveyed trees are palms and columns is decided in

@@ -156,6 +156,27 @@ public class TreeShapeTests
             Assert.Equal(TreeForm.Column, TreeShape.FormOf(new CourseTree(new P2(5, 5), 8, 2, TreeKind.Single, Species: species), Region.Southeast));
     }
 
+    [Theory]
+    [InlineData(33.59, -111.69, TreeForms.None)]                         // We-Ko-Pa: saguaros
+    [InlineData(36.13, -115.16, TreeForms.None)]                         // Las Vegas: Joshua trees
+    [InlineData(37.16, -113.44, TreeForms.None)]                         // St. George, Utah: the same
+    [InlineData(32.41, -106.77, TreeForms.Column)]                       // Las Cruces: planted palms, but neither of those
+    [InlineData(35.70, -106.07, TreeForms.Column | TreeForms.Palm)]      // Santa Fe
+    [InlineData(36.76, -108.17, TreeForms.Column | TreeForms.Palm)]      // Farmington
+    public void The_deserts_own_trees_stand_only_where_they_grow(double lat, double lon, TreeForms lacks)
+    {
+        Assert.Equal(lacks, TreeShape.LackingAt(Region.Desert, lat, lon));
+        Assert.Equal(TreeForms.None, TreeShape.LackingAt(Region.Tropical, lat, lon));
+        for (int i = 0; i < 1000; i++)
+        {
+            var t = new CourseTree(new P2(i * 3.1, i * 1.7), 9, 2, TreeKind.Single);
+            var (anywhere, here) = (TreeShape.FormOf(t, Region.Desert), TreeShape.FormOf(t with { Lacks = lacks }, Region.Desert));
+            if (lacks.HasFlag(TreeForms.Column)) Assert.NotEqual(TreeForm.Column, here);
+            if (lacks.HasFlag(TreeForms.Palm)) Assert.NotEqual(TreeForm.Palm, here);
+            if (lacks == TreeForms.None) Assert.Equal(anywhere, here);
+        }
+    }
+
     [Fact]
     public void A_desert_courses_fingerprint_says_which_trees_are_palms_and_columns()
     {

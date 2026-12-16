@@ -24,8 +24,11 @@ public enum TreeKind { Single, Group, Dense }
 /// <param name="Understory">
 /// A palm under the canopy that the survey couldn't see (<see cref="Understory"/>): always a palm, wherever it stands.
 /// </param>
+/// <param name="Lacks">
+/// The forms its region has that don't grow where its course is (<see cref="TreeShape.LackingAt"/>), so it's none of them.
+/// </param>
 public readonly record struct CourseTree(P2 At, double Height, double Crown, TreeKind Kind,
-    string? Species = null, bool? Conifer = null, double Lean = 0, double Facing = 0, bool Wet = false, bool Understory = false);
+    string? Species = null, bool? Conifer = null, double Lean = 0, double Facing = 0, bool Wet = false, bool Understory = false, TreeForms Lacks = TreeForms.None);
 
 /// <summary>
 /// Trees measured from lidar, read from the gzipped CSV made by <c>tools/fetch-canopy.ps1</c>: <c>#</c> comment lines,

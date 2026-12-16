@@ -226,6 +226,8 @@ def main():
             entry["maxHeight"] = sp.get("maxHeight") or sp["tallest"]
         if sp.get("wet"):
             entry["wet"] = True
+        if sp.get("ranges"):
+            entry["ranges"] = sp["ranges"]
         made_bark(sp["bark"]["texture"], out)
         leaf_path = os.path.join(out, f"{sp['id']}_leaf_c.png")
         leaves.new_scene(2048, 16)

@@ -268,9 +268,12 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   - **A short desert tree** (under 9 wu) is a conifer only if its survey says so: the crown guess made some little firs.
   - These change how desert courses play, so the forms are in those courses' fingerprints (25 of the 26 here; Black Mesa
     has no tree survey). No other course's fingerprint changed. No course file changed.
-  - Not yet: Joshua trees stand among saguaros wherever the desert is (they are the Mojave's, saguaros the Sonoran's).
-    Florida's surveyed conifers are drawn as ironwoods, though inland they'd be slash pines. An ironwood, like any
-    conifer, has to fill the cone a ball meets, so it's neater than the real tree; mesquite and palo verde have one
+  - **Each where it grows:** saguaros in southern Arizona, Joshua trees round Las Vegas and the corner of Utah, and
+    neither in New Mexico or west Texas, whose courses have no columns (nor palms, round Santa Fe, Albuquerque and
+    Farmington: `TreeShape.LackingAt`). A species' `ranges` say where it's drawn (`TreeCatalog.Choose`). Florida's
+    conifers are slash pines, with ironwoods only among them by the coast. The plain column drawn without the pack
+    (and on Low) is a saguaro everywhere.
+  - Not yet: an ironwood, like any conifer, has to fill the cone a ball meets, so it's neater than the real tree; mesquite and palo verde have one
     trunk, as every broadleaf does.
 - **Done: the famous courses' landmarks** (open question 3, decided yes). Nine downloaded courses have a
   `tools/landmarks/<id>.json`, each landmark placed from the course's map and tree survey, OpenStreetMap or a

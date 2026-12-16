@@ -10,14 +10,24 @@ public sealed record TreeVariant(string Id, double Aspect);
 /// plays as (its models sit inside that <see cref="TreeShape"/>); <see cref="Stands"/> marks species that grow in
 /// stands of their own (pines); <see cref="Share"/> is how common it is among its form. <see cref="MaxHeight"/> is as
 /// tall as it grows (wu; unlimited where the list doesn't say), and <see cref="Wet"/> marks the species of wet ground
-/// (cottonwood by a mountain stream).
+/// (cottonwood by a mountain stream). <see cref="Ranges"/> is where in the pack's part of the world it grows (null: all of it).
 /// </summary>
 public sealed record TreeSpecies(
     string Id, string Name, TreeForm Form, bool Stands, double Share,
     float[] LeafColor, float[] LeafMean, float[] BarkColor, string Bark, double BarkTile,
-    IReadOnlyList<TreeVariant> Variants, double MaxHeight = double.PositiveInfinity, bool Wet = false)
+    IReadOnlyList<TreeVariant> Variants, double MaxHeight = double.PositiveInfinity, bool Wet = false,
+    IReadOnlyList<GeoBox>? Ranges = null)
 {
     public bool Conifer => Form == TreeForm.Conifer;
+
+    /// <summary>Whether it grows at a place (latitude and longitude, degrees; null = nobody knows where, and it does).</summary>
+    public bool GrowsAt((double Lat, double Lon)? place) => Ranges == null || place is not { } at || Ranges.Any(r => r.Holds(at.Lat, at.Lon));
+}
+
+/// <summary>A box of latitude and longitude (degrees; west and south are negative).</summary>
+public readonly record struct GeoBox(double South, double West, double North, double East)
+{
+    public bool Holds(double lat, double lon) => lat >= South && lat <= North && lon >= West && lon <= East;
 }
 
 /// <summary>
@@ -90,7 +100,8 @@ public sealed class TreeCatalog
                     s.GetProperty("bark").GetString()!, s.GetProperty("barkTile").GetDouble(), variants,
                     // ("tallest" is what the first packs with palms call it.)
                     s.TryGetProperty("maxHeight", out var tall) && tall.GetDouble() > 0 ? tall.GetDouble() : tallest ?? double.PositiveInfinity,
-                    s.TryGetProperty("wet", out var wet) && wet.GetBoolean()));
+                    s.TryGetProperty("wet", out var wet) && wet.GetBoolean(),
+                    s.TryGetProperty("ranges", out var ranges) ? ranges.EnumerateArray().Select(Box).ToList() : null));
             }
             int frames = imp.GetProperty("frames").GetInt32();
             double span = imp.GetProperty("span").GetDouble();
@@ -102,6 +113,10 @@ public sealed class TreeCatalog
             return null;
         }
     }
+
+    /// <summary>A range as the list writes it: south, west, north, east.</summary>
+    private static GeoBox Box(JsonElement e) => e.GetArrayLength() == 4 ? new(e[0].GetDouble(), e[1].GetDouble(), e[2].GetDouble(), e[3].GetDouble())
+        : throw new FormatException("A range is south, west, north, east.");
 
     private static float[] Floats(JsonElement e) => e.EnumerateArray().Select(v => v.GetSingle()).ToArray();
 
@@ -117,17 +132,20 @@ public sealed class TreeCatalog
     /// most like the tree (<paramref name="aspect"/> = its mesh width over its height), so it's stretched least.
     /// No species is chosen for a tree taller than it grows (<paramref name="height"/>, wu; where none of its form
     /// grows that tall, the tallest-growing one is), and most trees on <paramref name="wet"/> ground are the wet
-    /// ground's species, where there is one of their form.
+    /// ground's species, where there is one of their form. Only species that grow at the course's
+    /// <paramref name="place"/> (latitude and longitude) are chosen, unless none of the form does.
     /// </summary>
-    public (int Species, int Variant)? Choose(double x, double z, TreeForm form, double aspect, double height = 0, bool wet = false)
+    public (int Species, int Variant)? Choose(double x, double z, TreeForm form, double aspect, double height = 0, bool wet = false, (double Lat, double Lon)? place = null)
     {
         if (!Has(form)) return null;
-        var fits = Species.Select(s => s.Form == form && s.MaxHeight >= height).ToArray();
+        var here = Species.Select(s => s.Form == form && s.GrowsAt(place)).ToArray();
+        if (!here.Contains(true)) here = Species.Select(s => s.Form == form).ToArray();
+        var fits = Species.Select((s, i) => here[i] && s.MaxHeight >= height).ToArray();
         if (!fits.Contains(true))
         {
             int tallest = -1;
             for (int i = 0; i < Species.Count; i++)
-                if (Species[i].Form == form && (tallest < 0 || Species[i].MaxHeight > Species[tallest].MaxHeight)) tallest = i;
+                if (here[i] && (tallest < 0 || Species[i].MaxHeight > Species[tallest].MaxHeight)) tallest = i;
             fits[tallest] = true;
         }
         ulong stand = Hash((long)Math.Floor(x / StandSize), (long)Math.Floor(z / StandSize), form switch { TreeForm.Conifer => 11UL, TreeForm.Broadleaf => 12UL, TreeForm.Column => 16UL, _ => 15UL });

@@ -131,6 +131,38 @@ public sealed class TreeCatalogTests
     }
 
     [Fact]
+    public void ASpeciesIsDrawnOnlyWhereItGrows()
+    {
+        var c = TreeCatalog.Parse(Json.Replace("\"id\": \"gum\",", "\"id\": \"gum\", \"ranges\": [[30, -90, 35, -80], [10, -70, 12, -60]],")
+            .Replace("\"id\": \"pine\",", "\"id\": \"pine\", \"ranges\": [[30, -90, 35, -80]],"))!;
+        int inside = 0, second = 0, unknown = 0;
+        for (int i = 0; i < 1000; i++)
+        {
+            double x = i % 50 * 31.0, z = i / 50 * 29.0;
+            if (c.Choose(x, z, TreeForm.Broadleaf, 0.8, place: (32, -85))!.Value.Species == 1) inside++;
+            if (c.Choose(x, z, TreeForm.Broadleaf, 0.8, place: (11, -65))!.Value.Species == 1) second++;
+            if (c.Choose(x, z, TreeForm.Broadleaf, 0.8)!.Value.Species == 1) unknown++;
+            Assert.Equal(0, c.Choose(x, z, TreeForm.Broadleaf, 0.8, place: (40, -85))!.Value.Species);
+            // Where nothing of its form grows, the tree is still drawn.
+            Assert.Equal(2, c.Choose(x, z, TreeForm.Conifer, 0.5, place: (40, -85))!.Value.Species);
+        }
+        Assert.True(inside > 200 && inside == second && inside == unknown, $"{inside}, {second}, {unknown}");
+    }
+
+    /// <summary>The desert's columns: where the pack draws each is where the game lets there be any.</summary>
+    [Theory]
+    [InlineData("trees-desert", "saguaro")]
+    [InlineData("trees-desert", "joshua-tree")]
+    public void TheDesertPacksRangesAreTheGames(string pack, string species)
+    {
+        string folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "GrimesGolf.sln"))) folder = Path.GetDirectoryName(folder)!;
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "tools", "trees", "species", pack, species + ".json")));
+        var box = Assert.Single(doc.RootElement.GetProperty("ranges").EnumerateArray().ToList()).EnumerateArray().Select(v => v.GetDouble()).ToArray();
+        Assert.Equal(species == "saguaro" ? TreeShape.Saguaros : TreeShape.JoshuaTrees, new GeoBox(box[0], box[1], box[2], box[3]));
+    }
+
+    [Fact]
     public void NoModelOfAKindMeansNoChoice()
     {
         var c = TreeCatalog.Parse(Json.Replace("\"conifer\"", "\"broadleaf\""))!;

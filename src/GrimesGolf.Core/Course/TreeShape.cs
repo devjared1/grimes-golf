@@ -13,6 +13,10 @@ public enum TreeForm
     Column,
 }
 
+/// <summary>The forms of tree a region can have that not every place in it does (<see cref="TreeShape.LackingAt"/>).</summary>
+[Flags]
+public enum TreeForms { None = 0, Palm = 1, Column = 2 }
+
 /// <summary>
 /// How a surveyed tree is drawn, shared by the scenery (which builds it) and <see cref="TreeField"/> (which flies balls
 /// past it), so a ball is only stopped by a tree where the tree is seen to be. The meshes are one unit tall and
@@ -89,6 +93,24 @@ public static class TreeShape
     public static double ColumnShare(Region region) => region == Region.Desert ? 0.35 : 0;
 
     /// <summary>
+    /// The forms a region's trees can take that don't grow at a place in it (latitude and longitude, degrees). The
+    /// desert's columns are saguaros (the Sonoran Desert: southern Arizona) and Joshua trees (the Mojave: around Las
+    /// Vegas and into the corner of Utah), and there are none in New Mexico, west Texas or the Great Basin. Its planted
+    /// palms don't stand the winters of the high country round Santa Fe, or of the north. Rough boxes: the same ones
+    /// give the species their ranges in <c>tools/trees/species/trees-desert</c> (<see cref="TreeSpecies.Ranges"/>).
+    /// </summary>
+    public static TreeForms LackingAt(Region region, double lat, double lon)
+    {
+        if (region != Region.Desert) return TreeForms.None;
+        bool columns = Saguaros.Holds(lat, lon) || JoshuaTrees.Holds(lat, lon);
+        bool cold = lat > 37.5 || (lat > 33.5 && lon > -111);
+        return (columns ? TreeForms.None : TreeForms.Column) | (cold ? TreeForms.Palm : TreeForms.None);
+    }
+
+    /// <summary>Where saguaros and Joshua trees grow.</summary>
+    public static readonly GeoBox Saguaros = new(26, -115.2, 35, -109.6), JoshuaTrees = new(34.2, -118.7, 37.5, -113.2);
+
+    /// <summary>
     /// In the desert a tree shorter than this (wu) that its survey doesn't say is a conifer isn't one: the desert's own
     /// small trees are mesquite, palo verde and ocotillo, and its conifers are the tall pines courses plant.
     /// </summary>
@@ -112,9 +134,9 @@ public static class TreeShape
         if (t.Species is { } named)
             return LandmarkSpecies.IsPalm(named) ? TreeForm.Palm : LandmarkSpecies.IsColumn(named) ? TreeForm.Column : IsConifer(t) ? TreeForm.Conifer : TreeForm.Broadleaf;
         if (t.Understory) return TreeForm.Palm;
-        if (CouldBePalm(t) && Unit(t.At, 1) < PalmShare(region)) return TreeForm.Palm;
+        if (!t.Lacks.HasFlag(TreeForms.Palm) && CouldBePalm(t) && Unit(t.At, 1) < PalmShare(region)) return TreeForm.Palm;
         // (Its own salt, so which trees are palms didn't change when columns came.)
-        if (CouldBeColumn(t) && Unit(t.At, 2) < ColumnShare(region)) return TreeForm.Column;
+        if (!t.Lacks.HasFlag(TreeForms.Column) && CouldBeColumn(t) && Unit(t.At, 2) < ColumnShare(region)) return TreeForm.Column;
         if (region == Region.Desert && t.Conifer == null && t.Height < DesertConiferShortest) return TreeForm.Broadleaf;
         return IsConifer(t) ? TreeForm.Conifer : TreeForm.Broadleaf;
     }
