@@ -732,7 +732,9 @@ two more files in the course folder, both made by `./tools/fetch-horizon.ps1` (s
 
 Outside the lower 48 the script reads other sources (Alaska: 3DEP and the CEC's 2010 North American land cover; Hawaii:
 3DEP and NOAA C-CAP; anywhere else: the Copernicus 30 m elevation model and ESA WorldCover from AWS open data), maps
-their classes onto NLCD codes, and fills gaps in the national data (the sea, a border) from Copernicus and WorldCover.
+their classes onto NLCD codes (snow and ice are 12, `LandCover.Ice`), and fills gaps in the national data (the sea, a border) from Copernicus and WorldCover.
+Abroad, `fetch-elevation.ps1` takes the course's own ground from the Copernicus model too, smoothed, as there's nothing
+finer: broad slopes, no humps or hollows.
 Those two must be credited, so when either is used the credit goes after the cells in `horizon.cover` and the course
 shows it under the hole's name (`LandCoverGrid.Credit`). Downloading and the TIFF reading (Deflate, LZW, predictors,
 cloud-optimized windows by HTTP range) are in `tools/GeoRaster.cs`, shared with `fetch-elevation.ps1`; every request
@@ -890,7 +892,7 @@ Ponds are level sheets over the carved bed (`Scenery.Water`); creeks are part of
   bridges are stone arch bridges, and the outlines of its azalea beds. It's hand-made, in latitude and longitude, in
   `tools/landmarks/<course id>.json`; `make-course.ps1` puts it into the course's `course.json` as `landmarks`
   (an app from before landmarks passes over it). `Landmarks.cs` models both in code: a fieldstone bridge on the mapped
-  bridge's line, with arches over the water it crosses, a humped turf deck and a low curb each side (the ground
+  bridge's line (a footbridge is kept in the map only where it's named here), with arches over the water it crosses, a humped turf deck and a low curb each side (the ground
   shader leaves the flat painted bridge out there); and a few hundred bushes in bloom over the rough inside each
   bed, in drifts of pink, clear of tree trunks. Georgia Pines has them at the 12th (three bridges on the creek, a bank
   of azaleas behind the green). Scenery only, and no part of the fingerprint: a ball flies through the bushes, and one
