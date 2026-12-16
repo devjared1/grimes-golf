@@ -122,10 +122,10 @@ public static partial class CourseCatalog
     private static partial Regex Hash();
 }
 
-/// <summary>Downloading a file the catalog lists, checked against the size and hash listed for it.</summary>
+/// <summary>Downloading a file that was listed (by the catalog, or in the code), checked against the size and hash listed for it.</summary>
 internal static class CatalogDownload
 {
-    /// <summary>Throws <see cref="InvalidDataException"/> if what arrives isn't what the catalog lists.</summary>
+    /// <summary>Throws <see cref="InvalidDataException"/> if what arrives isn't what was listed.</summary>
     /// <param name="progress">How far through the download, 0 to 1.</param>
     public static async Task Fetch(HttpClient http, string url, string path, long bytes, string sha256, Action<double>? progress, CancellationToken cancel)
     {
@@ -139,13 +139,13 @@ internal static class CatalogDownload
         while (await source.ReadAsync(buffer, cancel) is var n and > 0)
         {
             total += n;
-            if (total > bytes) throw new InvalidDataException("The download is bigger than the course list says.");
+            if (total > bytes) throw new InvalidDataException("The download is bigger than it should be.");
             hash.AppendData(buffer, 0, n);
             await target.WriteAsync(buffer.AsMemory(0, n), cancel);
             progress?.Invoke((double)total / bytes);
         }
         if (total != bytes || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != sha256)
-            throw new InvalidDataException("The download doesn't match the course list (it may have been cut short). Try again.");
+            throw new InvalidDataException("The download isn't the file expected (it may have been cut short). Try again.");
     }
 }
 

@@ -10,6 +10,9 @@ public static class Releases
     /// <summary>The downloadable courses are the assets of one release (a pre-release, so it's never "the latest version").</summary>
     public const string CoursesUrl = $"https://github.com/{Repo}/releases/download/courses/";
 
+    /// <summary>The programs that send video to browser players, an asset of a "streaming" pre-release (see <see cref="VideoPrograms"/>).</summary>
+    public const string StreamingUrl = $"https://github.com/{Repo}/releases/download/streaming/";
+
     /// <summary>The published physics tuning: <c>default.json</c>, an asset of a "tuning" pre-release (see <see cref="TuningFeed"/>).</summary>
     public const string TuningUrl = $"https://github.com/{Repo}/releases/download/tuning/default.json";
 
