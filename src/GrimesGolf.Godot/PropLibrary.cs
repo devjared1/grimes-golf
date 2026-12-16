@@ -57,7 +57,7 @@ public static class PropLibrary
             case PropKind.Leaderboard: Leaderboard(b, node, down); break;
             case PropKind.TvTower: TvTower(b, down); break;
             case PropKind.RopeLine: RopeLine(b, p, spots); break;
-            case PropKind.Lighthouse: Lighthouse(b, down, p.White, (float)PropShapes.TowerHeight(p)); break;
+            case PropKind.Lighthouse: Lighthouse(b, down, p.White, (float)PropShapes.LighthouseTower(p)); break;
             case PropKind.Windmill: Windmill(b, node, down); break;
             case PropKind.CoveredBridge: CoveredBridge(b, down); break;
         }

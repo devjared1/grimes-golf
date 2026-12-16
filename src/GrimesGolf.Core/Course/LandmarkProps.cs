@@ -90,7 +90,7 @@ public static class PropShapes
     /// unless the prop's <see cref="PlacedProp.Height"/> gives the whole height, base to the top of the dome, as a
     /// lighthouse's height is published.
     /// </summary>
-    public static double TowerHeight(PlacedProp p) => p.Kind == PropKind.Lighthouse && p.Height is { } whole
+    public static double LighthouseTower(PlacedProp p) => p.Kind == PropKind.Lighthouse && p.Height is { } whole
         ? Math.Clamp(whole, LighthouseLowest, LighthouseHighest) - LanternHeight - LanternRoof
         : LighthouseHeight;
     public const double MillBase = 4.2, MillTop = 2.7, MillHeight = 11, SailLength = 9.5;
@@ -158,7 +158,7 @@ public static class PropShapes
             case PropKind.Tent: return [new PropSolid(0, 0, TentDepth / 2, TentWidth / 2, down, (TentEave + TentPeak) / 2)];
             case PropKind.Leaderboard: return [new PropSolid(0, 0, BoardDepth / 2, BoardWidth / 2, down, BoardTop)];
             case PropKind.TvTower: return [new PropSolid(0, 0, TowerSide / 2, TowerSide / 2, down, TowerHeight + TowerHut)];
-            case PropKind.Lighthouse: return [new PropSolid(0, 0, 0, 0, down, TowerHeight(p) + LanternHeight, (LighthouseBase + LighthouseTop) / 2)];
+            case PropKind.Lighthouse: return [new PropSolid(0, 0, 0, 0, down, LighthouseTower(p) + LanternHeight, (LighthouseBase + LighthouseTop) / 2)];
             case PropKind.Windmill: return [new PropSolid(0, 0, 0, 0, down, MillHeight + 1.5, (MillBase + MillTop) / 2)];
             case PropKind.CoveredBridge:
                 // Its walls and roof: a ball can be played through it, as golfers do.
