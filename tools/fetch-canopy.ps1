@@ -17,12 +17,13 @@
   six years newer, the lidar is NOAA's (its public bucket noaa-nos-coastal-lidar-pds). -GroundOut also keeps the
   survey's ground (from its ground returns) where the 3DEP elevation service has only coarse data over the box (cells
   over 3 world units), for make-course.ps1 to put into ground.dem. -CcapFallback estimates the trees from NOAA C-CAP's
-  1 m tree canopy where no lidar covers the box at all (positions over the canopy, heights a regional default; the
+  1 m tree canopy, or ESA WorldCover's 10 m tree cover where C-CAP has none, where no lidar covers the box at all (positions over the canopy, heights a regional default; the
   file says they're estimated).
 
   Writes a gzipped CSV, one row per tree: lat,lon,height_m,crown_m,cluster,kind.
   3DEP lidar is public domain (U.S. Geological Survey); NOAA's lidar and C-CAP are public domain too (U.S. government),
-  credited to NOAA's Office for Coastal Management as a courtesy in the file's first line.
+  credited to NOAA's Office for Coastal Management as a courtesy in the file's first line. ESA WorldCover is CC BY 4.0:
+  its credit is in the file too, and the game shows it.
 
 .EXAMPLE
   ./tools/fetch-canopy.ps1                               # Deer Run, Moulton AL (the default)

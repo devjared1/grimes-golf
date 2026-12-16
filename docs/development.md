@@ -680,7 +680,10 @@ tree; `-Preview` also draws a PNG, in the cache folder, to check it by eye).
 
 The USGS bucket names many surveys differently from The National Map (`USGS_LPC_SC_Charleston_2016_LAS_2019` for
 `SC_Charleston_2016`), which left 91 of the local courses without trees until the script read the bucket's own list of
-names (cached for a week in `%LOCALAPPDATA%\SquareRange\lidar-index`). Where 3DEP still has no survey over the box, or
+names (cached for a week in `%LOCALAPPDATA%\SquareRange\lidar-index`). Where none of those The National Map lists has
+points over the box, it looks for sets by their bounds instead (each set's `ept.json`, read once into
+`usgs-ept-bounds.json` there), since the bucket has some The National Map leaves out or names otherwise (Tennessee's 27
+County, Kentucky's statewide set). Where 3DEP still has no survey over the box, or
 NOAA has one at least six years newer, the lidar is NOAA's: the Digital Coast sets NOAA publishes as Entwine point tiles
 in the public bucket `noaa-nos-coastal-lidar-pds`, found from NOAA's catalog of them (`entwine/stac/
 noaa_item_collection.json`, 190 MB, read once a month into an index of their outlines in the same folder, about
@@ -690,14 +693,25 @@ about: the 10 m and 1/3 or 1/9 arc-second models), the lidar's ground returns be
 puts them into `ground.dem` where there are any (the service's heights elsewhere, eased together over 10 cells, the
 lidar moved up or down to meet the service's heights so the land around and the sea's level still fit). Where no
 lidar covers the box at all, the trees are estimated from NOAA C-CAP's 1 m tree canopy (its image service, in the
-states it has mapped): one tree for each patch of canopy and one every 7 wu in woods, crowns out to the canopy's edge,
-heights a regional default (15 wu in Hawaii, 25 west of the Cascades, 12 in the dry West, 18 elsewhere). The same
+states it has mapped), or from the tree cover of ESA WorldCover 2021 (10 m, read in pieces from its public files on
+AWS; CC BY 4.0, so `TreeSurvey.CreditOf` adds its credit to the course's) where C-CAP has none: one tree for each patch of canopy and one every 7 wu in woods, crowns out to the canopy's edge,
+heights a regional default (15 wu in Hawaii, 25 west of the Cascades, 20 in Montana and Idaho, 8 for the Southwest's
+pinyon and juniper, 12 in the rest of the dry West, 18 elsewhere). The same
 fills the part of the box a lidar survey has no points over, when that's more than 2% of it (NOAA's coastal sets
 often stop at the shore or the airport fence). The file says `# estimated:` in its comments (and from which cluster
 on, when only some are); the game reads them as any other trees. Trees from any source keep clear of the tees
 at load (`Course.StandingTrees`, `TeeGround.TreeClearance`).
 
-`./tools/update-lidar.ps1` does the same for courses already made: trees for those without (lidar, else C-CAP), the
+Stray returns in the air (birds, noise) would each be a tree, so a canopy cell more than 8 wu above all but one of its
+measured neighbors is lowered to them (`despike`).
+
+`Course.StandingTrees` also leaves out the trees under a roof: a trunk inside a building's footprint, or in (or within
+half its crown, at most 3 wu, of) a grandstand, tent or tower of the landmarks. In the Lowcountry it adds the
+palmettos the lidar can't see under the canopy (`Understory`: a palm of 5 to 9 wu under about a third of the big
+broadleaves, the same on every copy). Where either changes a course's trees, the standing trees go into its
+fingerprint (`Course.TreesChangedAtLoad`).
+
+`./tools/update-lidar.ps1` does the same for courses already made: trees for those without (lidar, else C-CAP, else WorldCover), the
 lidar's ground for those whose elevation is coarse. It backs up each course's files first (to
 `%LOCALAPPDATA%\SquareRange\course-backups\lidar-<time>` unless `-Backup` says where), marks the conifers, raises the
 version, checks the course loads (putting it back if not, or if its fingerprint didn't change because every tree

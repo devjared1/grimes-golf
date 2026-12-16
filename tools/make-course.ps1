@@ -20,7 +20,8 @@
 
   The trees come from lidar: USGS 3DEP's, or NOAA's coastal lidar where 3DEP has none or only a much older survey; where
   the elevation service has only coarse data over the box, the ground comes from that lidar too (see fetch-canopy.ps1).
-  Where no lidar covers the box, the trees are estimated from NOAA C-CAP's 1 m tree canopy where it has one. The
+  Where no lidar covers the box, the trees are estimated from NOAA C-CAP's 1 m tree canopy where it has one, else
+  from ESA WorldCover's 10 m tree cover. The
   buildings round the course come last (fetch-buildings.py, buildings.json): OpenStreetMap's footprints with their
   heights from the same lidar's building returns, and the buildings the lidar finds that OpenStreetMap doesn't map.
 
@@ -77,7 +78,7 @@ try {
     }
     if (-not $NoTrees) {
         # The lidar's ground is kept too (where the elevation service has only coarse data over the box), and where
-        # no lidar covers the box the trees are estimated from NOAA C-CAP's 1 m canopy where it has one.
+        # no lidar covers the box the trees are estimated from NOAA C-CAP's 1 m canopy, or ESA WorldCover.
         $trees = @{ Bbox = $Bbox; Out = "$work/trees.csv.gz"; Cache = $lidar; CcapFallback = $true }
         if (-not $NoElevation) { $trees.GroundOut = "$work/ground-lidar.npz" }
         $fetch["trees"] = @("fetch-canopy.ps1", $trees)
