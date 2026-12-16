@@ -39,7 +39,7 @@
   },
   "bark": {
     "texture": "furrowed",
-    "trunk": 0.04,
+    "trunk": 0.024,
     "twig": 0.012,
     "taper": 2.4,
     "lod0_min": 0.035,
@@ -69,9 +69,9 @@
     "lod1_cards": 520,
     "lod1_scale": 1.9,
     "color": [
-      0.06,
-      0.15,
-      0.04
+      0.1,
+      0.23,
+      0.06
     ]
   },
   "leaf": {

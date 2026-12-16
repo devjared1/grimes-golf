@@ -27,8 +27,8 @@
     "rings": 0.15,
     "ring_depth": 0.015,
     "flare": 0.12,
-    "top": 0.82,
-    "bulge": 0.16,
+    "top": 0.6,
+    "bulge": 0.2,
     "boots": 0.12,
     "boot_swell": 0.06,
     "rise_top": 72,
@@ -45,14 +45,14 @@
       0.41,
       0.38
     ],
-    "trunk": 0.024,
+    "trunk": 0.019,
     "tile": 1.0
   },
   "foliage": {
     "color": [
-      0.08,
-      0.16,
-      0.05
+      0.11,
+      0.21,
+      0.065
     ],
     "atlas": [
       2,
@@ -61,8 +61,8 @@
     "width": 0.5,
     "fold": 0.45,
     "twist": 20,
-    "lod0_cards": 22,
-    "lod1_cards": 12
+    "lod0_cards": 28,
+    "lod1_cards": 14
   },
   "leaf": {
     "spray_kind": "frond",
