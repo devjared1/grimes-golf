@@ -165,10 +165,24 @@ public class TreeShapeTests
         string Print(Region region, params CourseTree[] trees) => CourseFingerprint.Of(new[] { hole }, null, trees, region: region);
         var saguaro = Saguaro();
         Assert.NotEqual(Print(Region.Southeast, saguaro), Print(Region.Desert, saguaro));
-        // One with no tree of either form, and one anywhere else, keeps the fingerprint it had.
-        var broad = new CourseTree(new P2(50, 50), 8, 5, TreeKind.Single);
+        // One whose trees are the form they were, and one anywhere else, keeps the fingerprint it had.
+        var broad = new CourseTree(new P2(50, 50), 8, 5, TreeKind.Single, Conifer: false);
         Assert.Equal(Print(Region.Southeast, broad), Print(Region.Desert, broad));
         Assert.Equal(Print(Region.Southeast, saguaro), Print(Region.Boreal, saguaro));
+    }
+
+    [Fact]
+    public void A_short_desert_tree_is_a_conifer_only_if_its_survey_says_so()
+    {
+        int tall = 0;
+        for (int i = 0; i < 500; i++)
+        {
+            var t = new CourseTree(new P2(i * 2.3, -i * 1.9), 6, 3, TreeKind.Single);
+            Assert.NotEqual(TreeForm.Conifer, TreeShape.FormOf(t, Region.Desert));
+            Assert.Equal(TreeForm.Conifer, TreeShape.FormOf(t with { Crown = 3.5, Conifer = true }, Region.Desert));
+            if (TreeShape.FormOf(t with { Height = 16, Crown = 6 }, Region.Desert) == TreeForm.Conifer) tall++;
+        }
+        Assert.True(tall > 20, $"{tall} of 500 tall trees were conifers");
     }
 
     [Theory]

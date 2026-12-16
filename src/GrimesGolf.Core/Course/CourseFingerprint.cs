@@ -26,15 +26,16 @@ public static class CourseFingerprint
     /// (<see cref="BuildingShape"/>). A course with none keeps the fingerprint it had; one with buildings has a new one
     /// (players online on an older build, where buildings were scenery, have a different fingerprint, as between any
     /// two builds that play differently).
-    /// In the desert, the trees that play as palms and columns (<see cref="TreeShape.FormOf"/>) are hashed too: until its
-    /// tree pack was made they played as conifers and broadleaves, so an older build plays those courses differently.
+    /// In the desert, the trees that play as another form than their crowns alone would make them (palms, columns, short
+    /// trees that aren't conifers: <see cref="TreeShape.FormOf"/>) are hashed too: until its tree pack was made they
+    /// played as conifers and broadleaves, so an older build plays those courses differently.
     /// </remarks>
     public static string Of(Course course) => Of(course.Holes, course.Terrain, course.Trees,
         course.Landmarks.ChangesTrees || course.TreesChangedAtLoad ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings, course.Region);
 
     /// <param name="landmarked">The trees that stand once the landmarks are in, where the landmarks change them (else null).</param>
     /// <param name="buildings">The buildings that stand (<see cref="Course.SolidBuildings"/>), or none.</param>
-    /// <param name="region">Where the course is: in the desert, which trees are palms and columns is hashed.</param>
+    /// <param name="region">Where the course is: in the desert, the forms of its trees are hashed.</param>
     public static string Of(IReadOnlyList<Hole> holes, Terrain? terrain, IReadOnlyList<CourseTree>? trees = null, IReadOnlyList<CourseTree>? landmarked = null,
         IReadOnlyList<CourseBuilding>? buildings = null, Region region = default)
     {
@@ -104,8 +105,8 @@ public static class CourseFingerprint
         if (trees != null && region == Region.Desert)
         {
             foreach (var t in trees)
-                if (TreeShape.FormOf(t, region) is var form and (TreeForm.Palm or TreeForm.Column))
-                    sb.Append($"DF|{P(t.At)} {(form == TreeForm.Palm ? 'p' : 'k')}\n");
+                if (TreeShape.FormOf(t, region) is var form && form != TreeShape.Form(TreeShape.IsConifer(t)))
+                    sb.Append($"DF|{P(t.At)} {form switch { TreeForm.Palm => 'p', TreeForm.Column => 'k', _ => 'b' }}\n");
             Flush();
         }
         // The sea drawn over the course's ground is water to the ball (SeaSheet). Only where a course has one, so every

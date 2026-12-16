@@ -88,6 +88,12 @@ public static class TreeShape
     /// </summary>
     public static double ColumnShare(Region region) => region == Region.Desert ? 0.35 : 0;
 
+    /// <summary>
+    /// In the desert a tree shorter than this (wu) that its survey doesn't say is a conifer isn't one: the desert's own
+    /// small trees are mesquite, palo verde and ocotillo, and its conifers are the tall pines courses plant.
+    /// </summary>
+    private const double DesertConiferShortest = 9;
+
     /// <summary>Whether a tree is the size and build of a saguaro or a Joshua tree: not too tall, its arms close in.</summary>
     public static bool CouldBeColumn(CourseTree t) =>
         t.Height is >= ColumnShortest and <= ColumnTallest && t.Crown <= ColumnWidestCrown && t.Crown <= t.Height * ColumnSlenderest;
@@ -109,6 +115,7 @@ public static class TreeShape
         if (CouldBePalm(t) && Unit(t.At, 1) < PalmShare(region)) return TreeForm.Palm;
         // (Its own salt, so which trees are palms didn't change when columns came.)
         if (CouldBeColumn(t) && Unit(t.At, 2) < ColumnShare(region)) return TreeForm.Column;
+        if (region == Region.Desert && t.Conifer == null && t.Height < DesertConiferShortest) return TreeForm.Broadleaf;
         return IsConifer(t) ? TreeForm.Conifer : TreeForm.Broadleaf;
     }
 
