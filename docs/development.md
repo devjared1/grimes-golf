@@ -418,7 +418,7 @@ are shared by every course.
 **Which trees a course gets** is decided by its region (`TreePacks.cs` in Core: `trees-southeast`,
 `trees-coastal-south`, `trees-tropical`, `trees-northeast`, `trees-mountain`, `trees-desert`, `trees-pacific`,
 `trees-boreal`), worked out each time the course loads, so a course made before a pack existed gets it without being
-made again. All of them are made; only `trees-southeast` is published so far. Until a region's own pack exists its courses are drawn with
+made again. All of them are made and listed in `tools/scenery/packs.json`. Until a region's own pack is published its courses are drawn with
 `trees-southeast`: the app asks for the region's pack, downloads the first pack instead while the catalog lists no
 such pack, and draws the first pack while the region's isn't loaded. `make-course.ps1` also writes the region's pack
 into `course.json`, each at a version or newer:

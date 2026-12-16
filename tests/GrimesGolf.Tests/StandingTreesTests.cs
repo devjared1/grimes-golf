@@ -136,7 +136,7 @@ public sealed class StandingTreesTests
         string folder = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(folder, "src", "GrimesGolf.Godot", "scenery", "trees"))) folder = Path.GetDirectoryName(folder)!;
         folder = Path.Combine(folder, "src", "GrimesGolf.Godot", "scenery", "trees");
-        var southeast = TreeCatalog.Parse(File.ReadAllText(Path.Combine(folder, "trees.json")))!;
+        var southeast = TreeCatalog.Parse(File.ReadAllText(Path.Combine(folder, "trees-southeast", "trees.json")))!;
         Assert.All(southeast.Species, s => Assert.InRange(s.MaxHeight, 15, 60));
         var coastal = TreeCatalog.Parse(File.ReadAllText(Path.Combine(folder, "trees-coastal-south", "trees.json")))!;
         Assert.Equal("bald-cypress", Assert.Single(coastal.Species, s => s.Wet).Id);
