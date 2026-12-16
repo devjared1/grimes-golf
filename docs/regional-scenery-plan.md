@@ -171,7 +171,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   - Redwood and Sitka spruce had sparse sprays lying flat, so from far off they were bare reddish trunks (Bandon Trails
     1); rebuilt with fuller, tilted ones. `trees-pacific` needs publishing again if it was published before this.
   - **Not yet:** the land cover's evergreen or deciduous
-    (1.2 item 4); the desert's fan palms (`PalmShare` is 0 there until `trees-desert` has one); the lone cypress
+    (1.2 item 4); the lone cypress
     itself (a named `monterey-cypress` in a landmarks file, L1; a named palm plays as a palm anywhere). The palm `TreeFactory` draws is plain, and was looked at only on the Low preset.
 - **Done: the land around, beyond the lower 48** (R6). `fetch-horizon.ps1` picks its sources from where the course
   is: the lower 48 as before; Alaska, 3DEP heights and the CEC's 2010 North American land cover at 30 m (MRLC's NLCD
@@ -257,7 +257,21 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     84 before, 22 now. `CourseTool tees ... --steep <file>` lists the pads.
   - Left: pads the map draws over or right against a pond or bunker (Minnehaha, Streamsong, Portland), which have no
     room for a bank, and natural cliffs.
-- **Not yet:** R4's other packs (desert, boreal, tropical). None of the new tree packs is published.
+- **Done: the desert, boreal and tropical trees** (R4, the last three packs). `trees-desert` (saguaro, Joshua tree,
+  desert fan palm, palo verde, velvet mesquite, ocotillo, Aleppo pine), `trees-boreal` (black and white spruce,
+  tamarack, paper birch, balsam poplar) and `trees-tropical` (coconut and royal palm, banyan, monkeypod, ironwood;
+  Florida and Hawaii share it). None of the new tree packs is published.
+  - **Saguaros and Joshua trees play as columns** (`TreeForm.Column`): a stem that is solid to its top, with arms round
+    it from `ColumnBottom` up that a ball mostly gets between (`ColumnArmsReach`) and comes off as off a trunk. Only the
+    desert has them: 35% of the trees of their size and build (`CouldBeColumn`) that aren't palms. `PalmShare` is now
+    30% in the desert. `TreeFactory` draws a plain saguaro where the pack isn't loaded.
+  - **A short desert tree** (under 9 wu) is a conifer only if its survey says so: the crown guess made some little firs.
+  - These change how desert courses play, so the forms are in those courses' fingerprints (25 of the 26 here; Black Mesa
+    has no tree survey). No other course's fingerprint changed. No course file changed.
+  - Not yet: Joshua trees stand among saguaros wherever the desert is (they are the Mojave's, saguaros the Sonoran's).
+    Florida's surveyed conifers are drawn as ironwoods, though inland they'd be slash pines. An ironwood, like any
+    conifer, has to fill the cone a ball meets, so it's neater than the real tree; mesquite and palo verde have one
+    trunk, as every broadleaf does.
 - **Done: the famous courses' landmarks** (open question 3, decided yes). Nine downloaded courses have a
   `tools/landmarks/<id>.json`, each landmark placed from the course's map and tree survey, OpenStreetMap or a
   public description to within about 10 m; `tools/landmarks/README.md` lists each with its source, and what was
