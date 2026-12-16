@@ -44,9 +44,9 @@
     "lod1_min": 0.1,
     "tile": 1.2,
     "color": [
-      0.13,
-      0.17,
-      0.07
+      0.28,
+      0.36,
+      0.13
     ]
   },
   "foliage": {
@@ -63,40 +63,44 @@
     "scatter": 0.2,
     "back": 0.15,
     "bend": 0.12,
-    "lod0_cards": 1700,
+    "lod0_cards": 1250,
     "lod1_cards": 380,
     "lod1_scale": 1.9,
     "color": [
-      0.1,
-      0.15,
-      0.05
+      0.32,
+      0.4,
+      0.11
     ]
   },
   "leaf": {
-    "spray_kind": "frond",
-    "petiole": 0.12,
-    "leaflets": 16,
-    "leaflet": 0.14,
-    "leaflet_width": 0.3,
-    "angle": 62,
-    "color": [
-      0.32,
-      0.4,
-      0.15
-    ],
+    "spray_kind": "broadleaf",
+    "spray": 1.1,
+    "gap": 0.36,
     "rib": [
-      0.3,
-      0.4,
-      0.16
+      0.32,
+      0.42,
+      0.17
     ],
     "twig": [
-      0.3,
-      0.4,
-      0.16
+      0.32,
+      0.42,
+      0.17
     ],
     "vary": 0.1,
-    "fold": 0.05,
-    "curl": 0.04
+    "fold": 0.12,
+    "curl": 0.12,
+    "length": 0.05,
+    "shape": {
+      "kind": "oval",
+      "width": 0.3,
+      "widest": 0.5,
+      "point": 0.5
+    },
+    "color": [
+      0.34,
+      0.43,
+      0.15
+    ]
   },
   "leaf_seed": 74
 }
