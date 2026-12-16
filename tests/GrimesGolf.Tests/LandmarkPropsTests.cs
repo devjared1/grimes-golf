@@ -249,6 +249,41 @@ public class LandmarkPropsTests
         }
     }
 
+    /// <summary>
+    /// The voices once had next to nothing above 1.5 kHz (under 3% of their energy), and sounded as if through a wall.
+    /// Speech has about a tenth of it there; much more than a quarter would be hiss.
+    /// </summary>
+    [Fact]
+    public void The_crowd_s_voices_are_as_bright_as_voices_are()
+    {
+        Assert.InRange(Above(CrowdNoise.Murmur(), CrowdNoise.SampleRate, 1500), 0.07, 0.25);
+        Assert.InRange(Above(CrowdNoise.Finish(CrowdNoise.Boo(SoundSynth.SampleRate)), SoundSynth.SampleRate, 1500), 0.05, 0.25);
+        Assert.InRange(Above(CrowdNoise.Finish(CrowdNoise.Groan(SoundSynth.SampleRate)), SoundSynth.SampleRate, 1500), 0.05, 0.25);
+    }
+
+    /// <summary>The share of a sound's energy above a frequency (a plain Fourier sum over a stretch from its middle).</summary>
+    private static double Above(short[] s, int rate, double hz)
+    {
+        const int n = 4096;
+        double low = 0, high = 0;
+        for (int part = 1; part <= 4; part++)
+        {
+            int at = (s.Length - n) * part / 5;
+            for (int k = 4; k < n / 2; k += 2)
+            {
+                double re = 0, im = 0, w = 2 * Math.PI * k / n;
+                for (int i = 0; i < n; i++)
+                {
+                    double v = s[at + i] * (0.5 - 0.5 * Math.Cos(2 * Math.PI * i / n));
+                    re += v * Math.Cos(w * i); im -= v * Math.Sin(w * i);
+                }
+                double power = re * re + im * im;
+                if ((double)k * rate / n > hz) high += power; else low += power;
+            }
+        }
+        return high / (low + high);
+    }
+
     private static double Rms(short[] s) => Math.Sqrt(s.Average(v => (double)v * v)) / short.MaxValue;
 
     [Fact]
