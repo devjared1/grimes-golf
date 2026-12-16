@@ -702,8 +702,8 @@ often stop at the shore or the airport fence). The file says `# estimated:` in i
 on, when only some are); the game reads them as any other trees. Trees from any source keep clear of the tees
 at load (`Course.StandingTrees`, `TeeGround.TreeClearance`).
 
-Stray returns in the air (birds, noise) would each be a tree, so a canopy cell more than 8 wu above all but one of its
-measured neighbors is lowered to them (`despike`).
+Stray returns in the air (birds, noise) would each be a tree, so a canopy cell more than 8 wu above its neighbors
+with nothing else half as high within 3 cells is lowered to them (`despike`).
 
 `Course.StandingTrees` also leaves out the trees under a roof: a trunk inside a building's footprint, or in (or within
 half its crown, at most 3 wu, of) a grandstand, tent or tower of the landmarks. In the Lowcountry it adds the

@@ -740,15 +740,17 @@ def window_radius(height):
 
 
 SPIKE = 8.0   # world units a canopy cell may stand above all but one of the eight round it
+SPIKE_REACH = 3   # cells round a spike in which a real crown has other returns at least half as high
 
 
 def despike(chm, measured):
     """
     The canopy without stray returns in the air (birds, haze, noise the survey didn't class as such): a cell more than
-    SPIKE above all but one of its eight neighbors is lowered to the second highest of them. A crown covers many cells,
-    and its top stands only a little above those beside it. Only where at least six of the eight have returns of their
-    own (`measured`): in a sparse survey a real crown's neighbors are often empty, and read as ground. (The survey over Victory Ranch, Utah, had thousands, spread
-    evenly from the ground up past 50 world units, each of which would be a tree.)
+    SPIKE above all but one of its eight neighbors, with at most one other cell within SPIKE_REACH even half as high,
+    is lowered to the second highest of those neighbors. A crown covers many cells; one scanned without its leaves, or
+    by a sparse survey, has gaps in it, but other returns near. Only where at least six of the eight neighbors have
+    returns of their own (`measured`): an empty cell reads as ground. (The survey over Victory Ranch, Utah, had
+    thousands, spread evenly from the ground up past 50 world units, each of which would be a tree.)
     """
     padded = np.pad(chm, 1, mode="edge")
     has = np.pad(measured, 1, mode="edge")
@@ -764,9 +766,17 @@ def despike(chm, measured):
             second = np.maximum(second, np.minimum(first, v))
             first = np.maximum(first, v)
             known += has[dy:dy + rows, dx:dx + cols]
-    spikes = (chm - second > SPIKE) & (known >= 6)
-    log(f"  {int(spikes.sum()):,} stray returns in the air left out")
-    return np.where(spikes, second, chm)
+    r, c = np.nonzero((chm - second > SPIKE) & (known >= 6))
+    wide = np.pad(chm, SPIKE_REACH)
+    high = np.zeros(r.size, np.int32)   # cells round each at least half as high (itself one of them)
+    for dy in range(2 * SPIKE_REACH + 1):
+        for dx in range(2 * SPIKE_REACH + 1):
+            high += wide[r + dy, c + dx] >= chm[r, c] / 2
+    stray = high <= 2
+    log(f"  {int(stray.sum()):,} stray returns in the air left out")
+    out = chm.copy()
+    out[r[stray], c[stray]] = second[r[stray], c[stray]]
+    return out
 
 
 def find_tops(chm, cell_size, min_height, max_height):
