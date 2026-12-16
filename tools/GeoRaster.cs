@@ -425,6 +425,18 @@ namespace GrimesGolf.Tools
         public const string CoverCredit = "© ESA WorldCover project 2021, modified Copernicus Sentinel data (CC BY 4.0)";
 
         /// <summary>
+        /// Which surveys cover a place: "hawaii", "alaska" or "conus" (USGS 3DEP and a national land cover), or "world"
+        /// (only the models here). Boxes drawn round them, so a little of Canada and Mexico counts as "conus".
+        /// </summary>
+        public static string SourceAt(double lat, double lon)
+        {
+            if (lat >= 18.5 && lat <= 22.6 && lon >= -160.8 && lon <= -154.5) return "hawaii";
+            if (lat >= 51 && (lon <= -129.9 || lon >= 172)) return "alaska";
+            if (lat >= 24.3 && lat <= 49.5 && lon >= -125 && lon <= -66.8) return "conus";
+            return "world";
+        }
+
+        /// <summary>
         /// Heights from the Copernicus 30 m model (GLO-30), sampled onto a grid of the given size over the box. Its files
         /// are a degree square each, and there is none for a square that is all sea: there the height is 0. Throws if a
         /// file that exists can't be read.
@@ -480,6 +492,32 @@ namespace GrimesGolf.Tools
             return codes;
         }
 
+        /// <summary>
+        /// Takes the facets out of heights sampled from a coarser model: three passes of a running mean
+        /// <paramref name="cells"/> wide each way (the model's cell in the grid's own), which is close to a bell curve.
+        /// </summary>
+        public static void Smooth(Grid g, double cells)
+        {
+            int reach = (int)Math.Round(cells / 2);
+            if (reach < 1) return;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                for (int y = 0; y < g.Height; y++) Mean(g.F, y * g.Width, 1, g.Width, reach);
+                for (int x = 0; x < g.Width; x++) Mean(g.F, x, g.Width, g.Height, reach);
+            }
+        }
+
+        private static void Mean(float[] f, int start, int step, int count, int reach)
+        {
+            var sums = new double[count + 1];
+            for (int i = 0; i < count; i++) sums[i + 1] = sums[i] + f[start + i * step];
+            for (int i = 0; i < count; i++)
+            {
+                int a = Math.Max(0, i - reach), b = Math.Min(count - 1, i + reach);
+                f[start + i * step] = (float)((sums[b + 1] - sums[a]) / (b - a + 1));
+            }
+        }
+
         private static int Floor3(double v) { return (int)Math.Floor(v / 3) * 3; }
     }
 
@@ -492,12 +530,12 @@ namespace GrimesGolf.Tools
         // Each table: a source's class -> the NLCD code that stands for it. 0 = no data (left for another source to fill).
         // NLCD codes: 11 water, 12 ice/snow, 21-24 developed (open space to high intensity), 31 barren, 41 deciduous,
         // 42 evergreen, 43 mixed forest, 51 dwarf shrub, 52 shrub, 71 grassland, 72 sedge, 74 moss, 81 pasture, 82 crops,
-        // 90 woody wetland, 95 herbaceous wetland. Snow and ice go to 31 (barren): the app draws snow from height, and
-        // NLCD's 12 is drawn as water.
+        // 90 woody wetland, 95 herbaceous wetland. Snow and ice go to 12, which the app draws as ice
+        // (beside the snow it draws from height); versions from before that drew it as water.
         //
         // ESA WorldCover 2021 (worldwide):
         //   10 tree cover -> 41 · 20 shrubland -> 52 · 30 grassland -> 71 · 40 cropland -> 82 · 50 built-up -> 23 ·
-        //   60 bare/sparse -> 31 · 70 snow and ice -> 31 · 80 permanent water -> 11 · 90 herbaceous wetland -> 95 ·
+        //   60 bare/sparse -> 31 · 70 snow and ice -> 12 · 80 permanent water -> 11 · 90 herbaceous wetland -> 95 ·
         //   95 mangroves -> 90 · 100 moss and lichen -> 74
         // CEC North American Land Change Monitoring System 2010, 30 m (Alaska, Canada, Mexico):
         //   1 temperate/sub-polar needleleaf forest -> 42 · 2 sub-polar taiga needleleaf -> 42 · 3 tropical broadleaf
@@ -505,41 +543,40 @@ namespace GrimesGolf.Tools
         //   -> 43 · 7 tropical shrubland -> 52 · 8 temperate shrubland -> 52 · 9 tropical grassland -> 71 · 10 temperate
         //   grassland -> 71 · 11 polar shrubland-lichen-moss -> 51 · 12 polar grassland-lichen-moss -> 72 · 13 polar
         //   barren-lichen-moss -> 74 · 14 wetland -> 95 · 15 cropland -> 82 · 16 barren -> 31 · 17 urban -> 23 · 18 water
-        //   -> 11 · 19 snow and ice -> 31
+        //   -> 11 · 19 snow and ice -> 12
         // NOAA C-CAP regional land cover, 30 m (Hawaii; the coastal lower 48):
         //   2 high intensity developed -> 24 · 3 medium -> 23 · 4 low -> 22 · 5 developed open space -> 21 · 6 cultivated
         //   -> 82 · 7 pasture/hay -> 81 · 8 grassland -> 71 · 9 deciduous forest -> 41 · 10 evergreen forest -> 42 · 11 mixed
         //   forest -> 43 · 12 scrub/shrub -> 52 · 13-14 palustrine forested and scrub/shrub wetland -> 90 · 15 palustrine
         //   emergent wetland -> 95 · 16-17 estuarine forested and scrub/shrub wetland -> 90 · 18 estuarine emergent wetland
         //   -> 95 · 19 unconsolidated shore -> 31 · 20 bare land -> 31 · 21 open water -> 11 · 22-23 aquatic beds -> 11 ·
-        //   24 tundra -> 72 · 25 snow and ice -> 31
+        //   24 tundra -> 72 · 25 snow and ice -> 12
         public static byte FromWorldCover(int c)
         {
             switch (c)
             {
                 case 10: return 41; case 20: return 52; case 30: return 71; case 40: return 82; case 50: return 23;
-                case 60: return 31; case 70: return 31; case 80: return 11; case 90: return 95; case 95: return 90;
+                case 60: return 31; case 70: return 12; case 80: return 11; case 90: return 95; case 95: return 90;
                 case 100: return 74; default: return 0;
             }
         }
 
         public static byte FromCec(int c)
         {
-            byte[] table = { 0, 42, 42, 42, 41, 41, 43, 52, 52, 71, 71, 51, 72, 74, 95, 82, 31, 23, 11, 31 };
+            byte[] table = { 0, 42, 42, 42, 41, 41, 43, 52, 52, 71, 71, 51, 72, 74, 95, 82, 31, 23, 11, 12 };
             return c >= 0 && c < table.Length ? table[c] : (byte)0;
         }
 
         public static byte FromCcap(int c)
         {
-            byte[] table = { 0, 0, 24, 23, 22, 21, 82, 81, 71, 41, 42, 43, 52, 90, 90, 95, 90, 90, 95, 31, 31, 11, 11, 11, 72, 31 };
+            byte[] table = { 0, 0, 24, 23, 22, 21, 82, 81, 71, 41, 42, 43, 52, 90, 90, 95, 90, 90, 95, 31, 31, 11, 11, 11, 72, 12 };
             return c >= 0 && c < table.Length ? table[c] : (byte)0;
         }
 
         /// <summary>NLCD's own codes as they are (250 and anything else unknown is no data).</summary>
         public static byte FromNlcd(int c)
         {
-            return (byte)(c == 11 || (c >= 21 && c <= 24) || c == 31 || (c >= 41 && c <= 43) || c == 51 || c == 52 || (c >= 71 && c <= 74) || c == 81 || c == 82 || c == 90 || c == 95 ? c
-                : c == 12 ? 31 : 0);
+            return (byte)(c == 11 || c == 12 || (c >= 21 && c <= 24) || c == 31 || (c >= 41 && c <= 43) || c == 51 || c == 52 || (c >= 71 && c <= 74) || c == 81 || c == 82 || c == 90 || c == 95 ? c : 0);
         }
 
         public static int Missing(byte[] codes)

@@ -53,12 +53,8 @@ $inv = [Globalization.CultureInfo]::InvariantCulture
 
 $w, $s, $e, $n = $Bbox.Split(',') | ForEach-Object { [double]::Parse($_, $inv) }
 $lat = ($s + $n) / 2; $lon = ($w + $e) / 2
-if ($Source -eq "auto") {
-    $Source = if ($lat -ge 18.5 -and $lat -le 22.6 -and $lon -ge -160.8 -and $lon -le -154.5) { "hawaii" }
-              elseif ($lat -ge 51 -and ($lon -le -129.9 -or $lon -ge 172)) { "alaska" }
-              elseif ($lat -ge 24.3 -and $lat -le 49.5 -and $lon -ge -125 -and $lon -le -66.8) { "conus" }
-              else { "world" }
-}
+Add-Type -Path "$PSScriptRoot/GeoRaster.cs"
+if ($Source -eq "auto") { $Source = [GrimesGolf.Tools.World]::SourceAt($lat, $lon) }
 $midLat = $lat * [Math]::PI / 180
 # 111320 and 110950: world units per degree of longitude (at the equator) and of latitude.
 $dLon = $MarginKm * 1000 / (111320 * [Math]::Cos($midLat))
@@ -68,7 +64,6 @@ $big = (($w, $s, $e, $n) | ForEach-Object { $_.ToString("0.#####", $inv) }) -joi
 $folder = [System.IO.Path]::GetFullPath($Out)
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
 
-Add-Type -Path "$PSScriptRoot/GeoRaster.cs"
 $net = [GrimesGolf.Tools.Net]
 $started = [DateTime]::UtcNow
 $deadline = $started.AddSeconds($MaxSeconds)
