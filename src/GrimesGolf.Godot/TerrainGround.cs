@@ -32,6 +32,7 @@ public static class TerrainGround
         uniform sampler2DArray native_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
         uniform sampler2DArray native_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
         uniform float native_photos = 0.0;
+        uniform vec3 native_mean[4];   // each color photo's average (linear), which its detail is measured against
         uniform vec4 native_tile = vec4(2.8, 2.2, 6.0, 2.7);   // wu per tile: desert, straw, dune, marsh
         uniform vec2 mask_origin;   // course coords (X north, Z east) of the texture's corner
         uniform vec2 mask_size;     // world units covered along X and Z
@@ -61,7 +62,7 @@ public static class TerrainGround
         }
         // photo_detail and photo_bump (Scenery.TurfGlsl) for one layer of the native ground's photos.
         vec3 native_detail(float layer, vec2 p, float tile, float strength) {
-            vec3 mean = max(textureLod(native_albedo, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.01));
+            vec3 mean = max(native_mean[int(layer)], vec3(0.01));
             vec3 d = mix(texture(native_albedo, vec3(p / tile, layer)).rgb, texture(native_albedo, vec3(turn(p) / (tile * 3.7), layer)).rgb, 0.35) / mean;
             float patch = dot(textureLod(native_albedo, vec3(turn(p) / 41.0, layer), 6.0).rgb / mean, vec3(1.0 / 3.0));
             return max(mix(vec3(1.0), d, strength) * (1.0 + (patch - 1.0) * 1.5), vec3(0.0));
@@ -277,10 +278,11 @@ public static class TerrainGround
         {
             material.SetShaderParameter("native_mask", wild);
             material.SetShaderParameter("native_on", 1f);
-            if (Scenery.NativePhotos() is var (albedo, normal))
+            if (Scenery.NativePhotos() is var (albedo, normal, means))
             {
                 material.SetShaderParameter("native_albedo", albedo);
                 material.SetShaderParameter("native_normal", normal);
+                material.SetShaderParameter("native_mean", means);
                 material.SetShaderParameter("native_photos", 1f);
             }
             foreach (var (name, kind) in new[] { ("native", NativeGround.Desert), ("straw", NativeGround.PineStraw), ("waste", NativeGround.Sand), ("marsh", NativeGround.Marsh) })

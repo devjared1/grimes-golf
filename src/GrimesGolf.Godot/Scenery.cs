@@ -162,7 +162,7 @@ public static class Scenery
     /// <summary>The native grounds' own photo sets in <c>assets/ground</c>, in the order of their layers in <see cref="NativePhotos"/>: the desert floor, pine straw, dune sand (waste sand), marsh.</summary>
     public static readonly string[] NativeLayers = ["desert", "straw", "dune", "marsh"];
 
-    private static (Texture2DArray Albedo, Texture2DArray Normal)? _nativePhotos;
+    private static (Texture2DArray Albedo, Texture2DArray Normal, Vector3[] Means)? _nativePhotos;
     private static bool _nativeTried;
 
     /// <summary>
@@ -170,17 +170,20 @@ public static class Scenery
     /// takes two samplers for the four sets rather than eight. Made once, the first time a course with native ground
     /// is drawn (about 11 MB of video memory: 1K, compressed as the other ground photos are), and null where they
     /// can't be read back (the headless renderer): the ground then borrows the sand and grass photos as before.
+    /// <c>Means</c> are the color photos' average colors (linear): the photos only lighten and darken the ground's own
+    /// colors round these. (Worked out here and not read from the photos' smallest mipmap, which is compressed to so few
+    /// colors that the marsh came out orange.)
     /// </summary>
-    public static (Texture2DArray Albedo, Texture2DArray Normal)? NativePhotos()
+    public static (Texture2DArray Albedo, Texture2DArray Normal, Vector3[] Means)? NativePhotos()
     {
         if (_nativeTried) return _nativePhotos;
         _nativeTried = true;
-        if (System.Environment.GetEnvironmentVariable("GG_BORROW_NATIVE") == "1") return null; // TEMP
-        if (Layers("color") is { } albedo && Layers("normal") is { } normal) _nativePhotos = (albedo, normal);
+        var means = new Vector3[NativeLayers.Length];
+        if (Layers("color", means) is { } albedo && Layers("normal", null) is { } normal) _nativePhotos = (albedo, normal, means);
         else GD.Print("Native ground photos: not loaded; borrowing the sand and grass photos.");
         return _nativePhotos;
 
-        static Texture2DArray? Layers(string map)
+        static Texture2DArray? Layers(string map, Vector3[]? means)
         {
             var images = new Godot.Collections.Array<Image>();
             foreach (var name in NativeLayers)
@@ -188,6 +191,7 @@ public static class Scenery
                 var image = GD.Load<Texture2D>($"res://assets/ground/{name}_{map}.jpg")?.GetImage();
                 if (image == null || image.IsEmpty()) return null;
                 images.Add(image);
+                if (means != null) means[images.Count - 1] = Mean(image);
             }
             // Imported alike, they share one compressed format; if not, one plain format for all.
             if (images.Any(i => i.GetFormat() != images[0].GetFormat() || i.GetSize() != images[0].GetSize() || i.HasMipmaps() != images[0].HasMipmaps()))
@@ -200,6 +204,21 @@ public static class Scenery
                 }
             var array = new Texture2DArray();
             return array.CreateFromImages(images) == Error.Ok ? array : null;
+        }
+
+        // The average as the mipmaps have it (of the stored values, then made linear), so the ground keeps its color far off.
+        static Vector3 Mean(Image image)
+        {
+            var plain = (Image)image.Duplicate();
+            if (plain.IsCompressed()) plain.Decompress();
+            plain.ClearMipmaps();
+            plain.Convert(Image.Format.Rgb8);
+            var data = plain.GetData();
+            double r = 0, g = 0, b = 0;
+            for (int i = 0; i + 2 < data.Length; i += 3) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+            double n = data.Length / 3 * 255.0;
+            var c = new Color((float)(r / n), (float)(g / n), (float)(b / n)).SrgbToLinear();
+            return new Vector3(c.R, c.G, c.B);
         }
     }
 
