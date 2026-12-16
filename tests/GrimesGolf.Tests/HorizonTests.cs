@@ -82,6 +82,7 @@ public sealed class HorizonTests : IDisposable
 
     [Theory]
     [InlineData(11, LandCover.Water)]
+    [InlineData(12, LandCover.Ice)]
     [InlineData(21, LandCover.Developed)]
     [InlineData(24, LandCover.Developed)]
     [InlineData(31, LandCover.Barren)]

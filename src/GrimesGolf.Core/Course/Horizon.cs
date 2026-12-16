@@ -14,7 +14,7 @@ public readonly record struct GeoFrame(double Lat0, double Lon0, double UnitsPer
 }
 
 /// <summary>What covers the land in one cell of a <see cref="LandCoverGrid"/>, as far as the scenery tells them apart.</summary>
-public enum LandCover { Unknown, Water, Developed, Barren, Forest, Evergreen, Shrub, Grass, Pasture, Crops, Wetland }
+public enum LandCover { Unknown, Water, Developed, Barren, Forest, Evergreen, Shrub, Grass, Pasture, Crops, Wetland, Ice }
 
 /// <summary>
 /// Land cover on a latitude/longitude grid, read from the app's .cover format (made by <c>tools/fetch-horizon.ps1</c>
@@ -142,7 +142,9 @@ public sealed class LandCoverGrid
     /// <summary>An NLCD class code (11 open water, 41 deciduous forest, 81 pasture and so on) as a <see cref="LandCover"/>.</summary>
     public static LandCover FromNlcd(int code) => code switch
     {
-        11 or 12 => LandCover.Water,
+        11 => LandCover.Water,
+        // (Glaciers and snow that lasts all year. Versions of the app from before this drew it as water.)
+        12 => LandCover.Ice,
         >= 21 and <= 24 => LandCover.Developed,
         31 => LandCover.Barren,
         41 or 43 => LandCover.Forest,
