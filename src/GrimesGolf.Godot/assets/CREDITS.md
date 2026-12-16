@@ -75,3 +75,5 @@ modeled and rendered by the scripts there with [Blender](https://www.blender.org
 | `bark/plated.jpg` | [ambientCG Bark014](https://ambientcg.com/view?id=Bark014) (color map) | CC0 |
 | `bark/stringy.jpg` | [ambientCG Bark012](https://ambientcg.com/view?id=Bark012) (color map) | CC0 |
 | `bark/smooth.jpg` | [ambientCG Bark007](https://ambientcg.com/view?id=Bark007) (color map) | CC0 |
+| `bark/eyed.jpg` | [ambientCG Bark005](https://ambientcg.com/view?id=Bark005) (color map) | CC0 |
+| `bark/papery.jpg`, `bark/areoles.jpg` | Drawn by `tools/trees/barkgen.py` | Our own |

@@ -356,8 +356,55 @@ def _spray_moss(b, leaf, rng, origin, cell, dense):
         b.ribbon(pts, leaf.get("width", 0.012) * L, up, _vary(leaf["color"], rng, leaf.get("vary", 0.12)), 1.0)
 
 
+def _spray_spikes(b, leaf, rng, origin, cell, dense):
+    """
+    A yucca's rosette (Joshua tree): `count` stiff, narrow, pointed leaves fanning `spread` degrees from the stem at the
+    cell's bottom middle, the outer ones shorter and the oldest (`dead`, a share) gray-brown. The bough's cell (`dense`)
+    is fuller, for the light model.
+    """
+    L = cell
+    up = np.array([0.0, 0.0, 1.0])
+    hub = origin + np.array([L * 0.5, L * 0.04, 0.0])
+    n = int(leaf.get("count", 60) * (1.4 if dense else 1.0))
+    spread = math.radians(leaf.get("spread", 170))
+    shape = {"kind": "oval", "width": leaf.get("width", 0.07), "widest": 0.25, "point": 1.0}
+    pts = [outline(shape, rng) for _ in range(4)]
+    for k in range(n):
+        f = rng.uniform(-0.5, 0.5)
+        a = f * spread
+        along = np.array([math.sin(a), math.cos(a), 0.0])
+        length = leaf.get("length", 0.55) * L * (1 - 0.4 * (2 * abs(f)) ** 2) * rng.uniform(0.75, 1.05)
+        dead = rng.random() < leaf.get("dead", 0.15) and abs(f) > 0.25
+        c = np.array(leaf["dead_color"]) * rng.uniform(0.85, 1.1) if dead else _vary(leaf["color"], rng, leaf.get("vary", 0.1))
+        start = hub + np.array([0, 0, 0.002 * L * (k % 5)])
+        b.leaf(pts[rng.integers(4)], start, along, up, length, leaf.get("fold", 0.35), leaf.get("curl", 0.0), c, np.clip(c * 1.15, 0, 1))
+
+
+def _spray_spines(b, leaf, rng, origin, cell, dense):
+    """
+    A cactus's areoles seen close (a saguaro's crown): `clusters` tufts of wool, each with `per` thin, straight spines
+    radiating from it, scattered up the cell. Pale, so a column's top and arm tips read as fuzzy against the sky.
+    """
+    L = cell
+    up = np.array([0.0, 0.0, 1.0])
+    n = int(leaf.get("clusters", 9) * (1.5 if dense else 1.0))
+    for k in range(n):
+        at = origin + np.array([L * rng.uniform(0.25, 0.75), L * rng.uniform(0.1, 0.85), 0.002 * L * (k % 4)])
+        wool = np.array(leaf["twig"]) * rng.uniform(0.9, 1.1)
+        for a in np.linspace(0, math.tau, 7)[:-1]:
+            d = np.array([math.cos(a), math.sin(a), 0.0])
+            b.ribbon([at, at + d * L * 0.035], L * 0.03, up, wool, 0.4, taper=False)
+        for _ in range(leaf.get("per", 14)):
+            a = rng.uniform(0, math.tau)
+            d = np.array([math.cos(a), math.sin(a), 0.0])
+            length = L * leaf.get("length", 0.16) * rng.uniform(0.5, 1.1)
+            b.ribbon([at, at + d * length * 0.5, at + d * length], L * leaf.get("width", 0.006), up,
+                     _vary(leaf["color"], rng, leaf.get("vary", 0.1)), 1.0)
+
+
 SPRAYS = {"broadleaf": _spray_broadleaf, "needles": _spray_needles, "scales": _spray_scales,
-          "frond": _spray_frond, "fan": _spray_fan, "moss": _spray_moss}
+          "frond": _spray_frond, "fan": _spray_fan, "moss": _spray_moss,
+          "spikes": _spray_spikes, "spines": _spray_spines}
 
 
 # ---- rendering -----------------------------------------------------------------------------------------

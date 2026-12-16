@@ -1,0 +1,106 @@
+{
+  "id": "palo-verde",
+  "name": "Palo verde",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 1.0,
+  "height": 7,
+  "maxHeight": 11,
+  "variants": [
+    {
+      "aspect": 0.85,
+      "seed": 731
+    },
+    {
+      "aspect": 1.02,
+      "seed": 732
+    },
+    {
+      "aspect": 1.18,
+      "seed": 733
+    }
+  ],
+  "grow": {
+    "points": 2200,
+    "shell": 0.6,
+    "step": 0.3,
+    "influence": 3.0,
+    "kill": 1.25,
+    "trunk": 0.05,
+    "lift": 0.12,
+    "shape": "egg",
+    "clumps": 12,
+    "clump_size": 0.3,
+    "stray": 0.25,
+    "dents": 4,
+    "dent": 0.35
+  },
+  "bark": {
+    "texture": "smooth",
+    "trunk": 0.023,
+    "twig": 0.01,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.2,
+    "color": [
+      0.28,
+      0.36,
+      0.13
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 0.9,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.25,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.12,
+    "lod0_cards": 1250,
+    "lod1_cards": 380,
+    "lod1_scale": 1.9,
+    "color": [
+      0.32,
+      0.4,
+      0.11
+    ]
+  },
+  "leaf": {
+    "spray_kind": "broadleaf",
+    "spray": 1.1,
+    "gap": 0.36,
+    "rib": [
+      0.32,
+      0.42,
+      0.17
+    ],
+    "twig": [
+      0.32,
+      0.42,
+      0.17
+    ],
+    "vary": 0.1,
+    "fold": 0.12,
+    "curl": 0.12,
+    "length": 0.05,
+    "shape": {
+      "kind": "oval",
+      "width": 0.3,
+      "widest": 0.5,
+      "point": 0.5
+    },
+    "color": [
+      0.34,
+      0.43,
+      0.15
+    ]
+  },
+  "leaf_seed": 74
+}

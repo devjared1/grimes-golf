@@ -29,8 +29,9 @@ public sealed class TreeCatalog
 {
     /// <summary>
     /// The newest <c>format</c> this reader understands. 2 is a list with a species of a form other than conifer and
-    /// broadleaf (a palm): versions of the game that read only 1 would draw it as a broadleaf, so they're kept from
-    /// reading it at all and draw the first pack instead. A list with only those two forms is still written as 1.
+    /// broadleaf (a palm, a column): versions of the game that read only 1 would draw it as a broadleaf, so they're kept
+    /// from reading it at all and draw the first pack instead. A list with only those two forms is still written as 1.
+    /// (A version that reads 2 but doesn't know a form leaves that species out.)
     /// </summary>
     public const int Format = 2;
 
@@ -76,6 +77,7 @@ public sealed class TreeCatalog
                     "conifer" => TreeForm.Conifer,
                     "broadleaf" => TreeForm.Broadleaf,
                     "palm" => TreeForm.Palm,
+                    "column" => TreeForm.Column,
                     _ => null,
                 };
                 if (form == null) continue;   // (a form from a newer version: its models fit no shape this one knows)
@@ -128,7 +130,7 @@ public sealed class TreeCatalog
                 if (Species[i].Form == form && (tallest < 0 || Species[i].MaxHeight > Species[tallest].MaxHeight)) tallest = i;
             fits[tallest] = true;
         }
-        ulong stand = Hash((long)Math.Floor(x / StandSize), (long)Math.Floor(z / StandSize), form switch { TreeForm.Conifer => 11UL, TreeForm.Broadleaf => 12UL, _ => 15UL });
+        ulong stand = Hash((long)Math.Floor(x / StandSize), (long)Math.Floor(z / StandSize), form switch { TreeForm.Conifer => 11UL, TreeForm.Broadleaf => 12UL, TreeForm.Column => 16UL, _ => 15UL });
         ulong own = Hash((long)Math.Round(x * 100), (long)Math.Round(z * 100), 13);
         // Most trees take their stand's species; the rest are whatever seeded in.
         bool withStand = Unit(own) < 0.7;

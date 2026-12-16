@@ -23,6 +23,8 @@ public sealed class TreeField
     private const double CellSize = 25;
     /// <summary>Distance a ball flies through a crown, on average, before meeting a branch (wu).</summary>
     private const double OpenCrownReach = 8, DenseCrownReach = 5;
+    /// <summary>The same through a column's arms (wu): a few solid arms round a stem, with more air between than a crown has.</summary>
+    private const double ColumnArmsReach = 16;
     /// <summary>How finely a path is checked (wu). Crowns are world units across and trunks are checked by closest approach.</summary>
     private const double Step = 0.5;
     /// <summary>A tree this close to where the ball was played from is the player's problem, not an obstacle (wu): no stance is that exact.</summary>
@@ -47,7 +49,8 @@ public sealed class TreeField
             double width = TreeShape.Width(t, form);
             double widest = width * TreeShape.Reach(form);
             var tree = new Tree(t, t.At, (terrain?.HeightAt(t.At) ?? 0) - TreeShape.Sunk, t.Height, widest, form, width,
-                TreeShape.CrownBottom(t, form), Math.Clamp(t.Height * 0.015, 0.08, 0.4), t.Kind == TreeKind.Dense ? DenseCrownReach : OpenCrownReach);
+                TreeShape.CrownBottom(t, form), TreeShape.TrunkRadius(t, form),
+                form == TreeForm.Column ? ColumnArmsReach : t.Kind == TreeKind.Dense ? DenseCrownReach : OpenCrownReach);
             var (x0, z0) = Cell(new P2(t.At.X - widest, t.At.Z - widest));
             var (x1, z1) = Cell(new P2(t.At.X + widest, t.At.Z + widest));
             for (int x = x0; x <= x1; x++)
@@ -114,9 +117,16 @@ public sealed class TreeField
         // (A rolling ball can sit a little under the tree's own ground height on a slope.)
         if (up < 0 || up > t.Height || across > t.Crown) return false;
         // Half a step's grace, so a fast ball can't slip past a trunk between two checks.
-        if (up < t.CrownBottom) { trunk = across <= t.TrunkRadius + Step / 2; return trunk; }
+        if (up < t.CrownBottom || t.Form == TreeForm.Column && across <= t.TrunkRadius + Step / 2)
+        {
+            // (A column's stem is solid to its top.)
+            trunk = across <= t.TrunkRadius + Step / 2;
+            return trunk;
+        }
         if (fromStart < CrownClearOfStart) return false;
         if (across > TreeShape.CrownRadiusAt(t.Source, t.Form, t.Width, up)) return false;
+        // (A column's arms are as hard as its stem: the ball comes off them, not down through them.)
+        trunk = t.Form == TreeForm.Column;
         return random.NextDouble() < 1 - Math.Exp(-ds / t.Reach);
     }
 

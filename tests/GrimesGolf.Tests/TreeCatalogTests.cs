@@ -150,6 +150,7 @@ public sealed class TreeCatalogTests
         var conifer = doc.RootElement.GetProperty("conifer");
         var broadleaf = doc.RootElement.GetProperty("broadleaf");
         var palm = doc.RootElement.GetProperty("palm");
+        var column = doc.RootElement.GetProperty("column");
         double D(JsonElement e, string name) => e.GetProperty(name).GetDouble();
 
         Assert.Equal(TreeShape.ConiferReach, D(conifer, "reach"));
@@ -175,8 +176,13 @@ public sealed class TreeCatalogTests
             double w = (y - D(palm, "middle")) / D(palm, "halfHeight");
             double ball = Math.Abs(w) >= 1 ? 0 : D(palm, "reach") * Math.Sqrt(1 - w * w);
             Assert.Equal(TreeShape.CrownRadiusAt(tree, TreeForm.Palm, width, y * 20), ball * width, 9);
+
+            double arms = y < D(column, "bottom") ? 0 : D(column, "reach");
+            Assert.Equal(TreeShape.CrownRadiusAt(tree, TreeForm.Column, width, y * 20), arms * width, 9);
         }
         Assert.Equal(TreeShape.PalmReach, D(palm, "reach"));
+        Assert.Equal(TreeShape.ColumnReach, D(column, "reach"));
+        Assert.Equal(TreeShape.ColumnBottom, D(column, "bottom"));
     }
 
     private const string Palms = """
@@ -188,7 +194,9 @@ public sealed class TreeCatalogTests
           { "id": "sabal", "name": "Sabal", "kind": "palm", "stands": true, "share": 1, "tallest": 25, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
             "barkColor": [0.3, 0.3, 0.3], "bark": "smooth", "barkTile": 1.2, "variants": [ { "id": "sabal-1", "aspect": 0.42 }, { "id": "sabal-2", "aspect": 0.74 } ] },
           { "id": "saguaro", "name": "Saguaro", "kind": "column", "stands": false, "share": 1, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
-            "barkColor": [0.3, 0.3, 0.3], "bark": "smooth", "barkTile": 1, "variants": [ { "id": "saguaro-1", "aspect": 0.3 } ] }
+            "barkColor": [0.3, 0.3, 0.3], "bark": "smooth", "barkTile": 1, "variants": [ { "id": "saguaro-1", "aspect": 0.3 } ] },
+          { "id": "bamboo", "name": "Bamboo", "kind": "grove", "stands": false, "share": 1, "leafColor": [0.1, 0.2, 0.05], "leafMean": [0.5, 0.6, 0.4],
+            "barkColor": [0.3, 0.3, 0.3], "bark": "smooth", "barkTile": 1, "variants": [ { "id": "bamboo-1", "aspect": 0.3 } ] }
         ] }
         """;
 
@@ -197,8 +205,9 @@ public sealed class TreeCatalogTests
     {
         var c = TreeCatalog.Parse(Palms)!;
         // (A form this version doesn't know is left out: its models fit no shape a ball meets here.)
-        Assert.Equal(new[] { "oak", "myrtle", "sabal" }, c.Species.Select(s => s.Id));
+        Assert.Equal(new[] { "oak", "myrtle", "sabal", "saguaro" }, c.Species.Select(s => s.Id));
         Assert.Equal(TreeForm.Palm, c.Species[2].Form);
+        Assert.Equal(TreeForm.Column, c.Species[3].Form);
         Assert.Equal(25, c.Species[2].MaxHeight);
         Assert.Equal(double.PositiveInfinity, c.Species[0].MaxHeight);
         Assert.True(c.Has(TreeForm.Palm));

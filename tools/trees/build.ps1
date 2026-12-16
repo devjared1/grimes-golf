@@ -56,7 +56,7 @@ foreach ($p in $barks.PSObject.Properties | Where-Object { $_.Name -notlike "_*"
     $zip = [System.IO.Path]::GetTempFileName() + ".zip"
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("bark-" + [Guid]::NewGuid().ToString("N"))
     try {
-        Invoke-WebRequest "https://ambientcg.com/get?file=$($p.Value)_1K-JPG.zip" -OutFile $zip -UseBasicParsing -UserAgent "Mozilla/5.0"
+        Invoke-WebRequest "https://ambientcg.com/get?file=$($p.Value)_1K-JPG.zip" -OutFile $zip -UseBasicParsing -UserAgent "GrimesGolf-CourseTool/1.0"
         Expand-Archive $zip -DestinationPath $tmp
         Copy-Item (Join-Path $tmp "$($p.Value)_1K-JPG_Color.jpg") $jpg
         if (-not (Test-Path "$jpg.import")) {

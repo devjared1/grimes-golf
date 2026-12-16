@@ -1,0 +1,107 @@
+{
+  "id": "royal-palm",
+  "name": "Royal palm",
+  "kind": "palm",
+  "stands": true,
+  "share": 0.8,
+  "height": 20,
+  "maxHeight": 30,
+  "variants": [
+    {
+      "aspect": 0.35,
+      "seed": 911
+    },
+    {
+      "aspect": 0.45,
+      "seed": 912
+    },
+    {
+      "aspect": 0.58,
+      "seed": 913
+    }
+  ],
+  "grow": {
+    "heart": 0.8,
+    "curve": 0.005,
+    "lean": 0.01,
+    "rings": 0.15,
+    "ring_depth": 0.015,
+    "flare": 0.12,
+    "top": 0.6,
+    "bulge": 0.2,
+    "boots": 0.12,
+    "boot_swell": 0.06,
+    "rise_top": 72,
+    "rise_low": -30,
+    "droop_top": 18,
+    "droop_low": 75,
+    "length": 1.0,
+    "dead": 0
+  },
+  "bark": {
+    "texture": "smooth",
+    "color": [
+      0.42,
+      0.41,
+      0.38
+    ],
+    "trunk": 0.019,
+    "tile": 1.0
+  },
+  "foliage": {
+    "color": [
+      0.11,
+      0.21,
+      0.065
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "width": 0.5,
+    "fold": 0.45,
+    "twist": 20,
+    "lod0_cards": 28,
+    "lod1_cards": 14
+  },
+  "leaf": {
+    "spray_kind": "frond",
+    "petiole": 0.12,
+    "leaflets": 60,
+    "leaflet": 0.36,
+    "leaflet_width": 0.06,
+    "angle": 50,
+    "color": [
+      0.2,
+      0.33,
+      0.1
+    ],
+    "rib": [
+      0.5,
+      0.48,
+      0.25
+    ],
+    "twig": [
+      0.45,
+      0.42,
+      0.25
+    ],
+    "dead_cells": [
+      2
+    ],
+    "dead_color": [
+      0.48,
+      0.38,
+      0.22
+    ],
+    "dead_twig": [
+      0.42,
+      0.33,
+      0.2
+    ],
+    "vary": 0.08,
+    "fold": 0.15,
+    "curl": 0.05
+  },
+  "leaf_seed": 92
+}

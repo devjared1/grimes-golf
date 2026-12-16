@@ -6,7 +6,7 @@ namespace GrimesGolf.Game;
 /// <summary>
 /// Trees built in code: conifers (a trunk with drooping, jagged tiers of needles), broadleaf trees (trunk and
 /// branches under a crown of lumpy leaf clumps) and, where the region grows them, palms (a bare trunk under a crown of
-/// arching fronds), with per-tree size, lean, turn and color.
+/// arching fronds) and columns (a saguaro's stem and arms), with per-tree size, lean, turn and color.
 /// <para>
 /// Each kind has a detailed mesh for nearby trees and a very cheap one for distant ones. Trees are grouped into
 /// <see cref="ChunkSize"/> patches, each drawn with one MultiMesh per mesh, so whole patches switch detail with
@@ -116,7 +116,8 @@ public static class TreeFactory
 
     private static ShaderMaterial? _foliage, _foliageUnderCards, _bark;
     private static Mesh? _coniferNear, _coniferFar, _broadleafNear, _broadleafFar, _trunkNear, _trunkFar, _coniferCards, _broadleafCards;
-    private static Mesh? _palmTrunk, _palmFronds;
+    private static Mesh? _palmTrunk, _palmFronds, _column;
+    private static ShaderMaterial? _columnSkin;
 
     private static ShaderMaterial Foliage => _foliage ??= new ShaderMaterial { Shader = new Shader { Code = FoliageShader } };
     private static ShaderMaterial FoliageUnderCards => _foliageUnderCards ??= UnderCards();
@@ -128,6 +129,16 @@ public static class TreeFactory
         return m;
     }
     private static ShaderMaterial Bark => _bark ??= new ShaderMaterial { Shader = new Shader { Code = BarkShader } };
+
+    /// <summary>A saguaro's skin: the bark shader in the cactus's gray green.</summary>
+    private static ShaderMaterial ColumnSkin => _columnSkin ??= Skin();
+
+    private static ShaderMaterial Skin()
+    {
+        var m = new ShaderMaterial { Shader = Bark.Shader };
+        m.SetShaderParameter("albedo", new Color(0.17f, 0.25f, 0.13f));
+        return m;
+    }
 
     /// <summary>
     /// Thins out the trees standing between the camera and the ball, so the ball can be seen (null either = no tree
@@ -215,6 +226,7 @@ public static class TreeFactory
             _palmTrunk ??= PalmTrunk();
             _palmFronds ??= PalmFronds();
         }
+        if (placed.Any(p => p.Form == TreeForm.Column)) _column ??= Column();
 
         var chunks = new Dictionary<(int, int), List<(Transform3D Xform, Color Tint, TreeForm Form)>>();
         foreach (var (xform, _, _, form, shade, _) in placed)
@@ -236,6 +248,10 @@ public static class TreeFactory
             var conifers = trees.Where(t => t.Form == TreeForm.Conifer).ToList();
             var broadleaves = trees.Where(t => t.Form == TreeForm.Broadleaf).ToList();
             var palms = trees.Where(t => t.Form == TreeForm.Palm).ToList();
+            var columns = trees.Where(t => t.Form == TreeForm.Column).ToList();
+            // A column is a stem and arms, the same near and far.
+            Add(parent, _column!, ColumnSkin, columns, near: true, tinted: false);
+            Add(parent, _column!, ColumnSkin, columns, near: false, tinted: false);
             // A palm is the same few cards near and far: fronds of needle cards on a bare trunk.
             Add(parent, _palmFronds!, LeafCards.Conifer, palms, near: true);
             Add(parent, _palmFronds!, LeafCards.Conifer, palms, near: false);
@@ -500,6 +516,30 @@ public static class TreeFactory
             }
         }
         return cards.Build();
+    }
+
+    /// <summary>
+    /// A saguaro: a stem to the top and three arms, each out from the stem and then up, all inside TreeShape's column
+    /// (arms from <see cref="TreeShape.ColumnBottom"/> up, no further out than <see cref="TreeShape.ColumnReach"/>).
+    /// </summary>
+    private static ArrayMesh Column()
+    {
+        var b = new MeshBuilder();
+        const int sides = 8;
+        const float stem = 0.075f, arm = 0.05f, outward = 0.3f;
+        b.Limb(Vector3.Zero, new Vector3(0, 0.95f, 0), stem, stem * 0.92f, sides);
+        b.Limb(new Vector3(0, 0.95f, 0), new Vector3(0, 1, 0), stem * 0.92f, stem * 0.3f, sides);
+        foreach (var (az, low, high) in new[] { (0.3f, 0.36f, 0.8f), (2.6f, 0.47f, 0.88f), (4.4f, 0.3f, 0.66f) })
+        {
+            var dir = new Vector3(Mathf.Cos(az), 0, Mathf.Sin(az));
+            var from = new Vector3(0, low, 0);
+            var elbow = dir * outward + new Vector3(0, low + 0.05f, 0);
+            var top = elbow + new Vector3(0, high - low - 0.05f, 0);
+            b.Limb(from, elbow, arm, arm, sides);
+            b.Limb(elbow, top, arm, arm * 0.9f, sides);
+            b.Limb(top, top + new Vector3(0, 0.03f, 0), arm * 0.9f, arm * 0.3f, sides);
+        }
+        return b.Build();
     }
 
     private static Color Shade(float v) => new(v, v, v);

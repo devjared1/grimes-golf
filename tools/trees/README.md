@@ -41,7 +41,8 @@ For each species (`species/<pack>/*.json`), in the pack's folder:
 ## The one rule: what you see is what the ball plays
 
 A ball flying past a tree meets the shape in `TreeShape.cs` (Core): a cone for a conifer, an egg for a broadleaf,
-a small ball of fronds on a bare trunk for a palm, sized by the tree's surveyed height and crown. `envelope.json` is
+a small ball of fronds on a bare trunk for a palm, a solid stem with arms standing round it for a column (a saguaro,
+a Joshua tree), sized by the tree's surveyed height and crown. `envelope.json` is
 this folder's copy of that shape (a test, `TreeCatalogTests.TheModelMakersShapeIsTheOneBallsMeet`, fails if the two
 differ). Every tree is grown to fill it (`treegen.py`: a broadleaf crown by space colonization towards points
 scattered through the egg, a conifer as whorls of branches as long as the cone is wide, a palm as a trunk to the
@@ -58,15 +59,21 @@ each surveyed tree and picks the variant built most like it, so none is stretche
   game never draws it for a taller surveyed tree. `wet` marks the species of wet ground (beside mapped water or in a
   wetland), which most trees of its kind there become.
 - `bark.json`: the bark of each `texture` name: an ambientCG photo, or `made:<kind>` for one `barkgen.py` draws
-  (paper birch's white, which no CC0 photo covers). Add new names at the end.
-  - `kind` is the shape it plays as: `conifer`, `broadleaf` or `palm`. Which surveyed trees are palms is decided in
-    `TreeShape.FormOf` from the region and the tree's size, never by the pack. A pack with a palm writes `trees.json` as
+  (paper birch's white and a saguaro's skin, which no CC0 photo covers). Add new names at the end.
+  - `kind` is the shape it plays as: `conifer`, `broadleaf`, `palm` or `column`. Which surveyed trees are palms and columns is decided in
+    `TreeShape.FormOf` from the region and the tree's size, never by the pack. A pack with a palm or a column writes `trees.json` as
     format 2, which versions of the game from before palms don't read.
   - A palm's `grow` has the trunk (`heart`, where the fronds spring from; `curve`, `lean`, `flare`, `top`, `bulge`,
     leaf-scar `rings` and `ring_depth`, old leaf bases as `boots`) and the crown (`rise_top`, `rise_low`, `droop_top`,
     `droop_low`, `length`, `dead`); its `foliage` the fronds (`width`, `fold`, `twist`, card counts); its `leaf` the
     frond picture, `spray_kind` `fan` (sabal, Washingtonia) or `frond` (coconut, royal, date). `dead_cells` and
     `dead_color` give it brown fronds.
+  - A column's `grow.style` is `saguaro` (`ribs`, `rib_depth`, `arms` as fewest and most, `arm_low`, `arm_high`,
+    `arm_radius`) or `joshua` (`fork`, `branch`, `levels`, `angle`, `shorten`, `lift`, `three`); its `foliage` stands on
+    the stem's and branches' ends (`per_tip` cards, `down` the share hanging), `leaf.spray_kind` `spines` or `spikes`.
+    A saguaro's bark runs one tile of its picture per rib (`areoles`).
+  - A broadleaf with `grow.style` `wands` is a clump of canes (ocotillo: `wands`, `spread`, `length`), and
+    `foliage.from` keeps the leaves off below that share of its height.
   - A broadleaf can be wind-shaped (`flat`, `pads`, `wind`, `lean`, `sweep` in `grow`; see the Monterey cypress) and
     hung with moss (`moss`, and a `moss` spray in `leaf.extras`; see the live oak).
   - Cells of the atlas that keep their own colors (moss, dead fronds) are marked in the alpha of `_leaf_n.png`; the

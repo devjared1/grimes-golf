@@ -1,0 +1,80 @@
+{
+  "id": "saguaro",
+  "name": "Saguaro",
+  "kind": "column",
+  "stands": false,
+  "share": 1.0,
+  "height": 10,
+  "maxHeight": 16,
+  "variants": [
+    {
+      "aspect": 0.3,
+      "seed": 701
+    },
+    {
+      "aspect": 0.44,
+      "seed": 702
+    },
+    {
+      "aspect": 0.6,
+      "seed": 703
+    }
+  ],
+  "grow": {
+    "style": "saguaro",
+    "ribs": 18,
+    "rib_depth": 0.12,
+    "arms": [
+      2,
+      5
+    ],
+    "arm_low": 0.3,
+    "arm_high": 0.62,
+    "arm_radius": 0.72,
+    "flare": 0.0
+  },
+  "bark": {
+    "texture": "areoles",
+    "color": [
+      0.2,
+      0.28,
+      0.14
+    ],
+    "trunk": 0.03,
+    "tile": 0.3
+  },
+  "foliage": {
+    "color": [
+      0.42,
+      0.4,
+      0.33
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 0.55,
+    "per_tip": 6,
+    "aspect": 1.0,
+    "back": 0.45
+  },
+  "leaf": {
+    "spray_kind": "spines",
+    "clusters": 9,
+    "per": 14,
+    "length": 0.16,
+    "width": 0.006,
+    "color": [
+      0.72,
+      0.68,
+      0.58
+    ],
+    "twig": [
+      0.86,
+      0.83,
+      0.72
+    ],
+    "vary": 0.08
+  },
+  "leaf_seed": 71
+}

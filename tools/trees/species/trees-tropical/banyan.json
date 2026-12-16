@@ -1,0 +1,129 @@
+{
+  "id": "banyan",
+  "name": "Banyan",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 0.7,
+  "height": 18,
+  "variants": [
+    {
+      "aspect": 0.95,
+      "seed": 921
+    },
+    {
+      "aspect": 1.08,
+      "seed": 922
+    },
+    {
+      "aspect": 1.2,
+      "seed": 923
+    }
+  ],
+  "grow": {
+    "points": 3000,
+    "shell": 0.7,
+    "step": 0.4,
+    "influence": 4.2,
+    "kill": 1.25,
+    "trunk": 0.08,
+    "lift": -0.02,
+    "shape": "egg",
+    "clumps": 12,
+    "clump_size": 0.3,
+    "stray": 0.08,
+    "dents": 4,
+    "dent": 0.35,
+    "pads": 0.9
+  },
+  "bark": {
+    "texture": "smooth",
+    "color": [
+      0.24,
+      0.23,
+      0.21
+    ],
+    "trunk": 0.032,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.6
+  },
+  "foliage": {
+    "color": [
+      0.07,
+      0.18,
+      0.05
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.15,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.2,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.12,
+    "lod0_cards": 3000,
+    "lod1_cards": 560,
+    "lod1_scale": 1.9
+  },
+  "moss": {
+    "size": 3.6,
+    "aspect": 0.22,
+    "lod0_cards": 170,
+    "lod1_cards": 44,
+    "thickest": 0.3,
+    "highest": 0.75,
+    "shade": 0.8
+  },
+  "leaf": {
+    "spray_kind": "broadleaf",
+    "spray": 0.75,
+    "length": 0.12,
+    "gap": 0.42,
+    "shape": {
+      "kind": "oval",
+      "width": 0.55,
+      "widest": 0.6,
+      "point": 0.75
+    },
+    "color": [
+      0.08,
+      0.2,
+      0.05
+    ],
+    "rib": [
+      0.26,
+      0.36,
+      0.15
+    ],
+    "twig": [
+      0.2,
+      0.15,
+      0.1
+    ],
+    "vary": 0.1,
+    "fold": 0.14,
+    "curl": 0.14,
+    "extras": [
+      {
+        "spray_kind": "moss",
+        "strands": 16,
+        "width": 0.014,
+        "color": [
+          0.27,
+          0.22,
+          0.17
+        ],
+        "vary": 0.06
+      }
+    ]
+  },
+  "leaf_seed": 93,
+  "maxHeight": 30
+}

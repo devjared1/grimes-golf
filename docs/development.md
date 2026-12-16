@@ -418,7 +418,7 @@ are shared by every course.
 **Which trees a course gets** is decided by its region (`TreePacks.cs` in Core: `trees-southeast`,
 `trees-coastal-south`, `trees-tropical`, `trees-northeast`, `trees-mountain`, `trees-desert`, `trees-pacific`,
 `trees-boreal`), worked out each time the course loads, so a course made before a pack existed gets it without being
-made again. Only `trees-southeast` has been made so far. Until a region's own pack exists its courses are drawn with
+made again. All of them are made; only `trees-southeast` is published so far. Until a region's own pack exists its courses are drawn with
 `trees-southeast`: the app asks for the region's pack, downloads the first pack instead while the catalog lists no
 such pack, and draws the first pack while the region's isn't loaded. `make-course.ps1` also writes the region's pack
 into `course.json`, each at a version or newer:
@@ -709,7 +709,8 @@ with nothing else half as high within 3 cells is lowered to them (`despike`).
 half its crown, at most 3 wu, of) a grandstand, tent or tower of the landmarks. In the Lowcountry it adds the
 palmettos the lidar can't see under the canopy (`Understory`: a palm of 5 to 9 wu under about a third of the big
 broadleaves, the same on every copy). Where either changes a course's trees, the standing trees go into its
-fingerprint (`Course.TreesChangedAtLoad`).
+fingerprint (`Course.TreesChangedAtLoad`). In the desert, which surveyed trees play as palms, as columns (saguaros,
+Joshua trees) and, being short, as broadleaves whatever their crowns suggest (`TreeShape.FormOf`) goes into it too.
 
 `./tools/update-lidar.ps1` does the same for courses already made: trees for those without (lidar, else C-CAP, else WorldCover), the
 lidar's ground for those whose elevation is coarse. It backs up each course's files first (to
