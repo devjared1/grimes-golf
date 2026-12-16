@@ -34,13 +34,15 @@ public static class CourseFingerprint
 
     /// <summary>The same for a round on only some of the course's holes (what online play checks).</summary>
     public static string Of(Course course, IReadOnlyList<Hole> holes) => Of(holes, course.Terrain, course.Trees,
-        course.Landmarks.ChangesTrees || course.TreesChangedAtLoad ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings, course.Region);
+        course.Landmarks.ChangesTrees || course.TreesChangedAtLoad ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings, course.Region, LandmarkProps.Of(course));
 
     /// <param name="landmarked">The trees that stand once the landmarks are in, where the landmarks change them (else null).</param>
     /// <param name="buildings">The buildings that stand (<see cref="Course.SolidBuildings"/>), or none.</param>
     /// <param name="region">Where the course is: in the desert, the forms of its trees are hashed.</param>
+    /// <param name="props">The course's props: only those with a height of their own are hashed (a lighthouse its real
+    /// height, which a ball meets), so every course without one keeps the fingerprint it had.</param>
     public static string Of(IReadOnlyList<Hole> holes, Terrain? terrain, IReadOnlyList<CourseTree>? trees = null, IReadOnlyList<CourseTree>? landmarked = null,
-        IReadOnlyList<CourseBuilding>? buildings = null, Region region = default)
+        IReadOnlyList<CourseBuilding>? buildings = null, Region region = default, IReadOnlyList<PlacedProp>? props = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var sb = new StringBuilder();
@@ -149,6 +151,9 @@ public static class CourseFingerprint
             }
             Flush();
         }
+        foreach (var p in props ?? [])
+            if (p.Height is { } tall) sb.Append($"PH|{p.Kind}|{P(p.At)}|{F(tall)}\n");
+        Flush();
         return Convert.ToHexString(hash.GetHashAndReset(), 0, 8).ToLowerInvariant();
     }
 }

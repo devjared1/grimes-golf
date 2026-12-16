@@ -14,7 +14,8 @@
     {
       "kind": "lighthouse",
       "at": [32.1386415, -80.8126368],
-      "facing": 220
+      "facing": 220,
+      "height": 27.4
     }
   ]
 }

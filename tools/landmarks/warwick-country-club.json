@@ -4,7 +4,8 @@
       "kind": "lighthouse",
       "at": [41.6671258, -71.3784073],
       "facing": 180,
-      "style": "white"
+      "style": "white",
+      "height": 15.5
     }
   ]
 }

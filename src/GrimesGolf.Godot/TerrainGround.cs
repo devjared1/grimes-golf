@@ -26,6 +26,13 @@ public static class TerrainGround
         uniform vec3 straw_a : source_color; uniform vec3 straw_b : source_color;
         uniform vec3 waste_a : source_color; uniform vec3 waste_b : source_color;
         uniform vec3 marsh_a : source_color; uniform vec3 marsh_b : source_color;
+        // Each native ground's own photos (assets/ground: desert, straw, dune, marsh; layers in that order), as two arrays
+        // so the four sets take two samplers, not eight. Off (0) where they couldn't be loaded: the ground then borrows
+        // the sand and grass photos as it did before it had its own.
+        uniform sampler2DArray native_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform sampler2DArray native_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform float native_photos = 0.0;
+        uniform vec4 native_tile = vec4(2.8, 2.2, 6.0, 2.7);   // wu per tile: desert, straw, dune, marsh
         uniform vec2 mask_origin;   // course coords (X north, Z east) of the texture's corner
         uniform vec2 mask_size;     // world units covered along X and Z
         uniform vec3 rough_a : source_color; uniform vec3 rough_b : source_color;
@@ -51,6 +58,16 @@ public static class TerrainGround
         float noise(vec2 p) {
             vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
             return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+        }
+        // photo_detail and photo_bump (Scenery.TurfGlsl) for one layer of the native ground's photos.
+        vec3 native_detail(float layer, vec2 p, float tile, float strength) {
+            vec3 mean = max(textureLod(native_albedo, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.01));
+            vec3 d = mix(texture(native_albedo, vec3(p / tile, layer)).rgb, texture(native_albedo, vec3(turn(p) / (tile * 3.7), layer)).rgb, 0.35) / mean;
+            float patch = dot(textureLod(native_albedo, vec3(turn(p) / 41.0, layer), 6.0).rgb / mean, vec3(1.0 / 3.0));
+            return max(mix(vec3(1.0), d, strength) * (1.0 + (patch - 1.0) * 1.5), vec3(0.0));
+        }
+        vec3 native_bump(float layer, vec2 p, float tile) {
+            return mix(texture(native_normal, vec3(p / tile, layer)).rgb, texture(native_normal, vec3(turn(p) / (tile * 3.7), layer)).rgb, 0.35);
         }
         // Mowing stripes: bands mown in turn one way and back along x. Grass leaning away from the eye shows its lighter
         // blades, so the bands swap light and dark as the view turns, and fade when looking across them.
@@ -111,19 +128,24 @@ public static class TerrainGround
                 float beyond = (1.0 - edge(cutm.r)) * (1.0 - waste) * (1.0 - marsh);
                 straw = edge(nm.g - tall * 0.3) * beyond;
                 wild = edge(nm.r - tall * 0.3) * beyond * (1.0 - straw);
-                // Marsh grass: the long grass's photo, in its own colors.
+                // Marsh grass: its own photo (or the long grass's), in its own colors.
                 c = mix(c, mix(marsh_a, marsh_b, n), marsh);
             }
             float grit = max(wild, waste);
-            if (mown < 0.999 && bare < 0.999 && grit < 0.999) c *= photo_detail(grass_albedo, p, rough_look.x, rough_look.y);
+            bool own = native_photos > 0.5;
+            if (mown < 0.999 && bare < 0.999 && grit < 0.999) {
+                vec3 grass = marsh < 0.999 || !own ? photo_detail(grass_albedo, p, rough_look.x, rough_look.y) : vec3(1.0);
+                if (own && marsh > 0.001) grass = mix(grass, native_detail(3.0, p, native_tile.w, rough_look.y), marsh);
+                c *= grass;
+            }
             if (max(grit, straw) > 0.001) {
                 float patches = noise(p * 0.035) * 0.55 + noise(p * 0.21) * 0.3 + noise(p * 1.9) * 0.15;
-                // Fallen needles: the grass photo's fine strands in the needles' rust, thinner and paler in patches.
-                if (straw > 0.001) c = mix(c, mix(straw_a, straw_b, patches) * (0.85 + 0.3 * noise(p * 9.0)) * photo_detail(grass_albedo, p, rough_look.x * 0.7, 1.0), straw);
+                // Fallen needles: the needles' own photo (or the grass photo's fine strands) in their rust, paler in patches.
+                if (straw > 0.001) c = mix(c, mix(straw_a, straw_b, patches) * (0.85 + 0.3 * noise(p * 9.0)) * (own ? native_detail(1.0, p, native_tile.y, 1.1) : photo_detail(grass_albedo, p, rough_look.x * 0.7, 1.0)), straw);
                 // Bare ground: broad patches of lighter and darker grit, washes running through it, a speckle of stones.
-                if (wild > 0.001) c = mix(c, mix(native_a, native_b, patches) * (0.9 + 0.2 * noise(p * 11.0)) * photo_detail(sand_albedo, p, 6.0, 1.0), wild);
+                if (wild > 0.001) c = mix(c, mix(native_a, native_b, patches) * (0.9 + 0.2 * noise(p * 11.0)) * (own ? native_detail(0.0, p, native_tile.x, 1.35) : photo_detail(sand_albedo, p, 6.0, 1.0)), wild);
                 // Sand nobody rakes: windblown, lighter on the rises of its ripples.
-                if (waste > 0.001) c = mix(c, mix(waste_a, waste_b, patches) * (0.93 + 0.14 * noise(p * 5.0)) * photo_detail(sand_albedo, p, sand_tile * 1.6, 1.0), waste);
+                if (waste > 0.001) c = mix(c, mix(waste_a, waste_b, patches) * (0.93 + 0.14 * noise(p * 5.0)) * (own ? native_detail(2.0, p, native_tile.z, 1.0) : photo_detail(sand_albedo, p, sand_tile * 1.6, 1.0)), waste);
             }
             vec3 look = normalize(world_pos - CAMERA_POSITION_WORLD);
             // The collar: the fringe's band round each green (painted with the fairway), mown as one ring between the two.
@@ -165,7 +187,7 @@ public static class TerrainGround
             // Only the finest grass that's showing is sampled for bumps: rough, then fairway, then green, then sand.
             vec3 bump = vec3(0.5, 0.5, 1.0);
             if (s > 0.5) { if (slid > 0.5) bump = photo_bump(face_normal, p, 2.3); else bump = photo_bump(sand_normal, p, sand_tile); }
-            else if (bare < 0.999) { if (mown > 0.5) bump = photo_bump(fine_normal, p, mix(fair_look.x, green_look.x, g)); else if (grit > 0.5) bump = photo_bump(sand_normal, p, 6.0); else bump = photo_bump(grass_normal, p, rough_look.x); }
+            else if (bare < 0.999) { if (mown > 0.5) bump = photo_bump(fine_normal, p, mix(fair_look.x, green_look.x, g)); else if (own && wild > 0.5) bump = native_bump(0.0, p, native_tile.x); else if (own && waste > 0.5) bump = native_bump(2.0, p, native_tile.z); else if (own && straw > 0.5) bump = native_bump(1.0, p, native_tile.y); else if (own && marsh > 0.5) bump = native_bump(3.0, p, native_tile.w); else if (grit > 0.5) bump = photo_bump(sand_normal, p, 6.0); else bump = photo_bump(grass_normal, p, rough_look.x); }
             float open_water = w * (1.0 - pond);
             NORMAL_MAP = mix(bump, water_normal(p, TIME), open_water);
             NORMAL_MAP_DEPTH = mix(mix(mix(mix(rough_look.z, fair_look.z, f), green_look.z, g), 0.8, s), 1.0, w) * (1.0 - w * pond) * (1.0 - 0.85 * path);
@@ -255,6 +277,12 @@ public static class TerrainGround
         {
             material.SetShaderParameter("native_mask", wild);
             material.SetShaderParameter("native_on", 1f);
+            if (Scenery.NativePhotos() is var (albedo, normal))
+            {
+                material.SetShaderParameter("native_albedo", albedo);
+                material.SetShaderParameter("native_normal", normal);
+                material.SetShaderParameter("native_photos", 1f);
+            }
             foreach (var (name, kind) in new[] { ("native", NativeGround.Desert), ("straw", NativeGround.PineStraw), ("waste", NativeGround.Sand), ("marsh", NativeGround.Marsh) })
             {
                 var (a, b) = Scenery.Look.Ground(kind);
