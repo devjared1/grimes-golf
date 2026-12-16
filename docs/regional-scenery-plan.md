@@ -110,9 +110,10 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 - **Done: a better guess at which species** (1.2 item 4, part). A species carries `maxHeight`, and no tree is drawn
   as a species shorter than it (the tallest-growing one stands in when none grows so tall). A tree beside mapped
   water (15 m) or in NLCD wetland is on wet ground, and three in four of those are the pack's wet species where it
-  has one of their kind (cottonwood in the mountains; the other packs have none yet). Both are scenery only.
-  `trees-southeast` has neither field (in the copies players have or in its sources), so every tree there gets the
-  species it always did; giving its species a `maxHeight` is still to do, and would change some.
+  has one of their kind (cottonwood in the mountains, bald cypress in the coastal south; the other packs have none yet). Both are scenery only.
+  Since then `trees-southeast`'s species have a `maxHeight` too (redcedar 20, water oak 30, shortleaf pine and white
+  oak 35, sweetgum 38, loblolly 40, tulip poplar 50), which changes about 1 tree in 20, nearly all tall redcedars that
+  are now pines (1,960 of 39,100 at the Alotian Club). Players see it when that pack is next published.
 - **Done: conifer or broadleaf from the land cover, decided when a course is made** (1.2 item 4, part). Whether a
   tree is a conifer sets the shape a ball meets, and the land around a course must never change how it plays
   (`HorizonTests`: Deer Run's fingerprint is the same with and without `horizon.cover`). So the cover is read once,
@@ -143,7 +144,8 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   stops react. The "Tournament day" setting turns them on and off. There's no TPC Southwind in `courses/`, so the
   sample is three grandstands, a rope line, a TV tower and a leaderboard around Georgia Pines' 18th green. `CourseTool
   crowd <folder>` writes the made sounds as `.wav`, and `--crowd=roar|applause|groan|boo` sets a crowd off for a
-  screenshot. Not yet: surveyed trees still stand inside a grandstand unless a `clear` ring (L1) is drawn round it. The made
+  screenshot. Surveyed trees are cleared from inside a grandstand, tent or tower, and
+  from inside buildings, without a `clear` ring (`Course.UnderRoof`). The made
   voices are dull above 1.5 kHz. No one has listened to the sounds in the game yet.
 - **Done: the coastal south's and the Pacific's trees** (R4, the first two packs). `trees-coastal-south` (live oak
   hung with Spanish moss, sabal palmetto, slash pine, southern magnolia, bald cypress, wax myrtle) and `trees-pacific`
@@ -164,8 +166,11 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     dead ones. A coconut, royal or fan palm should need only a species file. Moss hangs as cards from the limbs, and
     a broadleaf can be flat-topped, layered and thinned on the windward side. `trees-southeast` builds exactly as
     before (its geometry compared array for array).
-  - **Not yet:** palms are as many as the share makes them, which looks thin for Hilton Head, where the lidar misses
-    most palmettos under the canopy; bald cypress as the coastal south's wet-ground species (`"wet"`), the land cover's evergreen or deciduous
+  - **Palmettos under the canopy**, which lidar misses, are added in the Lowcountry (`Understory`): 1,243 at Harbour
+    Town, beside the 749 the survey sees. They show on some holes (the 4th) and hardly from the tee on others (the 15th).
+  - Redwood and Sitka spruce had sparse sprays lying flat, so from far off they were bare reddish trunks (Bandon Trails
+    1); rebuilt with fuller, tilted ones. `trees-pacific` needs publishing again if it was published before this.
+  - **Not yet:** the land cover's evergreen or deciduous
     (1.2 item 4); the desert's fan palms (`PalmShare` is 0 there until `trees-desert` has one); the lone cypress
     itself (a named `monterey-cypress` in a landmarks file, L1; a named palm plays as a palm anywhere). The palm `TreeFactory` draws is plain, and was looked at only on the Low preset.
 - **Done: the land around, beyond the lower 48** (R6). `fetch-horizon.ps1` picks its sources from where the course

@@ -155,7 +155,10 @@ public sealed class TreePacksTests : IDisposable
         Assert.Equal(plain, CourseFingerprint.Of(DeerRunListing("first", """, "scenery": ["trees-southeast@2"] """).Load()));
         Assert.Equal(plain, CourseFingerprint.Of(DeerRunListing("other", """, "scenery": ["trees-boreal@1", "turf@3"] """).Load()));
         // Regions that differ only in their trees (and colors) play the same too.
-        Assert.NotEqual(TreePacks.Of(Region.Southeast), TreePacks.Of(Region.Lowcountry));
-        Assert.Equal(plain, CourseFingerprint.Of(DeerRunListing("coast", """, "region": "lowcountry" """).Load()));
+        Assert.NotEqual(TreePacks.Of(Region.Southeast), TreePacks.Of(Region.Northeast));
+        Assert.Equal(plain, CourseFingerprint.Of(DeerRunListing("north", """, "region": "northeast" """).Load()));
+        // But the Lowcountry has palmettos under its canopy (Understory), which a ball can hit: that is a course that
+        // plays differently, and its fingerprint says so.
+        Assert.NotEqual(plain, CourseFingerprint.Of(DeerRunListing("coast", """, "region": "lowcountry" """).Load()));
     }
 }

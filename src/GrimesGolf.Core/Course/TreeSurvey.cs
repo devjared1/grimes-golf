@@ -21,8 +21,11 @@ public enum TreeKind { Single, Group, Dense }
 /// Whether it stands on wet ground (<see cref="TreeSites.Mark"/>): scenery only, it picks which species is drawn and
 /// nothing about how a ball plays.
 /// </param>
+/// <param name="Understory">
+/// A palm under the canopy that the survey couldn't see (<see cref="Understory"/>): always a palm, wherever it stands.
+/// </param>
 public readonly record struct CourseTree(P2 At, double Height, double Crown, TreeKind Kind,
-    string? Species = null, bool? Conifer = null, double Lean = 0, double Facing = 0, bool Wet = false);
+    string? Species = null, bool? Conifer = null, double Lean = 0, double Facing = 0, bool Wet = false, bool Understory = false);
 
 /// <summary>
 /// Trees measured from lidar, read from the gzipped CSV made by <c>tools/fetch-canopy.ps1</c>: <c>#</c> comment lines,
@@ -77,6 +80,25 @@ public static class TreeSurvey
         }
         if (!header) throw new InvalidDataException("Not a trees CSV.");
         return trees;
+    }
+
+    /// <summary>
+    /// The credit a survey's source asks to be shown, from its comment lines ("Credit: …" on a line of data under a
+    /// CC BY license, as ESA WorldCover's tree cover is where the trees were estimated from it); null where it needs
+    /// none shown (3DEP's and NOAA's are public domain: their courtesy credit stays in the file).
+    /// </summary>
+    public static string? CreditOf(Stream stream)
+    {
+        using var gz = new GZipStream(stream, CompressionMode.Decompress);
+        using var reader = new StreamReader(gz);
+        while (reader.ReadLine() is { } line && line.StartsWith('#'))
+        {
+            int at = line.IndexOf("Credit: ", StringComparison.Ordinal);
+            if (at < 0 || !line.Contains("CC BY", StringComparison.Ordinal)) continue;
+            string credit = line[(at + "Credit: ".Length)..].Trim();
+            return credit.EndsWith('.') ? credit[..^1] : credit;
+        }
+        return null;
     }
 
     /// <summary>How many trees <see cref="MarkConifers"/> made conifers and broadleaves, and left to their shape.</summary>

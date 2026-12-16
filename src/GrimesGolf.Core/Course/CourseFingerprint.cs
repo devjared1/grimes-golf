@@ -17,8 +17,10 @@ public static class CourseFingerprint
     /// a course with elevation data has a different fingerprint from the one builds before leveled tees gave it
     /// (online play already needs the same build on every PC, so that only shows between builds). The trees cleared
     /// from round the tees follow from the trees and tees hashed here, so they need nothing of their own.
-    /// Where the course's landmarks change which trees stand (named trees, stands, clear rings) the trees that stand are
-    /// hashed as well; every other course keeps the fingerprint it had.
+    /// Where the course's landmarks change which trees stand (named trees, stands, clear rings), or the trees that stand
+    /// differ from the survey otherwise (trees under a building's or a prop's roof taken out, palms added under the
+    /// canopy: <see cref="Course.TreesChangedAtLoad"/>), the trees that stand are hashed as well; every other course
+    /// keeps the fingerprint it had.
     /// The buildings that stand (<see cref="Course.SolidBuildings"/>) are hashed since a ball comes off them: their
     /// footprints and their heights, which with the ground hashed here make their walls and roofs
     /// (<see cref="BuildingShape"/>). A course with none keeps the fingerprint it had; one with buildings has a new one
@@ -26,7 +28,7 @@ public static class CourseFingerprint
     /// two builds that play differently).
     /// </remarks>
     public static string Of(Course course) => Of(course.Holes, course.Terrain, course.Trees,
-        course.Landmarks.ChangesTrees ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings);
+        course.Landmarks.ChangesTrees || course.TreesChangedAtLoad ? course.StandingTrees ?? course.NamedTrees : null, course.SolidBuildings);
 
     /// <param name="landmarked">The trees that stand once the landmarks are in, where the landmarks change them (else null).</param>
     /// <param name="buildings">The buildings that stand (<see cref="Course.SolidBuildings"/>), or none.</param>
@@ -117,7 +119,7 @@ public static class CourseFingerprint
         if (landmarked != null)
         {
             sb.Append("L|\n");
-            foreach (var t in landmarked) sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)} {(TreeShape.IsConifer(t) ? 'c' : 'b')}\n");
+            foreach (var t in landmarked) sb.Append($"{P(t.At)} {F(t.Height)} {F(t.Crown)} {(TreeShape.IsConifer(t) ? 'c' : 'b')}{(t.Understory ? " u" : "")}\n");
             Flush();
         }
         // The buildings a ball comes off (only where there are any, so every other course keeps the fingerprint it had).

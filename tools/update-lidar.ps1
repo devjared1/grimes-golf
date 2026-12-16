@@ -8,7 +8,7 @@
 
   - if it has no trees.csv.gz, finds its trees with fetch-canopy.py: from USGS 3DEP lidar (the survey names the USGS
     bucket gives many sets differently, which fetch-canopy.py now finds), NOAA's coastal lidar where 3DEP has none or
-    only a much older survey, or estimated from NOAA C-CAP's 1 m tree canopy where no lidar covers it (-NoCcap leaves
+    only a much older survey, or estimated from NOAA C-CAP's 1 m tree canopy or ESA WorldCover's 10 m tree cover where no lidar covers it (-NoCcap leaves
     those without);
   - if the 3DEP elevation service has only coarse data over its box (cells over 3 world units at most points), puts
     the lidar's ground into its ground.dem where the lidar has ground returns (a course with trees keeps them: the

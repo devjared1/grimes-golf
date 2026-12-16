@@ -85,11 +85,14 @@ def log(message):
     print(message, flush=True)
 
 
-def get(url, tries=5, data=None, timeout=120):
-    """The bytes at url, retrying with a growing wait on network errors and 5xx/429."""
+def get(url, tries=5, data=None, timeout=120, byte_range=None):
+    """The bytes at url (bytes first..last of it, for byte_range), retrying with a growing wait on network errors and 5xx/429."""
+    headers = {"User-Agent": USER_AGENT}
+    if byte_range:
+        headers["Range"] = f"bytes={byte_range[0]}-{byte_range[1]}"
     for attempt in range(tries):
         try:
-            request = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})
+            request = urllib.request.Request(url, data=data, headers=headers)
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.read()
         except urllib.error.HTTPError as e:
@@ -291,7 +294,11 @@ def ept_name_for(work_unit, names):
 
 
 def usgs_surveys(bbox, index_cache):
-    """The 3DEP surveys over bbox that are in the EPT bucket, newest first, and the ones that aren't."""
+    """
+    The 3DEP surveys over bbox that are in the EPT bucket, newest first, and the ones that aren't. Where none of those
+    found has points over most of the box, the bucket's own sets whose bounds take in the box are added (see
+    `usgs_by_bounds`).
+    """
     names = set(usgs_ept_names(index_cache))
     found, missing = [], []
     for unit in surveys_covering(bbox):
@@ -300,7 +307,83 @@ def usgs_surveys(bbox, index_cache):
             found.append(Survey(name, f"{EPT}/{name}", WebMercator(), "usgs", survey_year(unit)))
         else:
             missing.append(unit)
+    if not any(box_density(s, bbox) >= MIN_DENSITY for s in found):
+        extra = [s for s in usgs_by_bounds(bbox, index_cache, names) if s.name not in {f.name for f in found}]
+        for s in extra:
+            log(f"  3DEP {s.name}: found by its bounds in the bucket")
+        found = extra + found
     return found, missing
+
+
+MIN_DENSITY = 1.0   # points per square world unit over the box (all depths) for a set to count as covering it
+
+
+def box_density(survey, bbox):
+    """Points per square world unit a set has over bbox, from its octree's index (no point data); 0 if it can't be read."""
+    try:
+        if survey.meta is None:
+            survey.meta = json.loads(get(f"{survey.root}/ept.json"))
+        w, s, e, n = bbox
+        x0, y0 = survey.crs.forward(w, s)
+        x1, y1 = survey.crs.forward(e, n)
+        k = survey.crs.scale((s + n) / 2)
+        area = abs((x1 - x0) * (y1 - y0)) * k * k
+        nodes = overlapping_nodes(survey, (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+        return sum(c * share for _, _, c, share in nodes) / max(area, 1.0)
+    except Exception:
+        return 0.0
+
+
+def usgs_bounds_index(index_cache, names):
+    """Each set in the USGS bucket's bounds (Web Mercator, from its ept.json), cached a week; new sets are read as they appear."""
+    path = os.path.join(index_cache, "usgs-ept-bounds.json")
+    bounds = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            bounds = json.load(f)
+        if time.time() - os.path.getmtime(path) > 7 * 86400:
+            bounds = {k: v for k, v in bounds.items() if v}   # (sets that couldn't be read are asked again)
+    todo = [n for n in names if n not in bounds]
+    if todo:
+        log(f"  reading the bounds of {len(todo)} sets in the USGS bucket (once)")
+
+        def read(name):
+            try:
+                meta = json.loads(get(f"{EPT}/{name}/ept.json", tries=3, timeout=60))
+                b = meta.get("boundsConforming") or meta["bounds"]
+                return name, [b[0], b[1], b[3], b[4]]
+            except Exception:
+                return name, None
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            for name, b in pool.map(read, todo):
+                bounds[name] = b
+        os.makedirs(index_cache, exist_ok=True)
+        with open(path + ".part", "w", encoding="utf-8") as f:
+            json.dump(bounds, f)
+        os.replace(path + ".part", path)
+    return bounds
+
+
+def usgs_by_bounds(bbox, index_cache, names):
+    """
+    Sets in the USGS bucket with points over most of bbox, found by their bounds rather than The National Map's list,
+    newest first. The National Map lists the work units it has (often a newer one not yet in the bucket) under names
+    the bucket doesn't always keep (KS_AREA3_NORTHEASTA_2012 is KS_Area3-NortheastA_2012 there, GA_Central_2_2019
+    GA_Central_2_2018), and leaves out some sets the bucket has (Tennessee's 27 County, Kentucky's statewide set).
+    """
+    w, s, e, n = bbox
+    x0, y0 = to_mercator(w, s)
+    x1, y1 = to_mercator(e, n)
+    found = []
+    for name, b in usgs_bounds_index(index_cache, names).items():
+        if not b or b[0] >= x1 or b[2] <= x0 or b[1] >= y1 or b[3] <= y0:
+            continue
+        survey = Survey(name, f"{EPT}/{name}", WebMercator(), "usgs", survey_year(name))
+        density = box_density(survey, bbox)
+        if density >= MIN_DENSITY:
+            found.append((survey.year, density, survey))
+    found.sort(key=lambda f: f[:2], reverse=True)
+    return [f[2] for f in found]
 
 
 def noaa_index(index_cache):
@@ -656,6 +739,46 @@ def window_radius(height):
     return np.clip(1.0 + 0.11 * height, 1.5, 6.0)
 
 
+SPIKE = 8.0   # world units a canopy cell may stand above all but one of the eight round it
+SPIKE_REACH = 3   # cells round a spike in which a real crown has other returns at least half as high
+
+
+def despike(chm, measured):
+    """
+    The canopy without stray returns in the air (birds, haze, noise the survey didn't class as such): a cell more than
+    SPIKE above all but one of its eight neighbors, with at most one other cell within SPIKE_REACH even half as high,
+    is lowered to the second highest of those neighbors. A crown covers many cells; one scanned without its leaves, or
+    by a sparse survey, has gaps in it, but other returns near. Only where at least six of the eight neighbors have
+    returns of their own (`measured`): an empty cell reads as ground. (The survey over Victory Ranch, Utah, had
+    thousands, spread evenly from the ground up past 50 world units, each of which would be a tree.)
+    """
+    padded = np.pad(chm, 1, mode="edge")
+    has = np.pad(measured, 1, mode="edge")
+    rows, cols = chm.shape
+    first = np.zeros_like(chm)
+    second = np.zeros_like(chm)
+    known = np.zeros(chm.shape, np.uint8)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            if dy == 1 and dx == 1:
+                continue
+            v = padded[dy:dy + rows, dx:dx + cols]
+            second = np.maximum(second, np.minimum(first, v))
+            first = np.maximum(first, v)
+            known += has[dy:dy + rows, dx:dx + cols]
+    r, c = np.nonzero((chm - second > SPIKE) & (known >= 6))
+    wide = np.pad(chm, SPIKE_REACH)
+    high = np.zeros(r.size, np.int32)   # cells round each at least half as high (itself one of them)
+    for dy in range(2 * SPIKE_REACH + 1):
+        for dx in range(2 * SPIKE_REACH + 1):
+            high += wide[r + dy, c + dx] >= chm[r, c] / 2
+    stray = high <= 2
+    log(f"  {int(stray.sum()):,} stray returns in the air left out")
+    out = chm.copy()
+    out[r[stray], c[stray]] = second[r[stray], c[stray]]
+    return out
+
+
 def find_tops(chm, cell_size, min_height, max_height):
     """(row, col, height) of tree tops: local maxima of the smoothed canopy, taller than min_height."""
     s = smooth(chm)
@@ -765,8 +888,7 @@ def write_csv(path, survey, grid, rows, cols, heights, radii, number, size, args
     with gzip.open(path, "wt", encoding="utf-8", newline="\n") as f:
         f.write(source_line(survey))
         if gap is not None:
-            f.write(f"# Where the survey has no points, {len(gap[0]):,} trees estimated from NOAA C-CAP high resolution (1 m) tree canopy "
-                    f"(public domain, U.S. government). Credit: {CCAP_CREDIT}.\n")
+            f.write(f"# Where the survey has no points, {len(gap[0]):,} trees estimated from {gap[7]}. Credit: {gap[8]}.\n")
             f.write(f"# estimated: those trees (cluster {int(number.max(initial=-1)) + 1} and up) are spread over the canopy's outline, "
                     f"heights a regional default of {gap[6]:.0f} world units, not measured.\n")
         f.write(f"# Made by tools/fetch-canopy.py: box {args.bbox}, {grid.cell_size} world-unit cells, {args.density} points per square world unit, "
@@ -776,7 +898,7 @@ def write_csv(path, survey, grid, rows, cols, heights, radii, number, size, args
         for i in np.argsort(number, kind="stable"):
             f.write(f"{lat[i]:.7f},{lon[i]:.7f},{heights[i]:.1f},{radii[i]:.1f},{number[i]},{kind_of(size[i])}\n")
         if gap is not None:
-            g_lat, g_lon, g_heights, g_radii, g_number, g_size, _ = gap
+            g_lat, g_lon, g_heights, g_radii, g_number, g_size = gap[:6]
             first = int(number.max(initial=-1)) + 1
             for i in np.argsort(g_number, kind="stable"):
                 f.write(f"{g_lat[i]:.7f},{g_lon[i]:.7f},{g_heights[i]:.1f},{g_radii[i]:.1f},{first + g_number[i]},{kind_of(g_size[i])}\n")
@@ -989,16 +1111,144 @@ def ccap_canopy(bbox):
     return classes if classes.any() else None
 
 
+WORLDCOVER = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{}_Map.tif"
+WORLDCOVER_CREDIT = "© ESA WorldCover project 2021, modified Copernicus Sentinel data (CC BY 4.0)"
+WORLDCOVER_TREES = (10, 95)   # tree cover, mangroves
+WORLDCOVER_STEP = 1 / 12000   # degrees: its 10 m cells (each file is 3 degrees square, 36,000 cells a side)
+
+
+def read_cog_window(url, col0, row0, cols, rows):
+    """
+    Cells [row0, row0 + rows) x [col0, col0 + cols) of a cloud-optimized GeoTIFF's full image (8-bit, tiled, Deflate or
+    none, as WorldCover's are), read by HTTP ranges; None where there's no such file (no WorldCover file: all sea).
+    """
+    import struct
+    import zlib
+    try:
+        head = get(url, byte_range=(0, 65535))
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404):
+            return None
+        raise
+    if head[:4] != b"II*\x00":
+        raise RuntimeError(f"{url} isn't a little-endian TIFF")
+    at = struct.unpack_from("<I", head, 4)[0]
+    tags = {}
+    for i in range(struct.unpack_from("<H", head, at)[0]):
+        tag, kind, count, value = struct.unpack_from("<HHII", head, at + 2 + 12 * i)
+        if tag not in (256, 257, 258, 259, 317, 322, 323, 324, 325) or kind not in (3, 4):
+            continue   # (the georeferencing isn't needed: WorldCover's grid is fixed)
+        size = {3: 2, 4: 4}[kind] * count
+        if size <= 4:
+            tags[tag] = [value & 0xFFFF] if kind == 3 else [value]
+        else:
+            data = head[value:value + size] if value + size <= len(head) else get(url, byte_range=(value, value + size - 1))
+            tags[tag] = list(struct.unpack_from(f"<{count}{'H' if kind == 3 else 'I'}", data))
+    width, height = tags[256][0], tags[257][0]
+    tile_w, tile_h = tags[322][0], tags[323][0]
+    offsets, counts = tags[324], tags[325]
+    compression, predictor = tags.get(259, [1])[0], tags.get(317, [1])[0]
+    if tags.get(258, [8])[0] != 8 or compression not in (1, 8, 32946) or predictor not in (1, 2):
+        raise RuntimeError(f"{url}: a kind of TIFF not read here")
+    out = np.zeros((rows, cols), np.uint8)
+    across = (width + tile_w - 1) // tile_w
+    c0, c1 = max(col0, 0), min(col0 + cols, width)
+    r0, r1 = max(row0, 0), min(row0 + rows, height)
+    for ty in range(r0 // tile_h, (r1 - 1) // tile_h + 1):
+        for tx in range(c0 // tile_w, (c1 - 1) // tile_w + 1):
+            t = ty * across + tx
+            if counts[t] == 0:
+                continue
+            raw = get(url, byte_range=(offsets[t], offsets[t] + counts[t] - 1))
+            cells = zlib.decompress(raw) if compression != 1 else raw
+            tile = np.frombuffer(cells, np.uint8, tile_w * tile_h).reshape(tile_h, tile_w)
+            if predictor == 2:
+                tile = np.cumsum(tile, axis=1, dtype=np.uint8)
+            ya, yb = max(r0, ty * tile_h), min(r1, (ty + 1) * tile_h)
+            xa, xb = max(c0, tx * tile_w), min(c1, (tx + 1) * tile_w)
+            out[ya - row0:yb - row0, xa - col0:xb - col0] = tile[ya - ty * tile_h:yb - ty * tile_h, xa - tx * tile_w:xb - tx * tile_w]
+    return out
+
+
+def worldcover_canopy(bbox):
+    """
+    ESA WorldCover's trees (its tree cover and mangroves, 10 m cells) over bbox as a canopy mask on the grid
+    fetch-elevation.ps1 gets, as `ccap_canopy` gives (rows north to south, CCAP_TREE where there are trees); None where
+    it has no trees over the box. Its cells are eased onto the 1 m grid (the share of tree cells round each point, more
+    than half of them a tree), so a wood's edge is rounded rather than stepped in 10 m squares.
+    """
+    w, s, e, n = bbox
+    step = WORLDCOVER_STEP
+    # The box in WorldCover's cells (counted from 180 W and 90 N), with a cell to spare round it for the easing.
+    col0, col1 = int(math.floor((w + 180) / step)) - 1, int(math.ceil((e + 180) / step)) + 1
+    row0, row1 = int(math.floor((90 - n) / step)) - 1, int(math.ceil((90 - s) / step)) + 1
+    trees = np.zeros((row1 - row0, col1 - col0), np.float32)
+    for lat in range(int(math.floor(s / 3)) * 3, int(math.floor(n / 3)) * 3 + 1, 3):
+        for lon in range(int(math.floor(w / 3)) * 3, int(math.floor(e / 3)) * 3 + 1, 3):
+            name = f"{'S' if lat < 0 else 'N'}{abs(lat):02d}{'W' if lon < 0 else 'E'}{abs(lon):03d}"
+            # The file's own cells: its top-left corner is (lon, lat + 3).
+            fc0, fr0 = int(round((lon + 180) / step)), int(round((90 - (lat + 3)) / step))
+            a0, a1 = max(col0, fc0), min(col1, fc0 + 36000)
+            b0, b1 = max(row0, fr0), min(row1, fr0 + 36000)
+            if a1 <= a0 or b1 <= b0:
+                continue
+            cells = read_cog_window(WORLDCOVER.format(name), a0 - fc0, b0 - fr0, a1 - a0, b1 - b0)
+            if cells is not None:
+                trees[b0 - row0:b1 - row0, a0 - col0:a1 - col0] = np.isin(cells, WORLDCOVER_TREES)
+    if not trees.any():
+        return None
+    width, height = dem_grid(bbox)
+    fx = (w + (np.arange(width) + 0.5) * (e - w) / width + 180) / step - 0.5 - col0
+    x0 = np.clip(np.floor(fx).astype(int), 0, trees.shape[1] - 2)
+    tx = (fx - x0).astype(np.float32)
+    canopy = np.zeros((height, width), np.uint8)
+    for y in range(0, height, 512):   # (in bands: a big course's grid is ten million cells)
+        ys = np.arange(y, min(y + 512, height))
+        fy = (90 - (n - (ys + 0.5) * (n - s) / height)) / step - 0.5 - row0
+        y0 = np.clip(np.floor(fy).astype(int), 0, trees.shape[0] - 2)
+        ty = (fy - y0).astype(np.float32)[:, None]
+        share = ((trees[np.ix_(y0, x0)] * (1 - tx) + trees[np.ix_(y0, x0 + 1)] * tx) * (1 - ty)
+                 + (trees[np.ix_(y0 + 1, x0)] * (1 - tx) + trees[np.ix_(y0 + 1, x0 + 1)] * tx) * ty)
+        canopy[ys] = np.where(share > 0.5, CCAP_TREE, 0)
+    return canopy if canopy.any() else None
+
+
+def estimated_canopy(bbox):
+    """
+    The canopy to estimate trees from where there's no lidar: NOAA C-CAP's 1 m canopy where it has mapped the box,
+    else ESA WorldCover's 10 m tree cover. Returns (mask, the comment line's source, its credit), or None where neither
+    has trees over the box.
+    """
+    try:
+        canopy = ccap_canopy(bbox)
+    except Exception as ex:
+        log(f"  couldn't ask the C-CAP canopy service ({ex})")
+        canopy = None
+    if canopy is not None:
+        return canopy, "NOAA C-CAP high resolution (1 m) tree canopy (public domain, U.S. government)", CCAP_CREDIT
+    log("  C-CAP's high resolution canopy doesn't cover the box; reading ESA WorldCover's 10 m tree cover")
+    canopy = worldcover_canopy(bbox)
+    if canopy is None:
+        log("  ESA WorldCover has no tree cover over the box")
+        return None
+    return canopy, "ESA WorldCover 2021 tree cover (10 m, CC BY 4.0)", WORLDCOVER_CREDIT
+
+
 def default_tree_height(lat, lon):
     """
     A believable height (world units) for a tree of the region's woods, where there's no lidar to measure one: the
-    tall conifers west of the Cascades, the short trees of the dry West, Hawaii's, and the eastern forests' in between.
-    (Alaska's lidar covers its courses; north of the Cascades' latitude elsewhere the eastern figure stands.)
+    tall conifers west of the Cascades, the pines and firs of the northern Rockies' valleys, the short trees of the
+    rest of the dry West, Hawaii's, and the eastern forests' in between. (Alaska's lidar covers its courses; north of
+    the Cascades' latitude elsewhere the eastern figure stands.)
     """
     if lon < -150:
         return 15.0   # Hawaii
     if lon < -121 and lat > 42:
         return 25.0
+    if lon < -104 and lat > 44:
+        return 20.0   # Montana and Idaho: ponderosa pine and Douglas fir
+    if -115 < lon < -103 and 31 < lat < 38:
+        return 8.0    # the Southwest's pinyon and juniper
     if lon < -100:
         return 12.0
     return 18.0
@@ -1055,14 +1305,14 @@ def place_estimated_trees(canopy, cell_size, height, spacing=7):
     return (h - 1 - r), c, heights, crown
 
 
-def write_estimated_csv(path, bbox, rows, cols, heights, radii, number, size, height, args):
+def write_estimated_csv(path, bbox, rows, cols, heights, radii, number, size, height, args, source, credit):
     w, s, e, n = bbox
     hh, ww = dem_grid(bbox)[::-1]
     lat = s + (rows + 0.5) * (n - s) / hh
     lon = w + (cols + 0.5) * (e - w) / ww
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with gzip.open(path, "wt", encoding="utf-8", newline="\n") as f:
-        f.write(f"# Trees estimated from NOAA C-CAP high resolution (1 m) tree canopy (public domain, U.S. government). Credit: {CCAP_CREDIT}.\n")
+        f.write(f"# Trees estimated from {source}. Credit: {credit}.\n")
         f.write(f"# estimated: no lidar covers the box, so positions are spread over the canopy's outline and heights come from a regional "
                 f"default of {height:.0f} world units, not measured. Made by tools/fetch-canopy.py --ccap: box {args.bbox}.\n")
         f.write("# crown_m = crown radius; trees with the same cluster touch; kind: single, group (2-5), dense (6+).\n")
@@ -1085,15 +1335,15 @@ def fill_gap(survey, grid, bbox, args):
     covered = lidar_ground_onto(survey, grid, measured, np.ones(shape, bool), w, s, e, n, width, height) > 0.5
     if covered.mean() > 0.98:
         return None
-    log(f"The survey has points over {100 * covered.mean():.0f}% of the box; asking NOAA C-CAP's 1 m canopy for the rest")
+    log(f"The survey has points over {100 * covered.mean():.0f}% of the box; asking NOAA C-CAP's 1 m canopy (or ESA WorldCover) for the rest")
     try:
-        canopy = ccap_canopy(bbox)
+        found = estimated_canopy(bbox)
     except Exception as ex:
-        log(f"  couldn't ask the canopy service ({ex})")
+        log(f"  couldn't read the canopy ({ex})")
         return None
-    if canopy is None:
-        log("  C-CAP's high resolution canopy doesn't cover the box")
+    if found is None:
         return None
+    canopy, source, credit = found
     canopy = np.where(covered, 0, canopy)
     if not (canopy == CCAP_TREE).any():
         return None
@@ -1103,22 +1353,25 @@ def fill_gap(survey, grid, bbox, args):
     lat = s + (rows + 0.5) * (n - s) / height
     lon = w + (cols + 0.5) * (e - w) / width
     log(f"  {rows.size:,} trees estimated there, {tree_height:.0f} world units tall in the woods (a regional default)")
-    return lat, lon, heights, radii, number, size, tree_height
+    return lat, lon, heights, radii, number, size, tree_height, source, credit
 
 
 def estimated_trees(bbox, args):
-    """Writes --out from C-CAP's canopy; False (and nothing written) where the service has no canopy over the box."""
+    """
+    Writes --out from C-CAP's canopy, or ESA WorldCover's tree cover where C-CAP hasn't mapped the box; False (and
+    nothing written) where neither has trees over it.
+    """
     log("Asking NOAA C-CAP's 1 m canopy over the box (no lidar covers it)")
-    canopy = ccap_canopy(bbox)
-    if canopy is None:
-        log("  C-CAP's high resolution canopy doesn't cover the box")
+    found = estimated_canopy(bbox)
+    if found is None:
         return False
+    canopy, source, credit = found
     w, s, e, n = bbox
     height = args.tree_height or default_tree_height((s + n) / 2, (w + e) / 2)
     log(f"  {100 * np.mean(canopy == CCAP_TREE):.0f}% tree canopy; trees {height:.0f} world units tall in the woods (a regional default)")
     rows, cols, heights, radii = place_estimated_trees(canopy, 1.0, height)
     number, size = clusters(rows, cols, radii, 1.0)
-    write_estimated_csv(args.out, bbox, rows, cols, heights, radii, number, size, height, args)
+    write_estimated_csv(args.out, bbox, rows, cols, heights, radii, number, size, height, args, source, credit)
     kinds = {kd: int(sum(1 for c in size if kind_of(c) == kd)) for kd in ("single", "group", "dense")}
     log(f"{rows.size:,} estimated trees: {kinds['single']:,} single, {kinds['group']:,} in groups of 2-5, {kinds['dense']:,} in dense woods")
     log(f"-> {os.path.abspath(args.out)} ({os.path.getsize(args.out) / 1e6:.1f} MB)")
@@ -1183,8 +1436,8 @@ def main():
     p.add_argument("--list", action="store_true", help="only list the surveys over --bbox and say which would be used")
     p.add_argument("--merge-ground", default="", help="put this ground (.npz from --ground-out) into --dem")
     p.add_argument("--dem", default="", help="the ground.dem --merge-ground changes")
-    p.add_argument("--ccap", action="store_true", help="estimate the trees from NOAA C-CAP's 1 m canopy, not lidar")
-    p.add_argument("--ccap-fallback", action="store_true", help="estimate them from C-CAP's canopy where no lidar covers the box")
+    p.add_argument("--ccap", action="store_true", help="estimate the trees from NOAA C-CAP's 1 m canopy (ESA WorldCover's 10 m tree cover where C-CAP has none), not lidar")
+    p.add_argument("--ccap-fallback", action="store_true", help="estimate them so (C-CAP, else WorldCover) where no lidar covers the box")
     p.add_argument("--no-gap-fill", action="store_true", help="leave the part of the box the survey has no points in without trees")
     p.add_argument("--tree-height", type=float, default=0.0, help="height of estimated trees in the woods (default: the region's)")
     p.add_argument("--print-bbox", default="", help="only print the box of this ground.dem (west,south,east,north)")
@@ -1206,7 +1459,7 @@ def main():
 
     if args.ccap:
         if not estimated_trees((w, s, e, n), args):
-            sys.exit("NOAA C-CAP's high resolution canopy doesn't cover that box.")
+            sys.exit("Neither NOAA C-CAP's high resolution canopy nor ESA WorldCover has trees over that box.")
         return
     log("Finding the lidar surveys over the box (The National Map" + ("" if args.no_noaa else ", NOAA Digital Coast") + ")")
     found = want_ground = None
@@ -1215,7 +1468,7 @@ def main():
         try:
             survey = pick_survey((w, s, e, n), args.project, args.index_cache, args.newer_by, noaa=not args.no_noaa, skip=tried)
         except SystemExit as no_lidar:
-            # Without lidar, trees placed over C-CAP's 1 m canopy are still better than the game's planted ones.
+            # Without lidar, trees placed over C-CAP's 1 m canopy (or WorldCover's 10 m) are still better than the game's planted ones.
             if not args.ccap_fallback or args.list or not isinstance(no_lidar.code, str):
                 raise
             log(no_lidar.code)
@@ -1253,6 +1506,7 @@ def main():
         log(f"Ground from the lidar in {100 * np.mean(~np.isnan(z)):.0f}% of {width} x {height} cells -> {os.path.abspath(args.ground_out)}")
 
     log("Finding the trees")
+    chm = despike(chm, (np.isfinite(grid.top) | (grid.ground_count > 0)).reshape(chm.shape))
     rows, cols, heights = find_tops(chm, args.cell_size, args.min_height, args.max_height)
     # Only those inside the latitude/longitude box (the set's frame can hold a little more round it).
     lon, lat = survey.crs.inverse(box[0] + (cols + 0.5) * args.cell_size / k, box[1] + (rows + 0.5) * args.cell_size / k)
