@@ -47,8 +47,14 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// </summary>
     public IReadOnlyList<string> Layouts { get; init; } = Array.Empty<string>();
 
-    /// <summary>The part of the world the course is in, for how it looks (<see cref="Regions"/>).</summary>
-    public Region Region { get; init; }
+    private readonly Region _region;
+
+    /// <summary>The part of the world the course is in, for how it looks (<see cref="Regions"/>), and for its palms (<see cref="TreeShape.FormOf"/>, <see cref="Understory"/>).</summary>
+    public Region Region
+    {
+        get => _region;
+        init { _region = value; _standing = null; _obstacles = null; _named = null; }
+    }
 
     /// <summary>Area covered by the course (shared layouts), for the ground and scenery.</summary>
     public Bounds Extent { get; init; }
@@ -56,12 +62,13 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
     /// <summary>
     /// The buildings in and around the course (the clubhouse, a cart barn, the houses along a fairway): those its map
     /// has, and those in its <c>buildings.json</c> (<see cref="BuildingSurvey"/>), with their heights where they were
-    /// measured. Those that stand (<see cref="SolidBuildings"/>) are in play: a ball comes off them.
+    /// measured. Those that stand (<see cref="SolidBuildings"/>) are in play: a ball comes off them. No surveyed tree
+    /// stands inside one (<see cref="StandingTrees"/>).
     /// </summary>
     public IReadOnlyList<CourseBuilding> Buildings
     {
         get => _buildings;
-        init { _buildings = value; _solidBuildings = null; _obstacles = null; }
+        init { _buildings = value; _solidBuildings = null; _standing = null; _obstacles = null; _named = null; }
     }
 
     private readonly IReadOnlyList<CourseBuilding> _buildings = Array.Empty<CourseBuilding>();
@@ -104,16 +111,88 @@ public sealed record Course(string Name, IReadOnlyList<Hole> Holes)
 
     private TreeField? _obstacles;
     private IReadOnlyList<CourseTree>? _standing, _named;
+    private bool _changedAtLoad;
 
     /// <summary>
     /// The surveyed trees that stand on the course: all but those near a tee or just behind it, which are cleared
-    /// so the camera there has a view, those too near any tee box (<see cref="TooNearTee"/>), and those in the sea or
-    /// at its very edge (<see cref="InSea"/>), with the course's landmarks in (<see cref="CourseLandmarks.Plant"/>:
-    /// named trees and stands added, clear rings taken out; a stand plants nothing too near a tee either, but a named
-    /// tree stays where it was put). These are the trees drawn, and the only ones a ball can hit.
+    /// so the camera there has a view, those too near any tee box (<see cref="TooNearTee"/>), those in the sea or
+    /// at its very edge (<see cref="InSea"/>), and those under a roof (<see cref="UnderRoof"/>: the lidar took the
+    /// building or the grandstand for a tree), with the palms the survey couldn't see under the canopy added
+    /// (<see cref="Understory"/>), and the course's landmarks in (<see cref="CourseLandmarks.Plant"/>: named trees
+    /// and stands added, clear rings taken out; a stand plants nothing too near a tee either, but a named tree stays
+    /// where it was put). These are the trees drawn, and the only ones a ball can hit.
     /// </summary>
-    public IReadOnlyList<CourseTree>? StandingTrees =>
-        Trees == null ? null : _standing ??= ClearOfTees(Landmarks.Plant(Trees.Where(t => !Holes.Any(h => ClearedAroundTee(h, t.At)) && !TooNearTee(t) && !InSea(t.At)), Holes.FirstOrDefault()));
+    public IReadOnlyList<CourseTree>? StandingTrees => Trees == null ? null : _standing ??= FindStanding();
+
+    /// <summary>
+    /// Whether the trees that stand differ from the survey by more than the tees and the sea make them (trees taken
+    /// from under a roof, or palms added under the canopy): their places are then hashed into the fingerprint.
+    /// </summary>
+    public bool TreesChangedAtLoad
+    {
+        get { _ = StandingTrees; return _changedAtLoad; }
+    }
+
+    private List<CourseTree> FindStanding()
+    {
+        bool open(P2 p) => !Holes.Any(h => ClearedAroundTee(h, p)) && !InSea(p);
+        var surveyed = Trees!.Where(t => open(t.At) && !TooNearTee(t)).ToList();
+        var roofs = new Roofs(Buildings, LandmarkProps.Of(this));
+        var standing = surveyed.Where(t => !roofs.Cover(t.At, t.Crown)).ToList();
+        var hole = Holes.FirstOrDefault();
+        var palms = Understory.Palms(standing, Region, p => open(p) && !roofs.Cover(p, Understory.Crown)
+                && (hole == null || hole.LieAt(p) is not (Lie.Tee or Lie.Fairway or Lie.Fringe or Lie.Green or Lie.Bunker or Lie.Water or Lie.CartPath)))
+            .Where(t => !TooNearTee(t)).ToList();
+        _changedAtLoad = standing.Count < surveyed.Count || palms.Count > 0;
+        return ClearOfTees(Landmarks.Plant(standing.Concat(palms), hole));
+    }
+
+    /// <summary>
+    /// Whether a surveyed tree at <paramref name="p"/> stands under a roof: its trunk inside a building's footprint, or
+    /// inside a prop's (a grandstand, a tent, a tower; not a rope line) or within half its crown of one, at most 3 wu.
+    /// The lidar takes roofs and stands for trees where the survey has no buildings classified, and a crown drawn
+    /// through a grandstand's seats looks wrong whatever measured it.
+    /// </summary>
+    public bool UnderRoof(P2 p, double crown = 0) => new Roofs(Buildings, LandmarkProps.Of(this)).Cover(p, crown);
+
+    /// <summary>The footprints of the buildings and props, in buckets so a course's trees are checked against them quickly.</summary>
+    private sealed class Roofs
+    {
+        private const double Bucket = 40, PropReach = 3;
+        private readonly Dictionary<(long, long), List<Polygon>> _buildings = new();
+        private readonly List<PlacedProp> _props;
+
+        public Roofs(IReadOnlyList<CourseBuilding> buildings, IReadOnlyList<PlacedProp> props)
+        {
+            foreach (var b in buildings)
+            {
+                var box = b.Footprint.Box;
+                for (long i = Key(box.Min.X); i <= Key(box.Max.X); i++)
+                    for (long j = Key(box.Min.Z); j <= Key(box.Max.Z); j++)
+                    {
+                        if (!_buildings.TryGetValue((i, j), out var list)) _buildings[(i, j)] = list = new List<Polygon>();
+                        list.Add(b.Footprint);
+                    }
+            }
+            _props = props.Where(p => p.Kind != PropKind.RopeLine).ToList();
+        }
+
+        private static long Key(double v) => (long)Math.Floor(v / Bucket);
+
+        public bool Cover(P2 p, double crown)
+        {
+            if (_buildings.TryGetValue((Key(p.X), Key(p.Z)), out var list) && list.Any(f => f.Box.Contains(p) && f.Contains(p))) return true;
+            double margin = Math.Min(crown / 2, PropReach);
+            foreach (var prop in _props)
+            {
+                var (hf, hr) = PropShapes.Footprint(prop);
+                if (p.DistanceTo(prop.At) > Math.Sqrt(hf * hf + hr * hr) + margin) continue;
+                var (f, r) = prop.Local(p);
+                if (Math.Abs(f) <= hf + margin && Math.Abs(r) <= hr + margin) return true;
+            }
+            return false;
+        }
+    }
 
     /// <summary>
     /// Whether a point is in the sea the course plays (<see cref="Hole.Sea"/>) or within <paramref name="margin"/> of its

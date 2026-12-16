@@ -5,6 +5,8 @@
   "stands": true,
   "share": 0.7,
   "height": 22,
+  "maxHeight": 40,
+  "wet": true,
   "variants": [
     { "aspect": 0.44, "seed": 341 },
     { "aspect": 0.58, "seed": 342 },

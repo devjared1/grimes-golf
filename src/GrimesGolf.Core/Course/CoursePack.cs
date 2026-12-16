@@ -246,12 +246,16 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
 
     /// <summary>
     /// Who must be credited for the land around the course (the Copernicus elevation model, ESA WorldCover) and its
-    /// shoreline (NOAA), a line each, as its cover file says; null when there's nobody to name, or no land around.
+    /// shoreline (NOAA), a line each, as its cover file says, and for its trees where they were estimated from data
+    /// whose license asks for it (ESA WorldCover: <see cref="TreeSurvey.CreditOf"/>); null when there's nobody to name.
     /// </summary>
     private string? HorizonCredit()
     {
-        if (LoadCover() is not { } cover) return null;
-        var lines = new[] { cover.Credit, cover.Shoreline?.Credit }.Where(c => !string.IsNullOrEmpty(c)).ToList();
+        var cover = LoadCover();
+        string? trees = null;
+        try { trees = Optional(TreesFile, s => TreeSurvey.CreditOf(s)); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { }
+        var lines = new[] { cover?.Credit, cover?.Shoreline?.Credit, trees }.Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
         return lines.Count > 0 ? string.Join("\n", lines) : null;
     }
 

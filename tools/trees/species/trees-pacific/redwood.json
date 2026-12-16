@@ -51,9 +51,9 @@
   "leaf": {
     "spray_kind": "needles",
     "spray": 0.7,
-    "length": 0.03,
-    "width": 0.009,
-    "per_tuft": 60,
+    "length": 0.04,
+    "width": 0.01,
+    "per_tuft": 140,
     "color": [0.09, 0.21, 0.08],
     "twig": [0.28, 0.17, 0.1],
     "vary": 0.12

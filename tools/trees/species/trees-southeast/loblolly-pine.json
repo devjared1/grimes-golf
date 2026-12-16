@@ -5,6 +5,7 @@
   "stands": true,
   "share": 2.0,
   "height": 20,
+  "maxHeight": 40,
   "variants": [
     {
       "aspect": 0.48,

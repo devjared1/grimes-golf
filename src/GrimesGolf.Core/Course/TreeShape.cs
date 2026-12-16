@@ -79,6 +79,7 @@ public static class TreeShape
     {
         // A tree the landmarks name is the form of its species, wherever it stands.
         if (t.Species is { } named) return LandmarkSpecies.IsPalm(named) ? TreeForm.Palm : IsConifer(t) ? TreeForm.Conifer : TreeForm.Broadleaf;
+        if (t.Understory) return TreeForm.Palm;
         if (CouldBePalm(t) && Unit(t.At, 1) < PalmShare(region)) return TreeForm.Palm;
         return IsConifer(t) ? TreeForm.Conifer : TreeForm.Broadleaf;
     }
@@ -145,7 +146,7 @@ public static class TreeShape
     public static double CrownBottom(CourseTree t, bool conifer) => CrownBottom(t, Form(conifer));
 
     /// <summary>A number in [0, 1) from a point and a salt, the same on every machine (the point is rounded to the hundredth of a world unit).</summary>
-    private static double Unit(P2 p, ulong salt)
+    internal static double Unit(P2 p, ulong salt)
     {
         ulong h = (ulong)(long)Math.Round(p.X * 100) * 0x9E3779B97F4A7C15UL ^ (ulong)(long)Math.Round(p.Z * 100) * 0xC2B2AE3D27D4EB4FUL;
         // (Salt 0 leaves the hash as it was before palms, so no tree outside their regions changed shape.)
@@ -154,5 +155,71 @@ public static class TreeShape
         h *= 0xFF51AFD7ED558CCDUL;
         h ^= h >> 33;
         return (h >> 11) / (double)(1UL << 53);
+    }
+}
+
+/// <summary>
+/// The palms under the canopy that a lidar survey can't see. In the Lowcountry sabal palmettos grow thick under the live
+/// oaks, but lidar measures the top of the canopy, so the survey has only the oaks (and the palms standing in the open,
+/// which <see cref="TreeShape.FormOf"/> makes palms by <see cref="TreeShape.PalmShare"/>); Harbour Town's woods looked
+/// thin of palms. So under some of the broad crowns a palm is added, short enough to stand under its oak. They are
+/// trees in play like any other (<see cref="Course.StandingTrees"/>), the same on every copy of the game: placed by a
+/// hash of the oak's place and the region alone, and hashed into the fingerprint.
+/// </summary>
+public static class Understory
+{
+    /// <summary>The share of the broad crowns over this tall that have a palm under them, by region (none outside the Lowcountry).</summary>
+    public static double PalmShare(Region region) => region == Region.Lowcountry ? 0.2 : 0;
+
+    /// <summary>How big a crown must be to have a palm under it (wu): an oak's, not a sapling's.</summary>
+    public const double TallestBelow = 12, WidestBelow = 3.5;
+
+    /// <summary>The palms' height range and crown (wu): a sabal palmetto under the canopy, 5 to 9 m, fronds about 2.5 m round.</summary>
+    public const double Shortest = 5, Tallest = 9, Crown = 2.3;
+
+    /// <summary>No palm stands nearer than this to another tree's trunk (wu).</summary>
+    private const double Room = 1.8;
+
+    /// <summary>
+    /// The palms to add under <paramref name="trees"/> (those standing, before any landmarks), in
+    /// <paramref name="region"/>; <paramref name="allowed"/> says where a tree may stand at all (not a fairway, a tee's
+    /// view, the sea). Empty outside the regions that have them.
+    /// </summary>
+    public static List<CourseTree> Palms(IReadOnlyList<CourseTree> trees, Region region, Func<P2, bool> allowed)
+    {
+        var palms = new List<CourseTree>();
+        double share = PalmShare(region);
+        if (share <= 0 || trees.Count == 0) return palms;
+        const double cell = 4;
+        var trunks = new Dictionary<(long, long), List<P2>>();
+        void Add(P2 p)
+        {
+            var key = ((long)Math.Floor(p.X / cell), (long)Math.Floor(p.Z / cell));
+            if (!trunks.TryGetValue(key, out var list)) trunks[key] = list = new List<P2>();
+            list.Add(p);
+        }
+        bool Crowded(P2 p)
+        {
+            long cx = (long)Math.Floor(p.X / cell), cz = (long)Math.Floor(p.Z / cell);
+            for (long i = cx - 1; i <= cx + 1; i++)
+                for (long j = cz - 1; j <= cz + 1; j++)
+                    if (trunks.TryGetValue((i, j), out var list) && list.Any(q => q.DistanceTo(p) < Room)) return true;
+            return false;
+        }
+        foreach (var t in trees) Add(t.At);
+        foreach (var t in trees)
+        {
+            if (t.Species != null || t.Understory || t.Height < TallestBelow || t.Crown < WidestBelow) continue;
+            if (TreeShape.FormOf(t, region) != TreeForm.Broadleaf || TreeShape.Unit(t.At, 2) >= share) continue;
+            double angle = TreeShape.Unit(t.At, 3) * 2 * Math.PI, reach = t.Crown * (0.4 + 0.4 * TreeShape.Unit(t.At, 4));
+            var p = t.At + new P2(Math.Cos(angle), Math.Sin(angle)) * reach;
+            if (Crowded(p) || !allowed(p)) continue;
+            // Its fronds no higher than a little into the oak's crown.
+            double tall = Math.Min(Shortest + (Tallest - Shortest) * TreeShape.Unit(t.At, 5), Math.Max(Shortest, TreeShape.CrownBottom(t, TreeForm.Broadleaf) + 2));
+            palms.Add(new CourseTree(p, Math.Round(tall, 2), Crown, TreeKind.Group, Conifer: false,
+                Lean: Math.Round(8 * TreeShape.Unit(t.At, 6), 1), Facing: Math.Round(360 * TreeShape.Unit(t.At, 7)), Wet: t.Wet, Understory: true));
+            Add(p);
+        }
+        return palms;
     }
 }

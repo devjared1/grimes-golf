@@ -148,7 +148,9 @@
       0.0838
      ]
     }
-   ]
+   ],
+   "maxHeight": 40,
+   "wet": true
   },
   {
    "id": "live-oak",
