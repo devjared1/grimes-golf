@@ -11,6 +11,16 @@ public enum TextSize { Small, Normal, Large, ExtraLarge }
 /// <summary>How much the 3D view spends on looks: lower for laptops and older graphics cards, Ultra for a fast one.</summary>
 public enum GraphicsQuality { Low, Medium, High, Ultra }
 
+/// <summary>The video of the game sent to browser players: none, or 720 or 1080 lines (about 3 and 6 Mbps of upload for each viewer).</summary>
+public enum RemoteVideo { Off, P720, P1080 }
+
+/// <summary>A friend playing from a web page: their row in the player list, and their browser's name for itself.</summary>
+public sealed record BrowserPlayer(string Name, string Page);
+
+/// <summary>The lobby browser players join, kept so the game can open the same one again (the same code and link) after it restarts.</summary>
+/// <param name="Token">This PC's secret for it, which the relay knows the host by.</param>
+public sealed record BrowserLobby(string Relay, string Code, string Token, DateTime Opened);
+
 /// <summary>
 /// The app's settings, kept as <c>settings.json</c> in the data folder and changed from the settings screen.
 /// Everything a guest would otherwise need a command-line flag for lives here.
@@ -42,6 +52,8 @@ public sealed record AppSettings(
     public bool SoundEffects { get; init; } = true;
     /// <summary>A chime when the launch monitor has a ball and is ready for the shot.</summary>
     public bool ReadySound { get; init; } = true;
+    /// <summary>"Tournament day": the crowds in a course's grandstands and along its ropes, seen and heard (where it has any).</summary>
+    public bool TournamentDay { get; init; } = true;
     /// <summary>Shows the frame rate in a corner (and writes it to the log), to find the graphics quality a device can keep up with.</summary>
     public bool ShowFrameRate { get; init; }
     /// <summary>
@@ -61,6 +73,23 @@ public sealed record AppSettings(
     public bool CheckForUpdates { get; init; } = true;
     /// <summary>Online play: the relay's address (<c>wss://…/ws</c>), remembered.</summary>
     public string? RelayUrl { get; init; }
+    /// <summary>Browser play: the video of the game that players on a web page are sent.</summary>
+    public RemoteVideo RemoteVideo { get; init; } = RemoteVideo.P720;
+    /// <summary>
+    /// Browser play: a TURN server for players whose network won't take the video directly (<c>turn:host:3478</c>),
+    /// with its user and password. None by default: the video then goes straight from this PC or not at all.
+    /// </summary>
+    public string? TurnUrl { get; init; }
+    public string? TurnUser { get; init; }
+    public string? TurnPassword { get; init; }
+    /// <summary>
+    /// Browser play: the friends who have played from a web page, by their browser. Their rows are taken off
+    /// <see cref="Players"/> when the game starts (<see cref="AtStartup"/>): they aren't at this PC, and join again
+    /// from their page. The list itself is kept, so in a round carried on from before each gets their own row back.
+    /// </summary>
+    public IReadOnlyList<BrowserPlayer>? BrowserPlayers { get; init; }
+    /// <summary>Browser play: the lobby that was open when the game last stopped (null once it has been switched off).</summary>
+    public BrowserLobby? BrowserLobby { get; init; }
     /// <summary>Online play: this PC's secret token, which the relay and the host know it by when it reconnects.</summary>
     public string? OnlineToken { get; init; }
     /// <summary>Online play: the lobby of a round this PC was in that can still be rejoined, until <see cref="RejoinUntil"/>.</summary>
@@ -95,7 +124,13 @@ public sealed record AppSettings(
             ? p[0] with { Name = p[0].Name.Trim() } : null;
 
     /// <summary>The settings as the app starts with them: just the home player (guests last until the app closes).</summary>
-    public AppSettings AtStartup() => NeedsHomePlayer ? this : this with { Players = new[] { Home!.Golfer } };
+    public AppSettings AtStartup()
+    {
+        if (!NeedsHomePlayer) return this with { Players = new[] { Home!.Golfer } };
+        if (BrowserPlayers is not { Count: > 0 } remote) return this;
+        var here = Golfers.Where(g => !remote.Any(r => r.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase))).ToList();
+        return this with { Players = here.Count > 0 ? here : null };
+    }
 
     /// <summary>
     /// With <paramref name="home"/> as the home player, and in the player list: in the place of the home player they

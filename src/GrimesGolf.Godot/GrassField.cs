@@ -23,6 +23,9 @@ public partial class GrassField : Node3D
         uniform float h_cell;
         uniform sampler2D mask : filter_linear, repeat_disable;   // as the ground's: fairway, green, sand, water
         uniform sampler2D cut : filter_linear, repeat_disable;    // first cut, pond, path, bridge
+        uniform sampler2D native_mask : filter_linear, repeat_disable;   // native ground: bare desert, pine straw, sand; marsh (A)
+        uniform float native_on = 0.0;
+        uniform vec3 marsh_a : source_color; uniform vec3 marsh_b : source_color;
         uniform vec2 mask_origin;
         uniform vec2 mask_size;
         uniform vec2 grid_origin;   // world x, z of the ring's first cell (on the spacing grid)
@@ -68,6 +71,14 @@ public partial class GrassField : Node3D
             vec4 m = textureLod(mask, uv, 0.0);
             vec4 c = textureLod(cut, uv, 0.0);
             float bare = max(max(max(m.r, m.g), max(m.b, m.a)), max(c.b, c.a));
+            float marsh = 0.0;
+            if (native_on > 0.5) {
+                // No grass on sand; none on the desert floor or the woods' needles, which begin beyond the first cut.
+                vec4 nm = textureLod(native_mask, uv, 0.0);
+                bare = max(bare, nm.b);
+                marsh = step(0.5, nm.a);
+                if (c.r < 0.5 && marsh < 0.5) bare = max(bare, max(nm.r, nm.g));
+            }
             bool inside = all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
             tip = UV.y;
             world_pos = vec3(0.0);
@@ -75,8 +86,9 @@ public partial class GrassField : Node3D
             if (!inside || bare > 0.35 || r4 >= keep) {
                 VERTEX = vec3(0.0);   // no tuft here: a degenerate triangle draws nothing
             } else {
-                bool first = c.r > 0.5;
-                float h = (first ? rough_height : deep_height) * mix(0.7, 1.3, r3);
+                bool first = c.r > 0.5 && marsh < 0.5;
+                // (Marsh grass stands twice as tall as the deep rough.)
+                float h = (first ? rough_height : deep_height * (1.0 + marsh)) * mix(0.7, 1.3, r3);
                 // Farther tufts are wider so the thinner rings still read as a carpet.
                 float w = max(h * 1.8, 0.11) * (1.0 + d / 25.0);
                 float yaw = r1 * 6.2832;
@@ -88,7 +100,7 @@ public partial class GrassField : Node3D
                 VERTEX = v + vec3(xz.x, ground(course) - 0.01, xz.y);
                 world_pos = VERTEX;
                 // (The ground's baked shade and the rain's darkening, once per tuft: they hardly change across one.)
-                tint = (first ? mix(rough_a, rough_b, r2) : mix(deep_a, deep_b, r2)) * (0.8 + 0.4 * r3) * ground_shade_at(vec3(xz.x, 0.0, xz.y)) * mix(1.0, 0.76, ground_wet);
+                tint = (first ? mix(rough_a, rough_b, r2) : marsh > 0.5 ? mix(marsh_a, marsh_b, r2) : mix(deep_a, deep_b, r2)) * (0.8 + 0.4 * r3) * ground_shade_at(vec3(xz.x, 0.0, xz.y)) * mix(1.0, 0.76, ground_wet);
             }
             NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.7));
         }
@@ -202,8 +214,8 @@ public partial class GrassField : Node3D
         {
             var tuft = ring.From > 0 ? far : near;
             var m = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
-            foreach (var name in new[] { "mask", "cut", "mask_origin", "mask_size" })
-                m.SetShaderParameter(name, _ground.GetShaderParameter(name));
+            foreach (var name in new[] { "mask", "cut", "mask_origin", "mask_size", "native_mask", "native_on", "marsh_a", "marsh_b" })
+                if (_ground.GetShaderParameter(name) is { VariantType: not Variant.Type.Nil } value) m.SetShaderParameter(name, value);
             m.SetShaderParameter("heights", _heights);
             m.SetShaderParameter("h_origin", new Vector2((float)_terrain.Origin.X, (float)_terrain.Origin.Z));
             m.SetShaderParameter("h_cell", (float)_terrain.Cell);

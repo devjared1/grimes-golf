@@ -39,7 +39,8 @@ public partial class ShotPlayer : Node3D
 
     /// <summary>The ball came down on this lie (not for putts).</summary>
     public event Action<Lie>? Landed;
-    public event Action? TreeHit;
+    /// <summary>The ball met a tree, or (true) a prop such as a grandstand.</summary>
+    public event Action<bool>? TreeHit;
     /// <summary>The ball reached the end of its path.</summary>
     public event Action? Stopped;
 
@@ -66,6 +67,9 @@ public partial class ShotPlayer : Node3D
 
     /// <summary>What the ground is at a point (null: grass everywhere, as on the range); picks what flies up where the ball lands.</summary>
     public Func<Vector3, Lie>? LieAt { get; set; }
+
+    /// <summary>The height of the water's surface over a point in the water (the sea, a pond), where the splash is drawn; null where there's none.</summary>
+    public Func<Vector3, float?>? WaterTop { get; set; }
 
     public bool IsPlaying { get; private set; }
     /// <summary>Seconds since the current shot finished rolling (0 while playing).</summary>
@@ -194,8 +198,11 @@ public partial class ShotPlayer : Node3D
         var a = pts[landing - 1]; var b = pts[landing];
         float fall = (float)((a.Y - b.Y) / Math.Max(b.T - a.T, 1e-3));
         var ground = land - new Vector3(0, Lift - GroundTop, 0);
-        Impacts.Land(this, ground, LieAt?.Invoke(ground) ?? Lie.Fairway, ShotDirection, fall);
-        if (LieAt != null) _marks.Landed(ground, LieAt(ground), ShotDirection, fall);
+        var lie = LieAt?.Invoke(ground) ?? Lie.Fairway;
+        // (Water splashes at its surface, which lies over the bed the ball came down on.)
+        var at = lie == Lie.Water && WaterTop?.Invoke(ground) is { } top && top > ground.Y ? new Vector3(ground.X, top, ground.Z) : ground;
+        Impacts.Land(this, at, lie, ShotDirection, fall);
+        if (LieAt != null) _marks.Landed(ground, lie, ShotDirection, fall);
     }
 
     /// <summary>Removes all shots and puts the ball at <paramref name="ballAt"/> (the range tee by default).</summary>
@@ -283,7 +290,7 @@ public partial class ShotPlayer : Node3D
             if (!cur.TreeReached && cur.Flight.TreeHitIndex is { } tree && i >= tree)
             {
                 cur.TreeReached = true;
-                TreeHit?.Invoke();
+                TreeHit?.Invoke(cur.Flight.PropHit);
             }
             // The path is drawn Lift up; the ball itself sits on the surface (and drops below it into the cup).
             var was = _ball.Position;

@@ -1,0 +1,62 @@
+{
+  "id": "redwood",
+  "name": "Coast redwood",
+  "kind": "conifer",
+  "stands": true,
+  "share": 0.8,
+  "height": 36,
+  "variants": [
+    { "aspect": 0.4, "seed": 441 },
+    { "aspect": 0.52, "seed": 442 },
+    { "aspect": 0.68, "seed": 443 }
+  ],
+  "grow": {
+    "whorls": 30,
+    "branches": 6,
+    "pitch_low": -22,
+    "pitch_high": 12,
+    "curl": 30,
+    "arch": 0.03,
+    "fill": 0.95,
+    "spacing": 1.0,
+    "laterals": 0.9,
+    "lateral_length": 0.38
+  },
+  "bark": {
+    "texture": "stringy",
+    "color": [0.3, 0.13, 0.08],
+    "trunk": 0.018,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.6
+  },
+  "foliage": {
+    "color": [0.04, 0.095, 0.04],
+    "atlas": [2, 2],
+    "size": 2.5,
+    "aspect": 0.9,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.14,
+    "lod0_cards": 3200,
+    "lod1_cards": 800,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "spray": 0.45,
+    "length": 0.05,
+    "width": 0.011,
+    "per_tuft": 120,
+    "color": [0.09, 0.21, 0.08],
+    "twig": [0.28, 0.17, 0.1],
+    "vary": 0.12
+  },
+  "leaf_seed": 49
+}

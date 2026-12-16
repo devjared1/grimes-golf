@@ -1,0 +1,107 @@
+{
+  "id": "cottonwood",
+  "name": "Narrowleaf cottonwood",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 0.5,
+  "height": 22,
+  "maxHeight": 35,
+  "wet": true,
+  "variants": [
+    {
+      "aspect": 0.68,
+      "seed": 351
+    },
+    {
+      "aspect": 0.92,
+      "seed": 352
+    },
+    {
+      "aspect": 1.12,
+      "seed": 353
+    }
+  ],
+  "grow": {
+    "points": 3000,
+    "shell": 0.72,
+    "step": 0.4,
+    "influence": 4.0,
+    "kill": 1.25,
+    "trunk": 0.28,
+    "lift": 0.1,
+    "shape": "egg",
+    "clumps": 9,
+    "clump_size": 0.34,
+    "stray": 0.06,
+    "dents": 6,
+    "dent": 0.45
+  },
+  "bark": {
+    "texture": "furrowed",
+    "trunk": 0.03,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.8,
+    "color": [
+      0.16,
+      0.15,
+      0.135
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.4,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.25,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.12,
+    "lod0_cards": 2600,
+    "lod1_cards": 520,
+    "lod1_scale": 1.9,
+    "color": [
+      0.08,
+      0.18,
+      0.045
+    ]
+  },
+  "leaf": {
+    "spray_kind": "broadleaf",
+    "spray": 0.9,
+    "gap": 0.45,
+    "rib": [
+      0.3,
+      0.42,
+      0.16
+    ],
+    "twig": [
+      0.2,
+      0.15,
+      0.1
+    ],
+    "vary": 0.1,
+    "fold": 0.12,
+    "curl": 0.12,
+    "length": 0.12,
+    "shape": {
+      "kind": "oval",
+      "width": 0.85,
+      "widest": 0.55,
+      "point": 0.7
+    },
+    "color": [
+      0.16,
+      0.32,
+      0.08
+    ]
+  },
+  "leaf_seed": 43
+}

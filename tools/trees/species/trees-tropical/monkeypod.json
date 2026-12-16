@@ -1,0 +1,104 @@
+{
+  "id": "monkeypod",
+  "name": "Monkeypod",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 1.0,
+  "height": 16,
+  "maxHeight": 25,
+  "variants": [
+    {
+      "aspect": 1.0,
+      "seed": 931
+    },
+    {
+      "aspect": 1.1,
+      "seed": 932
+    },
+    {
+      "aspect": 1.2,
+      "seed": 933
+    }
+  ],
+  "grow": {
+    "points": 3000,
+    "shell": 0.72,
+    "step": 0.4,
+    "influence": 4.0,
+    "kill": 1.25,
+    "trunk": 0.1,
+    "lift": 0.05,
+    "shape": "egg",
+    "clumps": 12,
+    "clump_size": 0.34,
+    "stray": 0.08,
+    "dents": 6,
+    "dent": 0.45,
+    "flat": 0.45,
+    "pads": 0.6
+  },
+  "bark": {
+    "texture": "furrowed",
+    "trunk": 0.024,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.8,
+    "color": [
+      0.15,
+      0.12,
+      0.09
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.4,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.25,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.12,
+    "lod0_cards": 2600,
+    "lod1_cards": 520,
+    "lod1_scale": 1.9,
+    "color": [
+      0.1,
+      0.23,
+      0.06
+    ]
+  },
+  "leaf": {
+    "spray_kind": "frond",
+    "petiole": 0.1,
+    "leaflets": 14,
+    "leaflet": 0.3,
+    "leaflet_width": 0.35,
+    "angle": 64,
+    "color": [
+      0.13,
+      0.28,
+      0.07
+    ],
+    "rib": [
+      0.2,
+      0.3,
+      0.12
+    ],
+    "twig": [
+      0.22,
+      0.18,
+      0.12
+    ],
+    "vary": 0.1,
+    "fold": 0.08,
+    "curl": 0.05
+  },
+  "leaf_seed": 94
+}

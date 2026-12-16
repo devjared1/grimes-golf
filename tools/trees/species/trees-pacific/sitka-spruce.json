@@ -1,0 +1,62 @@
+{
+  "id": "sitka-spruce",
+  "name": "Sitka spruce",
+  "kind": "conifer",
+  "stands": true,
+  "share": 0.6,
+  "height": 30,
+  "variants": [
+    { "aspect": 0.42, "seed": 451 },
+    { "aspect": 0.56, "seed": 452 },
+    { "aspect": 0.72, "seed": 453 }
+  ],
+  "grow": {
+    "whorls": 28,
+    "branches": 7,
+    "pitch_low": -18,
+    "pitch_high": 18,
+    "curl": 22,
+    "arch": 0.02,
+    "fill": 1.0,
+    "spacing": 1.0,
+    "laterals": 0.95,
+    "lateral_length": 0.42
+  },
+  "bark": {
+    "texture": "plated",
+    "color": [0.17, 0.14, 0.11],
+    "trunk": 0.016,
+    "twig": 0.012,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4
+  },
+  "foliage": {
+    "color": [0.04, 0.09, 0.06],
+    "atlas": [2, 2],
+    "size": 2.0,
+    "aspect": 1.0,
+    "on_radius": 0.08,
+    "follow": 0.7,
+    "lift": 0.2,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 3200,
+    "lod1_cards": 780,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "spray": 0.4,
+    "length": 0.042,
+    "width": 0.009,
+    "per_tuft": 120,
+    "color": [0.1, 0.2, 0.15],
+    "twig": [0.26, 0.19, 0.12],
+    "vary": 0.1
+  },
+  "leaf_seed": 51
+}

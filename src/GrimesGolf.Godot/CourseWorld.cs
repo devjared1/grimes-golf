@@ -33,6 +33,9 @@ public partial class CourseWorld : Node3D
     private CourseWorld(Course course) : this(course, course.Holes[0]) { }
 
     public Course Course => _courseDef;
+
+    /// <summary>The spectators in the course's grandstands and along its ropes (null = it has none). L2.</summary>
+    public Crowds? Crowds { get; private set; }
     private bool Shared => _courseDef.SharedLayout;
     private bool IsPractice => _courseDef.Practice != null;
     private Terrain? Ground => _courseDef.Terrain;
@@ -77,6 +80,9 @@ public partial class CourseWorld : Node3D
         if (!IsPractice) foreach (var hole in Shared ? _courseDef.Holes : new[] { h }) AddYardageMarkers(hole);
         AddRakes(h);
         AddBuildings();
+        if (Shared) Landmarks.Add(this, _courseDef, GroundAt);
+        if (Shared) Crowds = PropLibrary.Add(this, _courseDef, GroundAt);   // L2 (props and their crowds)
+        if (Ground != null && NativeScatter.Wanted(h)) AddChild(new NativeScatter(_courseDef, h, Ground));
         AddChild(new CourseLife());
         _grass = new GrassPatch();
         AddChild(_grass);
@@ -85,23 +91,35 @@ public partial class CourseWorld : Node3D
         AddChild(_aim);
     }
 
-    /// <summary>Flat ground: deep rough everywhere, with the playing areas as flat shapes layered about an inch apart.</summary>
+    /// <summary>
+    /// Flat ground: deep rough everywhere, with the playing areas as flat shapes layered about an inch apart. Where
+    /// some of the ground isn't grass (the desert, pine straw, waste sand, marsh) the sheet underneath is painted as
+    /// the ground with heights is (<see cref="TerrainGround.FlatMaterial"/>), first cut and all.
+    /// </summary>
     private void BuildFlatGround(Hole h)
     {
         var area = Shared ? _courseDef.Extent : h.Bounds;
         float size = (float)Math.Max(area.Max.X - area.Min.X, area.Max.Z - area.Min.Z) + 3000;
+        var holes = Shared ? _courseDef.Holes : new[] { h };
+        // (No hollows or trees' shade baked for flat ground: not the last course's either.)
+        Scenery.SetGroundShade(null);
+        var native = TerrainGround.FlatMaterial(h, holes, area);
         AddChild(new MeshInstance3D
         {
             Mesh = new PlaneMesh { Size = new Vector2(size, size) },
             Position = Scenery.ToGodot(area.Center),
-            MaterialOverride = Scenery.Grass(Scenery.DeepRough, Scenery.DeepRoughAlt, 0),
+            MaterialOverride = native ?? (Material)Scenery.Grass(Scenery.DeepRough, Scenery.DeepRoughAlt, 0),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
 
         // Layers are about an inch apart so they never z-fight: first cut < fairway < tee < cart path < fringe < green < bunker < water.
-        var firstCut = Scenery.Grass(Scenery.Rough, Scenery.RoughAlt, 0);
-        var tees = (Shared ? _courseDef.Holes : new[] { h }).Select(Scenery.TeeCut);
-        foreach (var c in Scenery.FirstCut(h).Concat(tees)) Scenery.AddShape(this, c, 0.015f, firstCut);
+        // (With native ground the first cut is painted in the sheet: mapped sand and marsh show through it, as they lie.)
+        _firstCutTop = native == null ? 0.015f : 0;
+        if (native == null)
+        {
+            var firstCut = Scenery.Grass(Scenery.Rough, Scenery.RoughAlt, 0);
+            foreach (var c in Scenery.FirstCut(h).Concat(holes.Select(Scenery.TeeCut))) Scenery.AddShape(this, c, 0.015f, firstCut);
+        }
         var fairway = Scenery.Grass(Scenery.Fairway, Scenery.FairwayAlt, 6, Scenery.Turf.Fairway);
         foreach (var f in h.Fairways) Scenery.AddShape(this, f, 0.03f, fairway);
         var tee = Scenery.Grass(new Color(0.40f, 0.66f, 0.29f), new Color(0.44f, 0.70f, 0.31f), 1.0f, Scenery.Turf.Fairway);
@@ -117,6 +135,9 @@ public partial class CourseWorld : Node3D
         foreach (var w in h.Water) Scenery.AddShape(this, w, 0.15f, water);
         foreach (var b in h.Bridges) Scenery.AddShape(this, b, 0.165f, concrete);
     }
+
+    /// <summary>Height of a flat course's first cut: its own layer, or the ground's sheet where that paints it (<see cref="BuildFlatGround"/>).</summary>
+    private float _firstCutTop = 0.015f;
 
     /// <summary>Grows grass blades around the ball where it rests (nothing happens if it hasn't moved).</summary>
     public void ShowGrassAround(P2 ball)
@@ -141,7 +162,7 @@ public partial class CourseWorld : Node3D
     /// </summary>
     private float SurfaceAt(P2 p, Lie lie) => Ground != null ? TerrainGround.MeshHeightAt(Ground, p) : lie switch
     {
-        Lie.Rough => 0.015f,
+        Lie.Rough => _firstCutTop,
         Lie.Fairway => 0.03f,
         Lie.Tee => _hole.Tees.Count > 0 ? 0.045f : 0.09f,
         Lie.CartPath => 0.052f,
@@ -369,27 +390,27 @@ public partial class CourseWorld : Node3D
         AddChild(washer);
     }
 
-    /// <summary>The mapped buildings (the clubhouse and its like), as plain houses on their footprints. Scenery only.</summary>
+    /// <summary>
+    /// The buildings (the clubhouse, the houses along the fairways), as plain houses on their footprints, as tall as
+    /// they were measured where they were: those that stand (<see cref="Course.SolidBuildings"/>: not one mapped out over
+    /// the water), which are the ones a ball comes off.
+    /// </summary>
     private void AddBuildings()
     {
-        if (!Shared) return;
-        foreach (var footprint in _courseDef.Buildings) AddChild(Props.Building(footprint, GroundAt));
+        if (!Shared || _courseDef.SolidBuildings.Count == 0) return;
+        AddChild(Props.Buildings(_courseDef.SolidBuildings, GroundAt));
     }
 
-    /// <summary>Two markers either side of the tee, square to the hole, in the color of the tees being played.</summary>
+    /// <summary>
+    /// Two markers either side of the tee, square to the hole, in the color of the tees being played: the color the
+    /// course's card names them by where it does ("Black", "Gold"; a combo's two colors, one each side: see
+    /// <see cref="FittedTee.MarkerColors"/>), else our own blue, white or red. Scenery only.
+    /// </summary>
     private void AddTeeMarkers(Hole hole)
     {
-        var markerMat = new StandardMaterial3D
-        {
-            AlbedoColor = _courseDef.Tees switch
-            {
-                TeeColor.White => new Color(0.92f, 0.92f, 0.90f),
-                TeeColor.Red => new Color(0.82f, 0.14f, 0.12f),
-                _ => new Color(0.20f, 0.35f, 0.85f),
-            },
-        };
+        _markerPaint ??= MarkerMaterials();
         var across = new Vector3(3, 0, 0).Rotated(Vector3.Up, -TeeYaw(hole));
-        foreach (float s in new[] { -1f, 1f })
+        foreach (var (s, markerMat) in new[] { (-1f, _markerPaint[0]), (1f, _markerPaint[^1]) })
         {
             var at = Scenery.ToGodot(hole.Tee) + across * s;
             at.Y = GroundAt(FromGodot(at)) + (Ground != null ? 0.07f : 0.15f);
@@ -400,6 +421,31 @@ public partial class CourseWorld : Node3D
     }
 
     private readonly List<MeshInstance3D> _teeMarkers = new();
+    private StandardMaterial3D[]? _markerPaint;
+
+    /// <summary>The tee markers' materials: one, or a combo's two (left, right).</summary>
+    private StandardMaterial3D[] MarkerMaterials()
+    {
+        IReadOnlyList<MarkerPaint> paints = [];
+        try { paints = _courseDef.Card?.Value?.For(_courseDef.Tees)?.MarkerColors ?? []; }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException) { }   // (scenery: never fails a load)
+        if (paints.Count > 0)
+            return paints.Select(p => new StandardMaterial3D
+            {
+                AlbedoColor = new Color(p.R, p.G, p.B),
+                Metallic = p.Metal ? 0.7f : 0f,
+                Roughness = p.Metal ? 0.35f : 1f,
+            }).ToArray();
+        return [new StandardMaterial3D
+        {
+            AlbedoColor = _courseDef.Tees switch
+            {
+                TeeColor.White => new Color(0.92f, 0.92f, 0.90f),
+                TeeColor.Red => new Color(0.82f, 0.14f, 0.12f),
+                _ => new Color(0.20f, 0.35f, 0.85f),
+            },
+        }];
+    }
 
     /// <summary>Hides the tee markers and the aim line (development: pictures of the course alone).</summary>
     public void HideTeeMarkers()
@@ -468,6 +514,8 @@ public partial class CourseWorld : Node3D
                 for (double s = carry; s < len; s += 15)
                 {
                     var p = a + (c - a) * (s / len);
+                    // (Where the line crosses a pond or a creek, or runs along its bank, there's no stake standing in it.)
+                    if (_hole.Water.Any(w => w.IsNear(p, 2.5))) continue;
                     stakes.Add(Scenery.ToGodot(p, GroundAt(p) + 0.6f));
                 }
                 carry = len <= carry ? carry - len : 15 - (len - carry) % 15;
@@ -549,6 +597,7 @@ public partial class CourseWorld : Node3D
             var along = new P2(-outward.Z, outward.X);
             // Handle end on the grass, head end angled in toward the sand.
             P2 butt = edge + outward * 0.9 - along * 0.8, tip = edge + outward * 0.35 + along * 0.8;
+            if (h.Water.Any(w => w.Contains(butt) || w.Contains(tip))) continue;   // a bunker at the water's edge
             Vector3 On(P2 q) => Scenery.ToGodot(q, SurfaceAt(q, h.LieAt(q)) + 0.015f);
             Vector3 a = On(butt), b = On(tip);
             float len = a.DistanceTo(b);
@@ -577,24 +626,37 @@ public partial class CourseWorld : Node3D
         var h = _hole;
         var holes = Shared ? _courseDef.Holes : new[] { h };
         // The same trees, and shapes, that a ball can hit (see Course.StandingTrees and TreeShape).
+        // (Those the landmarks name are drawn as their species by Landmarks.)
         if (_courseDef.StandingTrees is { } standing)
         {
-            var measured = standing.Select(t => (Scenery.ToGodot(t.At, GroundAt(t.At)), t)).ToList();
-            TreeFactory.AddMeasured(this, measured, 7);
+            var measured = standing.Where(t => t.Species == null).Select(t => (Scenery.ToGodot(t.At, GroundAt(t.At)), t)).ToList();
+            TreeFactory.AddMeasured(this, measured, _courseDef.Region, 7);
             return;
         }
+        var marks = _courseDef.Landmarks;
+        var named = _courseDef.NamedTrees;
         var area = Shared ? _courseDef.Extent : h.Bounds;
         var rng = new Random(Shared ? 7 : h.Number * 31);
         // Keep the line of play open on mapped holes (par 3s have no fairway between tee and green).
         var corridors = holes.Where(t => t.Route != null).Select(t => new Strip(t.Route!, 64)).ToList();
         var spots = new List<Vector3>();
+        var pads = _courseDef.TeePads;
         const double margin = 45, step = 8;
         for (double x = area.Min.X - margin; x <= area.Max.X + margin; x += step)
             for (double z = area.Min.Z - margin; z <= area.Max.Z + margin; z += step)
             {
                 var p = new P2(x + (rng.NextDouble() - 0.5) * step, z + (rng.NextDouble() - 0.5) * step);
                 double roll = rng.NextDouble();
-                if (holes.Any(t => BehindTee(t, p)) || corridors.Any(c => c.IsNear(p, 0))) continue;
+                if (holes.Any(t => BehindTee(t, p)) || corridors.Any(c => c.IsNear(p, 0)) || h.Water.Any(w => w.IsNear(p, 2))) continue;
+                // Nor in the sea or on the beach above it (Course.InSea: no surveyed tree stands in it either).
+                if (_courseDef.InSea(p, SeaSheet.PlantedMargin)) continue;
+                // Nor near any tee box, the crown with it (a planted tree's crown reaches a few wu).
+                if (TeeGround.IsNear(pads, p, TeeGround.TreeClearance + 3)) continue;
+                // Nor where the landmarks clear the trees, or stand their own.
+                if (marks.Clear.Any(c => c.Contains(p)) || named.Any(t => t.At.DistanceTo(p) < t.Crown + 2)
+                    || marks.Areas.Any(a => a.Kind == LandmarkAreaKind.Stand && a.Ring.Contains(p))) continue;
+                // Nor in a house (a planted tree's trunk a couple of wu from its walls).
+                if (_courseDef.Buildings.Any(b => b.Footprint.IsNear(p, 2))) continue;
                 double chance = !h.InBounds(p) ? 0.8
                     : h.IsNearPlayArea(p, 26) ? 0
                     : _courseDef.Woods.Any(w => w.Contains(p)) ? 0.8 : 0.45;

@@ -42,6 +42,8 @@ public sealed class R10Session : ILaunchMonitorSession
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(5);
     /// <summary>A status request this often checks the link is alive; two unanswered in a row and the session ends.</summary>
     public TimeSpan KeepAliveInterval { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>The least time between two tries at waking a monitor that says it's asleep.</summary>
+    public TimeSpan WakeAgainAfter { get; init; } = TimeSpan.FromSeconds(10);
 
     private readonly Func<IR10Link> _newLink;
     private readonly Action<string> _log, _raw;
@@ -266,6 +268,9 @@ public sealed class R10Session : ILaunchMonitorSession
         switch (e)
         {
             case R10StateEvent s:
+                // Asked every time it says it's asleep, the keep-alive's checks included: a wake-up that came too soon
+                // after the last one (or that it ignored) is tried again then, instead of leaving it asleep for good.
+                if (s.State == R10State.Standby && s.State == _state && _armed) WakeAgain();
                 if (s.State == _state) return;
                 _state = s.State;
                 _log($"Monitor state: {s.State}");
@@ -300,7 +305,7 @@ public sealed class R10Session : ILaunchMonitorSession
     /// <summary>It nods off after a while without shots: wake it again (not more than every 10 s).</summary>
     private void WakeAgain()
     {
-        if (DateTime.UtcNow - _lastWake < TimeSpan.FromSeconds(10)) return;
+        if (DateTime.UtcNow - _lastWake < WakeAgainAfter) return;
         _lastWake = DateTime.UtcNow;
         _log("The R10 is asleep: waking it");
         _ = RequestAsync(R10Proto.WakeUpRequest(), "wake-up", _cts.Token);

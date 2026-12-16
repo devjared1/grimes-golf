@@ -1,7 +1,35 @@
 {
-  "_about": "The scenery packs tools/publish-scenery.ps1 builds. 'folders' are the folders of src/GrimesGolf.Godot that go in the pack (under the same paths, which is where the game loads them from). Raise 'version' to publish a pack again: the app downloads a pack again only when the catalog lists a higher version.",
+  "_about": "The scenery packs tools/publish-scenery.ps1 builds. 'folders' are the folders of src/GrimesGolf.Godot that go in the pack, under the same paths, which is where the game loads them from: a tree pack's is scenery/trees/<its id>. One written as { from, to } goes in the pack under another path: trees-southeast, the first pack, stays in scenery/trees itself, because versions of the app from before packs had folders of their own look only there (newer ones look in both). Raise 'version' to publish a pack again: the app downloads a pack again only when the catalog lists a higher version.",
   "trees-southeast": {
-    "version": 2,
-    "folders": ["scenery/trees"]
+    "version": 3,
+    "folders": [{ "from": "scenery/trees/trees-southeast", "to": "scenery/trees" }]
+  },
+  "trees-coastal-south": {
+    "version": 1,
+    "folders": ["scenery/trees/trees-coastal-south"]
+  },
+  "trees-tropical": {
+    "version": 1,
+    "folders": ["scenery/trees/trees-tropical"]
+  },
+  "trees-northeast": {
+    "version": 1,
+    "folders": ["scenery/trees/trees-northeast"]
+  },
+  "trees-mountain": {
+    "version": 1,
+    "folders": ["scenery/trees/trees-mountain"]
+  },
+  "trees-desert": {
+    "version": 1,
+    "folders": ["scenery/trees/trees-desert"]
+  },
+  "trees-pacific": {
+    "version": 1,
+    "folders": ["scenery/trees/trees-pacific"]
+  },
+  "trees-boreal": {
+    "version": 1,
+    "folders": ["scenery/trees/trees-boreal"]
   }
 }

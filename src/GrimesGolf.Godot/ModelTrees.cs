@@ -6,8 +6,11 @@ namespace GrimesGolf.Game;
 
 /// <summary>
 /// Trees from models made in Blender by <c>tools/trees</c> (see its README): a few species, each in a few builds, read
-/// from <c>res://scenery/trees</c>. Where the folder is missing (it isn't kept in git), on the Low preset and on the
-/// iPad, <see cref="TreeFactory"/> draws its own trees as before.
+/// from a pack's folder, <c>res://scenery/trees/&lt;pack&gt;/</c>. Which pack is the course's region's
+/// (<see cref="TreePacks"/>, <see cref="UseRegion"/>); where that one isn't here the first pack's trees are drawn, from
+/// its own folder or from <c>res://scenery/trees/</c> itself, where it was before packs had folders. Where there are no
+/// models at all (they aren't kept in git), on the Low preset and on the iPad, <see cref="TreeFactory"/> draws its own
+/// trees as before.
 /// <para>
 /// Every model is one unit tall and sits inside its kind's <see cref="TreeShape"/>, like the trees built in code, so
 /// the instance scale and what a ball meets are unchanged.
@@ -23,8 +26,6 @@ namespace GrimesGolf.Game;
 /// </summary>
 public static class ModelTrees
 {
-    internal const string Folder = "res://scenery/trees/";
-
     /// <summary>Patch sizes (wu): small for the full models, which are only worth drawing close by.</summary>
     private const float DetailChunk = 60, ModelChunk = 120, CardChunk = 240;
 
@@ -91,7 +92,8 @@ public static class ModelTrees
         shader_type spatial;
         render_mode cull_disabled, world_vertex_coords;
         uniform sampler2D leaf_c : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-        uniform sampler2D leaf_n : filter_linear_mipmap, repeat_disable;   // r, g: the leaf's own tilt; b: how thick the spray is
+        // r, g: the leaf's own tilt; b: how thick the spray is; a: 0 where the picture is in its own colors (moss, dead fronds)
+        uniform sampler2D leaf_n : filter_linear_mipmap, repeat_disable;
         uniform vec3 leaf_color;      // the species' green (linear)
         uniform vec3 leaf_mean;       // the texture's average color (linear): the texture only varies the green around it
         uniform float level = 0.0;
@@ -123,10 +125,12 @@ public static class ModelTrees
             see_through(see_fade, FRAGCOORD.xy);
             // The normals lean out of the crown, the same on both sides of a card, so the crown shades as one mass.
             if (!FRONT_FACING) NORMAL = -NORMAL;
-            vec3 c = leaf_color * clamp(t.rgb / leaf_mean, 0.3, 2.2) * COLOR.r * tint;
+            vec4 n = texture(leaf_n, UV);
+            // The leaves' picture only varies the species' green round its average; moss and dead fronds keep their own.
+            vec3 c = mix(t.rgb, leaf_color * clamp(t.rgb / leaf_mean, 0.3, 2.2), n.a) * COLOR.r * tint;
             c *= cloud_light(world_pos, TIME, PROJECTION_MATRIX);
             ALBEDO = c;
-            float thick = texture(leaf_n, UV).b;
+            float thick = n.b;
             BACKLIGHT = c * mix(0.5, 0.2, thick);
             ROUGHNESS = 0.8;
             SPECULAR = 0.12;
@@ -257,17 +261,30 @@ public static class ModelTrees
 
     private sealed record Model(Mesh Detail, Mesh Light, ShaderMaterial Card);
 
-    private static bool _tried, _globals;
-    private static TreeCatalog? _catalog;
-    private static Model?[][] _models = [];
+    /// <summary>A pack's models: its list, and the model of each species' each build (null where its files aren't all there).</summary>
+    private sealed record Pack(TreeCatalog Catalog, Model?[][] Models);
+
+    private static bool _globals;
+    /// <summary>The packs looked for so far, by folder; null for one that wasn't there or couldn't be read.</summary>
+    private static readonly Dictionary<string, Pack?> Packs = [];
+    private static Region _region = Region.Southeast;
     private static readonly List<ShaderMaterial> Materials = [];
     private static Mesh? _card;
 
+    private static (double Lat, double Lon)? _place;
+
     /// <summary>
-    /// The models, loaded on first use; null when they aren't to be used (no folder, an unreadable list, the Low
+    /// The trees made from now on are a region's (the course about to be built; the range keeps the first region's), and
+    /// of the species that grow at the course's place in it (latitude and longitude; null where it isn't known).
+    /// </summary>
+    public static void UseRegion(Region region, (double Lat, double Lon)? place = null) => (_region, _place) = (region, place);
+
+    /// <summary>
+    /// The models to draw trees with, each pack loaded the first time it's wanted: the region's own, or failing that
+    /// the first pack's (<see cref="TreePacks.Folders"/>). Null when none are to be used (no models here, the Low
     /// preset, the iPad).
     /// </summary>
-    private static TreeCatalog? Catalog
+    private static Pack? Current
     {
         get
         {
@@ -275,26 +292,105 @@ public static class ModelTrees
             return null;
 #else
             if (Graphics.Current == GraphicsQuality.Low) return null;
-            if (_tried) return _catalog;
-            _tried = true;
-            try
-            {
-                _catalog = Load();
-            }
-            catch (Exception ex)
-            {
-                GD.PushWarning($"The tree models couldn't be loaded ({ex.Message}); drawing the built-in trees.");
-                _catalog = null;
-            }
-            return _catalog;
+            foreach (string folder in TreePacks.Folders(_region))
+                if (PackIn(folder) is { } pack) return pack;
+            return null;
 #endif
         }
     }
 
-    /// <summary>The models weren't there before and may be now (a scenery pack arrived): the next trees made look again.</summary>
+    /// <summary>The pack in a folder of the project (<c>scenery/trees/…/</c>), loaded the first time it's asked for.</summary>
+    private static Pack? PackIn(string folder)
+    {
+        if (!Packs.TryGetValue(folder, out var pack))
+        {
+            try
+            {
+                pack = Load("res://" + folder);
+            }
+            catch (Exception ex)
+            {
+                GD.PushWarning($"The tree models in {folder} couldn't be loaded ({ex.Message}).");
+                pack = null;
+            }
+            Packs[folder] = pack;
+        }
+        return pack;
+    }
+
+    /// <summary>Species asked for by name that no pack here has, each told once.</summary>
+    private static readonly HashSet<string> Missing = [];
+
+    /// <summary>
+    /// Plants the trees a course's landmarks name (<see cref="CourseTree.Species"/>), each as its species from whichever
+    /// pack here has it, region's or not (so a Monterey cypress can stand on any course once the Pacific pack is
+    /// here). A species no pack has is drawn as the nearest there is (a conifer as a conifer, a broadleaf or palm as a
+    /// broadleaf, from the region's pack), and said so in the log. Returns the trees it couldn't draw at all (no models
+    /// in use) for <see cref="TreeFactory"/>.
+    /// </summary>
+    internal static List<CourseTree> PlantNamed(Node3D parent, IReadOnlyList<(Transform3D Xform, CourseTree Tree)> trees)
+    {
+        if (trees.Count == 0 || Current is not { } home) return trees.Select(t => t.Tree).ToList();
+        // The region's pack first, then the others (each loaded only once a tree asks for a species it doesn't have).
+        string root = "res://" + TreePacks.Root;
+        var folders = DirAccess.DirExistsAbsolute(root) ? DirAccess.GetDirectoriesAt(root).Order().Select(d => TreePacks.Root + d + "/").Append(TreePacks.Root).ToList() : [];
+        IEnumerable<Pack> Candidates() => folders.Select(PackIn).OfType<Pack>().Prepend(home).Distinct();
+
+        var rest = new List<CourseTree>();
+        var byModel = new Dictionary<Model, List<(Transform3D Xform, Color Tint)>>();
+        foreach (var (xform, tree) in trees)
+        {
+            var form = TreeShape.FormOf(tree, default);   // (a named tree's form is its species', anywhere)
+            double aspect = TreeShape.Width(tree, form) / Math.Max(tree.Height, 0.1);
+            Model? model = null;
+            foreach (var pack in Candidates())
+            {
+                int s = pack.Catalog.Species.ToList().FindIndex(sp => sp.Id == tree.Species);
+                if (s < 0) continue;
+                var variants = pack.Catalog.Species[s].Variants;
+                // The build most like the tree, of those whose files are all here.
+                model = Enumerable.Range(0, variants.Count).Where(v => pack.Models[s][v] != null)
+                    .OrderBy(v => Math.Abs(Math.Log(variants[v].Aspect / aspect))).Select(v => pack.Models[s][v]).FirstOrDefault();
+                if (model != null) break;
+            }
+            if (model == null)
+            {
+                if (tree.Species != null && Missing.Add(tree.Species))
+                    GD.Print($"Landmarks: no tree pack here has {tree.Species}; drawing the nearest {form.ToString().ToLowerInvariant()} there is.");
+                if (home.Catalog.Choose(xform.Origin.X, xform.Origin.Z, form, aspect, place: _place) is { } pick)
+                    model = home.Models[pick.Species][pick.Variant];
+            }
+            if (model == null) { rest.Add(tree); continue; }
+            if (!byModel.TryGetValue(model, out var list)) byModel[model] = list = new();
+            list.Add((xform, Colors.White));
+        }
+
+        _card ??= new QuadMesh { Size = Vector2.One };
+        foreach (var (model, planted) in byModel)
+        {
+            Add(parent, model.Detail, null, planted, DetailChunk, 0, MaxDetail + Band, shadows: true);
+            Add(parent, model.Light, null, planted, ModelChunk, Ranges(GraphicsQuality.Medium).Detail, MaxModel + Band, shadows: true);
+            Add(parent, _card, model.Card, planted, CardChunk, MinModel, 0, shadows: false);
+        }
+        return rest;
+    }
+
+    /// <summary>
+    /// Whether this is a project that has built tree models itself (<c>tools/trees/build.ps1</c>): it draws those,
+    /// and downloads none.
+    /// </summary>
+    internal static bool BuiltHere()
+    {
+        string root = "res://" + TreePacks.Root;
+        if (!DirAccess.DirExistsAbsolute(root)) return false;
+        return Godot.FileAccess.FileExists(root + TreePacks.CatalogFile)
+            || DirAccess.GetDirectoriesAt(root).Any(pack => Godot.FileAccess.FileExists($"{root}{pack}/{TreePacks.CatalogFile}"));
+    }
+
+    /// <summary>Models that weren't there before may be now (a scenery pack arrived): the next trees made look again.</summary>
     public static void LookAgain()
     {
-        if (_catalog == null) _tried = false;
+        foreach (string folder in Packs.Where(p => p.Value == null).Select(p => p.Key).ToList()) Packs.Remove(folder);
     }
 
     /// <summary>Sets how far each way of drawing a tree reaches for a graphics preset.</summary>
@@ -337,10 +433,11 @@ public static class ModelTrees
     /// <summary>The see-through uniforms of every tree material made here (see <see cref="TreeFactory.SeeThrough"/>).</summary>
     internal static IEnumerable<ShaderMaterial> SeeThroughMaterials => Materials;
 
-    private static TreeCatalog? Load()
+    /// <summary>The pack in a folder (<c>res://…/</c>), or null if there's none there that can be drawn.</summary>
+    private static Pack? Load(string folder)
     {
-        if (!Godot.FileAccess.FileExists(Folder + "trees.json")) return null;
-        var catalog = TreeCatalog.Parse(Godot.FileAccess.GetFileAsString(Folder + "trees.json"));
+        if (!Godot.FileAccess.FileExists(folder + TreePacks.CatalogFile)) return null;
+        var catalog = TreeCatalog.Parse(Godot.FileAccess.GetFileAsString(folder + TreePacks.CatalogFile));
         if (catalog == null) return null;
         EnsureGlobals();
 
@@ -354,11 +451,11 @@ public static class ModelTrees
         {
             var sp = catalog.Species[s];
             models[s] = new Model?[sp.Variants.Count];
-            var leafC = Texture(Folder + sp.Id + "_leaf_c.png");
-            var leafN = Texture(Folder + sp.Id + "_leaf_n.png");
+            var leafC = Texture(folder + sp.Id + "_leaf_c.png");
+            var leafN = Texture(folder + sp.Id + "_leaf_n.png");
             if (leafC == null || leafN == null) continue;
             if (!barkPhotos.TryGetValue(sp.Bark, out var photo))
-                barkPhotos[sp.Bark] = photo = Texture(Folder + "bark/" + sp.Bark + ".jpg");
+                barkPhotos[sp.Bark] = photo = Texture(folder + "bark/" + sp.Bark + ".jpg");
 
             var leafColor = new Vector3(sp.LeafColor[0], sp.LeafColor[1], sp.LeafColor[2]);
             var mean = new Color(sp.LeafMean[0], sp.LeafMean[1], sp.LeafMean[2]).SrgbToLinear();
@@ -386,10 +483,10 @@ public static class ModelTrees
             for (int v = 0; v < sp.Variants.Count; v++)
             {
                 string id = sp.Variants[v].Id;
-                var impC = Texture(Folder + id + "_imp_c.png");
-                var impN = Texture(Folder + id + "_imp_n.png");
-                if (impC == null || impN == null || !ResourceLoader.Exists(Folder + id + ".glb")) continue;
-                var scene = ResourceLoader.Load<PackedScene>(Folder + id + ".glb")?.Instantiate();
+                var impC = Texture(folder + id + "_imp_c.png");
+                var impN = Texture(folder + id + "_imp_n.png");
+                if (impC == null || impN == null || !ResourceLoader.Exists(folder + id + ".glb")) continue;
+                var scene = ResourceLoader.Load<PackedScene>(folder + id + ".glb")?.Instantiate();
                 if (scene == null) continue;
                 var meshes = new Mesh?[2];
                 for (int level = 0; level < 2; level++)
@@ -415,9 +512,7 @@ public static class ModelTrees
                 any = true;
             }
         }
-        if (!any) return null;
-        _models = models;
-        return catalog;
+        return any ? new Pack(catalog, models) : null;
     }
 
     private static ShaderMaterial Keep(ShaderMaterial m)
@@ -432,17 +527,19 @@ public static class ModelTrees
     /// Plants the trees there are models for and returns the rest (all of them when the models aren't in use) for
     /// <see cref="TreeFactory"/> to draw itself. <c>Xform</c> stands a one-unit mesh in its place, at its size.
     /// </summary>
-    internal static List<T> Plant<T>(Node3D parent, List<T> plants, Func<T, (Transform3D Xform, float Height, float Width, bool Conifer, float Shade)> of)
+    internal static List<T> Plant<T>(Node3D parent, List<T> plants, Func<T, (Transform3D Xform, float Height, float Width, TreeForm Form, float Shade, bool Wet)> of)
     {
-        if (plants.Count == 0 || Catalog is not { } catalog) return plants;
+        if (plants.Count == 0 || Current is not { } pack) return plants;
+        var catalog = pack.Catalog;
         var rest = new List<T>();
         var byModel = new Dictionary<Model, List<(Transform3D Xform, Color Tint)>>();
         foreach (var plant in plants)
         {
-            var (xform, height, width, conifer, shade) = of(plant);
-            // (Godot's x and z here; any fixed mapping of the spot does.)
-            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, conifer, width / height);
-            if (pick == null || _models[pick.Value.Species][pick.Value.Variant] is not { } model)
+            var (xform, height, width, form, shade, wet) = of(plant);
+            // (Godot's x and z here; any fixed mapping of the spot does.) A palm where the pack has none is left to
+            // TreeFactory, which draws it as a palm: never as another form, with a crown where the ball meets none.
+            var pick = catalog.Choose(xform.Origin.X, xform.Origin.Z, form, width / height, height, wet, _place);
+            if (pick == null || pack.Models[pick.Value.Species][pick.Value.Variant] is not { } model)
             {
                 rest.Add(plant);
                 continue;

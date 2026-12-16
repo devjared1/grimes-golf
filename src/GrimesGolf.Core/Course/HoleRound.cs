@@ -290,6 +290,8 @@ public sealed class HoleRound
         (P2 Stop, Lie Lie, bool Holed) end;
         LieAdjustment? lieEffect = null;
         int? treeHit = null;
+        PropKind? propHit = null;
+        bool buildingHit = false;
 
         try
         {
@@ -297,6 +299,15 @@ public sealed class HoleRound
             {
                 double dir = headingRad + shot.DirectionDeg * Math.PI / 180;
                 end = RollFrom(path, start, new P2(Math.Cos(dir), Math.Sin(dir)) * (shot.BallMph / Units.WorldSpeedToMph), 0, cup: true);
+                // A putt (from off the green, say) meets a trunk or a grandstand as any rolling ball does.
+                var random = ShotRandom(shot, start, headingRad);
+                if (Trees?.FirstContact(path, start, random) is { } tree)
+                {
+                    treeHit = tree.Index + 1;
+                    propHit = tree.Prop;
+                    buildingHit = tree.Building != null;
+                    end = OffTheTree(path, tree, random, ref landing, ref carryYd, ref apexYd, ref hang, ref descent);
+                }
             }
             else
             {
@@ -325,6 +336,8 @@ public sealed class HoleRound
                 if (Trees?.FirstContact(path, start, random) is { } tree)
                 {
                     treeHit = tree.Index + 1;
+                    propHit = tree.Prop;
+                    buildingHit = tree.Building != null;
                     end = OffTheTree(path, tree, random, ref landing, ref carryYd, ref apexYd, ref hang, ref descent);
                 }
                 else end = Finish(path, rules.Event, CourseGround.ToCourse(r.FinalPosition), cup: true);
@@ -372,6 +385,18 @@ public sealed class HoleRound
             holed = true;
             message = $"Tapped in. {ScoreName(Strokes, Hole.Par)}";
         }
+        else if (Trees?.Props?.Covering(rest) is { } inside && ObstacleRelief(rest) is { } clear)
+        {
+            // Come down on top of a grandstand, or inside a tent: dropped beside it, free (an immovable obstruction).
+            relief = clear;
+            message = $"Free relief from the {PropField.Name(inside.Kind)}: {LieName(clear.Lie).ToLowerInvariant()}, {clear.At.DistanceTo(Hole.Pin) * Units.WorldToYards:0} yd to the pin";
+        }
+        else if (Trees?.Buildings?.Covers(rest) == true && ObstacleRelief(rest) is { } off)
+        {
+            // Come to rest on a roof (in bounds): dropped beside the building, free, as from any immovable obstruction.
+            relief = off;
+            message = $"Free relief from the building: {LieName(off.Lie).ToLowerInvariant()}, {off.At.DistanceTo(Hole.Pin) * Units.WorldToYards:0} yd to the pin";
+        }
         else if (restLie == Lie.CartPath && CartPathRelief(rest) is { } drop)
         {
             relief = drop;
@@ -395,9 +420,9 @@ public sealed class HoleRound
             if (pickedUp) { Holed = PickedUp = true; _scores[HoleIndex] = Strokes; }
         }
 
-        if (treeHit != null) message = "Off a tree. " + message;
+        if (treeHit != null) message = (buildingHit ? "Off a building. " : propHit is { } kind ? $"Off the {PropField.Name(kind)}. " : "Off a tree. ") + message;
         var flight = new FlightResult(path, landing, carryYd, start.DistanceTo(rest) * Units.WorldToYards, apexYd,
-            Offline(start, rest, headingRad) * Units.WorldToYards, hang, descent) { TreeHitIndex = treeHit };
+            Offline(start, rest, headingRad) * Units.WorldToYards, hang, descent) { TreeHitIndex = treeHit, PropHit = propHit != null || buildingHit };
         return new ShotOutcome(flight, start, rest, restLie, Ball, holed, penalty, Strokes, message) { LieEffect = lieEffect, PickedUp = pickedUp };
     }
 
@@ -513,18 +538,25 @@ public sealed class HoleRound
 
     /// <summary>
     /// The ball met a tree: the path stops there and carries on as what's left of it. A trunk throws it back the way it
-    /// came; a branch takes most of its speed and sends it off in a new direction. It falls from there and rolls out,
-    /// with the usual rules (hazards, the cup) applying from where it comes down.
+    /// came; a branch takes most of its speed and sends it off in a new direction. A building's wall or roof bounces it
+    /// off as a hard face does. It falls from there (off any building it meets on the way down, and rolling down or
+    /// along a roof it lands on) and rolls out, with the usual rules (hazards, the cup) applying from where it comes
+    /// down; one that comes to rest on a roof stays there (it's dropped clear, or is out of bounds, as the rules say).
     /// </summary>
     private (P2 Stop, Lie Lie, bool Holed) OffTheTree(List<FlightPoint> path, in TreeContact hit, Random random,
         ref int landing, ref double carryYd, ref double apexYd, ref double hang, ref double descent)
     {
         bool stillInAir = hit.Index < landing;
+        var start = new P2(path[0].X, path[0].Z);
         path.RemoveRange(hit.Index + 1, path.Count - hit.Index - 1);
-        path.Add(hit.At);
+        if (hit.At.T > path[^1].T) path.Add(hit.At);
 
         double vx = hit.VelocityX, vy = hit.VelocityY, vz = hit.VelocityZ;
-        if (hit.Trunk)
+        if (hit.Building is { } face)
+        {
+            (vx, vy, vz) = Bounce(vx, vy, vz, face);
+        }
+        else if (hit.Trunk)
         {
             var away = new P2(hit.At.X - hit.TreeAt.X, hit.At.Z - hit.TreeAt.Z);
             double length = Math.Max(away.Length, 1e-6);
@@ -543,14 +575,31 @@ public sealed class HoleRound
             vy = up * speed;
         }
 
+        var buildings = Trees?.Buildings;
         double x = hit.At.X, y = hit.At.Y, z = hit.At.Z, t = hit.At.T;
+        bool onRoof = false;
         for (double fallen = 0; fallen < 20; fallen += RecordEvery)
         {
             vy -= PhysicsConstants.Gravity * RecordEvery;
-            x += vx * RecordEvery;
-            y += vy * RecordEvery;
-            z += vz * RecordEvery;
+            double nx = x + vx * RecordEvery, ny = y + vy * RecordEvery, nz = z + vz * RecordEvery;
             t += RecordEvery;
+            if (buildings != null && buildings.Meets(new P2(x, z), y, new P2(nx, nz), ny, start, out var met))
+            {
+                (vx, vy, vz) = Bounce(vx, vy, vz, met);
+                onRoof = met.Roof;
+                if (met.Roof)
+                {
+                    // On the roof: it goes on along it, just over it.
+                    (x, z) = (nx, nz);
+                    y = met.RoofY + 0.001;
+                }
+                // (Off a wall it stays where it was, going the other way.)
+                path.Add(new FlightPoint(t, x, y, z));
+                if (onRoof && Math.Sqrt(vx * vx + vy * vy + vz * vz) < RestsOnRoof) break;
+                continue;
+            }
+            (x, y, z) = (nx, ny, nz);
+            onRoof = false;
             double ground = GroundAt(new P2(x, z));
             bool down = y <= ground;
             if (down) y = ground;
@@ -567,7 +616,53 @@ public sealed class HoleRound
             hang = t;
             descent = Math.Atan2(-vy, Math.Max(new P2(vx, vz).Length, 1e-6)) * 180 / Math.PI;
         }
-        return RollFrom(path, at, new P2(vx, vz) * LandingKeeps, t, cup: true);
+        // Come to rest up on a roof: it stays there.
+        if (onRoof) return (at, Hole.LieAt(at), false);
+        int rolled = path.Count;
+        var end = RollFrom(path, at, new P2(vx, vz) * LandingKeeps, t, cup: true);
+        return buildings == null ? end : AgainstTheWall(path, rolled, start, buildings) ?? end;
+    }
+
+    /// <summary>What's left of the speed into a building's face (wall or roof) after a bounce, and how much the face's grip takes off the speed along it.</summary>
+    private const double WallBounce = 0.45, FaceGrip = 0.2;
+    /// <summary>Slower than this (wu/s) into a face, the ball doesn't bounce but rolls along it, slowed by rolling (a share of gravity).</summary>
+    private const double RollsOnFace = 1.0, FaceRoll = 0.15;
+    /// <summary>A ball going slower than this on a roof (wu/s) has come to rest there.</summary>
+    private const double RestsOnRoof = 0.15;
+
+    /// <summary>
+    /// The velocity off a building's face: its speed into the face turned back with <see cref="WallBounce"/> of it (a
+    /// slow one not at all), and its speed along the face slowed by the face's grip (as a ball rolling on it, for a slow one).
+    /// </summary>
+    private static (double, double, double) Bounce(double vx, double vy, double vz, BuildingHit face)
+    {
+        double into = vx * face.NX + vy * face.NY + vz * face.NZ;
+        if (into >= 0) return (vx, vy, vz);   // (already going away from it)
+        double tx = vx - into * face.NX, ty = vy - into * face.NY, tz = vz - into * face.NZ;
+        double along = Math.Sqrt(tx * tx + ty * ty + tz * tz);
+        bool rolling = -into < RollsOnFace;
+        double slow = rolling ? FaceRoll * PhysicsConstants.Gravity * RecordEvery : FaceGrip * (1 + WallBounce) * -into;
+        double keep = along > 1e-9 ? Math.Max(0, along - slow) / along : 0;
+        double back = rolling ? 0 : -into * WallBounce;
+        return (tx * keep + back * face.NX, ty * keep + back * face.NY, tz * keep + back * face.NZ);
+    }
+
+    /// <summary>
+    /// Where a ball rolling out (the path from <paramref name="from"/>) first runs into a building's wall: it stops
+    /// against it, and the path ends there. Null if it doesn't.
+    /// </summary>
+    private (P2 Stop, Lie Lie, bool Holed)? AgainstTheWall(List<FlightPoint> path, int from, P2 start, BuildingField buildings)
+    {
+        for (int i = Math.Max(from, 1); i < path.Count; i++)
+        {
+            var a = path[i - 1];
+            var b = path[i];
+            if (!buildings.Meets(new P2(a.X, a.Z), a.Y, new P2(b.X, b.Z), b.Y, start, out _)) continue;
+            path.RemoveRange(i, path.Count - i);
+            var stop = new P2(a.X, a.Z);
+            return (stop, Hole.LieAt(stop), false);
+        }
+        return null;
     }
 
     /// <summary>How far clear of a cart path the relief point is (the ball and the golfer's stance), m.</summary>
@@ -595,9 +690,43 @@ public sealed class HoleRound
                 double a = 2 * Math.PI * k / steps;
                 var p = at + new P2(Math.Cos(a), Math.Sin(a)) * r;
                 double d = p.DistanceTo(hole.Pin);
-                if (d < toPin || d >= bestToPin || paths.Any(c => c.DistanceTo(p) < ReliefClearance)) continue;
+                if (d < toPin || d >= bestToPin || paths.Any(c => c.DistanceTo(p) < ReliefClearance) || Trees?.Buildings?.Covers(p, ReliefClearance) == true) continue;
                 var lie = hole.LieAt(p);
                 if (lie is Lie.Fairway or Lie.Rough or Lie.DeepRough or Lie.Fringe or Lie.Tee) { best = (p, lie); bestToPin = d; }
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    /// <summary>Furthest the search for relief from a prop or building looks (wu): the biggest grandstand is about 50 wu across, a clubhouse more.</summary>
+    private const double PropReliefSearch = 120;
+
+    /// <summary>
+    /// Free relief from a prop or building the ball came to rest inside or on (on top of a grandstand, under a tent,
+    /// on a roof): the nearest point at least <see cref="ReliefClearance"/> clear of every prop and building, no nearer
+    /// the hole, in bounds and not in water. Of equally near points, the one closest to the hole. Null if there's none
+    /// within <see cref="PropReliefSearch"/>.
+    /// </summary>
+    private (P2 At, Lie Lie)? ObstacleRelief(P2 at)
+    {
+        var hole = Hole;
+        var props = Trees?.Props;
+        var buildings = Trees?.Buildings;
+        double toPin = at.DistanceTo(hole.Pin);
+        for (double r = 0.5; r <= PropReliefSearch; r += 0.5)
+        {
+            (P2 At, Lie Lie)? best = null;
+            double bestToPin = double.MaxValue;
+            int steps = Math.Max(72, (int)Math.Ceiling(2 * Math.PI * r / 0.5));
+            for (int k = 0; k < steps; k++)
+            {
+                double a = 2 * Math.PI * k / steps;
+                var p = at + new P2(Math.Cos(a), Math.Sin(a)) * r;
+                double d = p.DistanceTo(hole.Pin);
+                if (d < toPin || d >= bestToPin || props?.Covers(p, ReliefClearance) == true || buildings?.Covers(p, ReliefClearance) == true) continue;
+                var lie = hole.LieAt(p);
+                if (lie is not (Lie.Water or Lie.OutOfBounds or Lie.CartPath)) { best = (p, lie); bestToPin = d; }
             }
             if (best != null) return best;
         }
@@ -899,7 +1028,7 @@ public sealed class HoleRound
 
     public static string LieName(Lie lie) => lie switch
     {
-        Lie.OutOfBounds => "Out of bounds", Lie.DeepRough => "Deep rough", Lie.CartPath => "Cart path", _ => lie.ToString(),
+        Lie.OutOfBounds => "Out of bounds", Lie.DeepRough => "Deep rough", Lie.CartPath => "Cart path", Lie.PineStraw => "Pine straw", Lie.Waste => "Waste area", _ => lie.ToString(),
     };
 
     public static string ScoreName(int strokes, int par) => (strokes - par) switch

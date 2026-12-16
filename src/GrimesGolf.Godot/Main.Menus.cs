@@ -49,7 +49,7 @@ public partial class Main
         if (_outcome != null) FinishShot();
         if (_courseMode) { SaveRound(); EnterRange(); }
         _hud.ShowMainMenu(true);
-        var courses = CourseLibrary.All.Select(e => new CourseCard(e.Name, e.Description, e.Pack.Name, e.Pack.Place)).ToList();
+        var courses = CourseLibrary.All.Select(e => new CourseCard(e.Name, e.Description, e.Pack.ShownName, e.Pack.Place)).ToList();
         _hud.MainMenu.Open(ResumeText(), courses, _courseIndex, _settings.Golfers, _settings.SavedPlayers, _settings.Home?.Name, _settings.Setup);
         _hud.MainMenu.SetClosestToPin(_settings.ClosestToPin);
         ShowHomeHistory();
@@ -149,18 +149,20 @@ public partial class Main
             string stats;
             Course? c = null;
             Dictionary<TeeColor, IReadOnlyList<Hole>>? teed = null;
+            ShownCard? card = null;
             try
             {
                 c = entry.Load();
-                // (The holes from each set of tees, for the lengths Game Setup shows.)
+                // (The holes from each set of tees, for the lengths Game Setup shows, and the scorecard's names and yardages for them.)
                 teed = Enum.GetValues<TeeColor>().ToDictionary(t => t, t => TeeBoxes.Play(c, t).Holes);
+                card = c.Card?.Value;
                 stats = CourseSummary.Of(c).ToString();
             }
             catch (Exception ex) { stats = $"Couldn't load: {ex.Message}"; }
             Post(() =>
             {
                 _hud.MainMenu.SetCourseStats(index, stats);
-                if (c != null) _hud.MainMenu.SetCourseHoles(index, c.Holes, CourseAltitudeUnits(c) / Units.FeetToWorld, teed);
+                if (c != null) _hud.MainMenu.SetCourseHoles(index, c.Holes, CourseAltitudeUnits(c) / Units.FeetToWorld, teed, card);
             });
         });
     }

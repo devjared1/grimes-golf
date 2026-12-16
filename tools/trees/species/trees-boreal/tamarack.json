@@ -1,0 +1,92 @@
+{
+  "id": "tamarack",
+  "name": "Tamarack",
+  "kind": "conifer",
+  "stands": true,
+  "share": 0.7,
+  "height": 16,
+  "maxHeight": 25,
+  "variants": [
+    {
+      "aspect": 0.4,
+      "seed": 821
+    },
+    {
+      "aspect": 0.5,
+      "seed": 822
+    },
+    {
+      "aspect": 0.62,
+      "seed": 823
+    }
+  ],
+  "grow": {
+    "whorls": 22,
+    "branches": 5,
+    "pitch_low": -12,
+    "pitch_high": 22,
+    "curl": 14,
+    "arch": 0.0,
+    "fill": 0.85,
+    "spacing": 1.0,
+    "laterals": 0.7,
+    "lateral_length": 0.3
+  },
+  "bark": {
+    "texture": "plated",
+    "trunk": 0.014,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.2,
+    "color": [
+      0.17,
+      0.11,
+      0.08
+    ]
+  },
+  "foliage": {
+    "atlas": [
+      2,
+      2
+    ],
+    "size": 1.4,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.1,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2100,
+    "lod1_cards": 560,
+    "lod1_scale": 1.45,
+    "color": [
+      0.16,
+      0.28,
+      0.09
+    ]
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "twig": [
+      0.22,
+      0.15,
+      0.09
+    ],
+    "vary": 0.14,
+    "spray": 0.4,
+    "length": 0.028,
+    "width": 0.008,
+    "per_tuft": 70,
+    "color": [
+      0.2,
+      0.33,
+      0.1
+    ]
+  },
+  "leaf_seed": 83,
+  "wet": true
+}

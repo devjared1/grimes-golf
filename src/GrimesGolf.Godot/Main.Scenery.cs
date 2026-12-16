@@ -6,9 +6,11 @@ namespace GrimesGolf.Game;
 /// <summary>
 /// Scenery packs (<see cref="SceneryStore"/>): the tree models and other big files a course is drawn with, kept out of
 /// the app and downloaded once into the data folder. The packs already here are loaded when the app starts; the ones a
-/// course lists and this PC lacks (or has an older version of) are downloaded in the background when the course is
-/// loaded or installed. Nothing waits for them: until a pack is here the built-in scenery is drawn, and a pack that
-/// arrives is used by the next course that's loaded.
+/// course is drawn with and this PC lacks (or has an older version of) are downloaded in the background when the course
+/// is loaded or installed: the tree pack of its region (<see cref="TreePacks"/>; the first pack while the catalog has
+/// none for the region), and whatever else its manifest lists. Nothing waits for them: until a pack is here the scenery
+/// there is gets drawn (the first pack's trees, or the built-in ones), and a pack that arrives is used by the next
+/// course that's loaded.
 /// <para>
 /// Not on the iPad (it keeps the built-in scenery), and not in a checkout that has built the trees itself
 /// (<c>tools/trees/build.ps1</c>): those are drawn as they are.
@@ -31,7 +33,7 @@ public partial class Main
     private void LoadSceneryPacks(string[] args)
     {
 #if !GG_IOS
-        if (Godot.FileAccess.FileExists(ModelTrees.Folder + "trees.json")) return;   // (built here)
+        if (ModelTrees.BuiltHere()) return;
         _scenery = new SceneryStore(Web, CatalogUrl(args), SceneryFolder, SceneryStore.Desktop);
         try
         {
@@ -59,20 +61,27 @@ public partial class Main
     }
 
     /// <summary>
-    /// Downloads the scenery packs a course lists that aren't here yet (or are older than the catalog's), in the
-    /// background. While the loading screen is up it shows how far the download is.
+    /// Downloads the scenery packs a course is drawn with that aren't here yet (or are older than the catalog's), in
+    /// the background. While the loading screen is up it shows how far the download is.
     /// </summary>
-    private async void FetchScenery(CoursePack course)
+    private async void FetchScenery(CourseLibrary.Entry course)
     {
         if (_scenery is not { } store || _sceneryBusy) return;
-        var needs = course.Scenery.Where(n => !_sceneryChecked.Contains(n.Id)).ToList();
-        if (needs.Count == 0) return;
         _sceneryBusy = true;
         try
         {
+            // (The region is read from the course's files if it isn't loaded yet: not on this thread. A course that
+            // can't be read is reported when it's loaded; here it's only left without a region of its own.)
+            var region = await Task.Run(() =>
+            {
+                try { return course.FindRegion(); }
+                catch (Exception) { return Region.Southeast; }
+            });
+            var needs = TreePacks.Needs(course.Pack.Scenery, region).Where(n => !_sceneryChecked.Contains(n.Id)).ToList();
+            if (needs.Count == 0) return;
             var catalog = await store.FetchCatalog();
             var before = store.Installed();
-            foreach (var pack in store.Wanted(needs, catalog))
+            foreach (var pack in store.Wanted(TreePacks.OrFallback(needs, catalog, SceneryStore.Desktop), catalog))
             {
                 Log($"Scenery: downloading {pack.Id} version {pack.Version} ({pack.Bytes / 1e6:0} MB).");
                 int shown = -1;
@@ -96,7 +105,7 @@ public partial class Main
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Log($"Scenery: couldn't download it ({ex.Message}); playing with the built-in scenery.");
+            Log($"Scenery: couldn't download it ({ex.Message}); playing with the scenery that's here.");
         }
         finally
         {

@@ -25,4 +25,16 @@ public sealed class RelayOptions
     public int SendQueue { get; set; } = 256;
     /// <summary>A connection that hasn't said create or join by then is closed.</summary>
     public TimeSpan HelloTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// A Cloudflare Realtime TURN key, for the browser-play video where it can't go directly (see
+    /// <see cref="TurnServers"/>): its id and its secret. Both empty = no TURN servers.
+    /// </summary>
+    public string? TurnKeyId { get; set; }
+    public string? TurnKeyToken { get; set; }
+    public string TurnApi { get; set; } = "https://rtc.live.cloudflare.com";
+    /// <summary>How long a name and password for the TURN servers works: longer than a lobby lasts.</summary>
+    public TimeSpan TurnLife { get; set; } = TimeSpan.FromHours(24);
+    /// <summary>How long the same name and password is given out before a new one is made.</summary>
+    public TimeSpan TurnReuse { get; set; } = TimeSpan.FromHours(1);
 }

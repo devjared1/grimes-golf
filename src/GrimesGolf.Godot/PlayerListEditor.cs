@@ -34,7 +34,9 @@ public partial class PlayerListEditor : VBoxContainer
     private IReadOnlyList<Golfer> _saved = Array.Empty<Golfer>();
     /// <summary>What the pick list is offering (its item ids index this).</summary>
     private List<Golfer> _offered = new();
-    private readonly List<(LineEdit Name, CheckBox LeftHanded, int? Origin)> _players = new();
+    private readonly List<(LineEdit Name, CheckBox LeftHanded, int? Origin, Label Tag)> _players = new();
+    /// <summary>A few words beside a player's row, by name (see <see cref="SetTags"/>).</summary>
+    private IReadOnlyDictionary<string, string> _tags = new Dictionary<string, string>();
 
     public override void _Ready()
     {
@@ -130,6 +132,53 @@ public partial class PlayerListEditor : VBoxContainer
 
     public void Load(IReadOnlyList<Golfer> golfers) => Rebuild(golfers.Select((g, i) => (g, (int?)i)).ToList());
 
+    /// <summary>
+    /// A player who joined from somewhere else (a web page): a row at the end, the others left as they are (someone
+    /// may be typing in one). Nothing if they have a row already. Doesn't raise <see cref="Changed"/>.
+    /// </summary>
+    public void AddPlayer(Golfer golfer)
+    {
+        if (_players.Any(p => p.Name.Text.Trim().Equals(golfer.Name, StringComparison.OrdinalIgnoreCase))) return;
+        AddRow(golfer, null);
+        UpdateButtons();
+    }
+
+    /// <summary>The row with this name gets another (they changed it somewhere else). Doesn't raise <see cref="Changed"/>.</summary>
+    public void RenamePlayer(string from, string to)
+    {
+        foreach (var p in _players.Where(p => p.Name.Text.Trim().Equals(from, StringComparison.OrdinalIgnoreCase))) p.Name.Text = to;
+        UpdateButtons();
+    }
+
+    /// <summary>Takes these players' rows off (they left from somewhere else). Doesn't raise <see cref="Changed"/>.</summary>
+    public void RemovePlayers(IReadOnlyCollection<string> names)
+    {
+        var left = _players.Where(p => !names.Contains(p.Name.Text.Trim(), StringComparer.OrdinalIgnoreCase)).ToList();
+        if (left.Count == _players.Count || left.Count == 0) return;
+        Rebuild(left.Select(p => (new Golfer(p.Name.Text, p.LeftHanded.ButtonPressed), p.Origin)).ToList());
+    }
+
+    /// <summary>
+    /// A few words shown on the rows of the players with these names ("From a browser · Square, monitor connected"),
+    /// for as long as the row keeps the name.
+    /// </summary>
+    public void SetTags(IReadOnlyDictionary<string, string> tags)
+    {
+        _tags = tags;
+        UpdateTags();
+    }
+
+    private void UpdateTags()
+    {
+        foreach (var p in _players)
+        {
+            string tag = _tags.FirstOrDefault(t => t.Key.Equals(p.Name.Text.Trim(), StringComparison.OrdinalIgnoreCase)).Value ?? "";
+            if (p.Tag.Text == tag) continue;
+            p.Tag.Text = tag;
+            p.Tag.GetParent<Control>().Visible = tag.Length > 0;
+        }
+    }
+
     private void Rebuild(IReadOnlyList<(Golfer Golfer, int? Origin)> players)
     {
         // A row's Remove button rebuilds the list from its own Pressed signal, so it can't be freed right now.
@@ -165,7 +214,8 @@ public partial class PlayerListEditor : VBoxContainer
             h.AddChild(save);
         }
         var remove = new Button { Text = "Remove", ThemeTypeVariation = "FlatButton" };
-        var entry = (name, lh, origin);
+        var tag = UiTheme.Text("", 14, UiTheme.Accent);
+        var entry = (name, lh, origin, tag);
         remove.Pressed += () =>
         {
             int i = _players.IndexOf(entry);
@@ -177,6 +227,12 @@ public partial class PlayerListEditor : VBoxContainer
         };
         h.AddChild(remove);
         _rows.AddChild(h);
+        // Under the row, in line with the name: a word about the player (see SetTags), shown only when there is one.
+        var under = new MarginContainer { Visible = false };
+        under.AddThemeConstantOverride("margin_left", 34);
+        under.AddThemeConstantOverride("margin_bottom", 4);
+        under.AddChild(tag);
+        _rows.AddChild(under);
         _players.Add(entry);
     }
 
@@ -189,5 +245,6 @@ public partial class PlayerListEditor : VBoxContainer
         _add.Visible = AddButtonHost == null || !_pick.Visible;
         foreach (var row in _rows.GetChildren().OfType<HBoxContainer>())
             row.GetChildren().OfType<Button>().Last().Disabled = _players.Count <= 1;
+        UpdateTags();
     }
 }

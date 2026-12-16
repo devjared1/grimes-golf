@@ -5,7 +5,21 @@ namespace GrimesGolf.Core.Course;
 /// cut beside the fairways, tees and greens, and <see cref="DeepRough"/> everything further out. A ball that stops on
 /// a <see cref="CartPath"/> gets free relief (<see cref="HoleRound"/>), so it's never played from there.
 /// </summary>
-public enum Lie { Tee, Fairway, Fringe, Rough, DeepRough, Green, Bunker, Water, OutOfBounds, CartPath }
+public enum Lie
+{
+    Tee, Fairway, Fringe, Rough, DeepRough, Green, Bunker, Water, OutOfBounds, CartPath,
+    /// <summary>The desert floor: what a desert course's ground is where nobody waters it (<see cref="NativeGround"/>).</summary>
+    Desert,
+    /// <summary>Under the pines: a bed of fallen needles over firm ground.</summary>
+    PineStraw,
+    /// <summary>Sand that isn't a bunker: dunes, washes and waste areas, as the map marks them.</summary>
+    Waste,
+    /// <summary>Marsh: wet ground under tall grass.</summary>
+    Marsh,
+}
+
+/// <summary>A patch of ground the map marks as something other than grass (<see cref="Hole.NativeAreas"/>).</summary>
+public sealed record NativeArea(NativeGround Kind, Shape Shape);
 
 /// <summary>A ground point in world units, in the same frame as <see cref="FlightPoint"/>: X forward from the tee, Z right.</summary>
 public readonly record struct P2(double X, double Z)
@@ -90,6 +104,9 @@ public sealed record Polygon(IReadOnlyList<P2> Points) : Shape
 {
     public override Bounds Box { get; } = Bounds.Of(Points);
 
+    /// <summary>Parts cut out of it (the islands in a pond): a point inside one isn't in the polygon.</summary>
+    public IReadOnlyList<Polygon> Holes { get; init; } = Array.Empty<Polygon>();
+
     public override bool Contains(P2 p)
     {
         if (!Box.Contains(p)) return false;
@@ -99,14 +116,29 @@ public sealed record Polygon(IReadOnlyList<P2> Points) : Shape
             P2 a = Points[i], b = Points[j];
             if ((a.Z > p.Z) != (b.Z > p.Z) && p.X < (b.X - a.X) * (p.Z - a.Z) / (b.Z - a.Z) + a.X) inside = !inside;
         }
-        return inside;
+        if (!inside) return false;
+        foreach (var hole in Holes) if (hole.Contains(p)) return false;
+        return true;
     }
 
     public override double DistanceTo(P2 p)
     {
+        double best = EdgeDistance(p);
+        foreach (var hole in Holes)
+        {
+            // (Only an island whose box is nearer than the shore found so far can be nearer still: a pond can have hundreds.)
+            var b = hole.Box;
+            double dx = Math.Max(Math.Max(b.Min.X - p.X, p.X - b.Max.X), 0), dz = Math.Max(Math.Max(b.Min.Z - p.Z, p.Z - b.Max.Z), 0);
+            if (dx * dx + dz * dz < best * best) best = Math.Min(best, hole.EdgeDistance(p));
+        }
+        return Contains(p) ? -best : best;
+    }
+
+    private double EdgeDistance(P2 p)
+    {
         double best = double.MaxValue;
         for (int i = 0, j = Points.Count - 1; i < Points.Count; j = i++) best = Math.Min(best, Strip.SegmentDistance(p, Points[j], Points[i]));
-        return Contains(p) ? -best : best;
+        return best;
     }
 
     public P2 Centroid => new(Points.Average(p => p.X), Points.Average(p => p.Z));
@@ -201,11 +233,77 @@ public sealed record Hole(
     /// <summary>The mapped hole line, tee to pin (dog-leg points included), if known.</summary>
     public IReadOnlyList<P2>? Route { get; init; }
 
+    /// <summary>What the ground is beyond the turf (<see cref="RegionLook.Native"/>): grass unless the course's region says otherwise.</summary>
+    public NativeGround Native { get; init; }
+
+    /// <summary>
+    /// The grass the map marks out besides the fairways (its rough, and any other watered grass), where a course maps
+    /// it: with <see cref="Native"/> ground, what's outside these is the native ground. Empty where it isn't mapped,
+    /// and then the grass is taken to run <see cref="NativeFrom"/> out from the fairways, tees and greens.
+    /// </summary>
+    public IReadOnlyList<Shape> Turf { get; init; } = Array.Empty<Shape>();
+
+    /// <summary>How far the watered grass runs from fairways, tees and greens where the map doesn't say, m.</summary>
+    public const double NativeFrom = 30;
+
+    /// <summary>
+    /// Whether a point that's on no mown or built surface is on grass (rough) and not on native ground. Always, where
+    /// the native ground is grass.
+    /// </summary>
+    public bool OnTurf(P2 p)
+    {
+        if (Native == NativeGround.Grass) return true;
+        if (Turf.Count > 0) return Turf.Any(t => t.Box.Contains(p) && t.Contains(p));
+        return p.DistanceTo(Tee) <= TeeBoxRadius + NativeFrom
+            || Fairways.Any(f => Within(f, p, NativeFrom)) || Tees.Any(t => Within(t, p, NativeFrom)) || Greens.Any(g => Within(g, p, NativeFrom));
+    }
+
+    /// <summary>
+    /// Ground the map marks as something else than grass: sand that isn't a bunker and marsh (which are what they are
+    /// right up to the fairway's edge), then the woods whose floor is pine straw where the region's is (which begin
+    /// beyond the first cut, as woods are mapped loosely). The first that holds a point says what it is.
+    /// </summary>
+    public IReadOnlyList<NativeArea> NativeAreas { get; init; } = Array.Empty<NativeArea>();
+
+    /// <summary>The lie a kind of native ground is (deep rough where it's grass).</summary>
+    public static Lie LieOf(NativeGround ground) => ground switch
+    {
+        NativeGround.Desert => Lie.Desert, NativeGround.PineStraw => Lie.PineStraw, NativeGround.Sand => Lie.Waste,
+        NativeGround.Marsh => Lie.Marsh, _ => Lie.DeepRough,
+    };
+
+    /// <summary>
+    /// The sea beside the course, as it is drawn over the course's ground (null for most courses): ground it covers is
+    /// water, so that a ball that goes where the sea is drawn splashes and is replayed, and never rolls on along the
+    /// bed under the surface. Out of bounds as well (the penalty and the replay are the same, and it's water the
+    /// player sees); in bounds, everywhere but the course's built surfaces as the map has them (bunkers, greens and
+    /// their fringe, tees, paths, mapped fairways), which play as themselves and over which the sea isn't drawn. (Not
+    /// a fairway generated along a hole's line where the map has none, a strip: the sea knows better than that guess.)
+    /// Set from the land around when the course loads (<see cref="CoursePack"/>).
+    /// </summary>
+    public SeaSheet? Sea { get; init; }
+
+    /// <summary>
+    /// The height of the water's surface over a point that is <see cref="Lie.Water"/> (the course's frame), where it
+    /// lies level above the ground: the sea's, or a pond's (<see cref="Terrain.WaterLevel"/>). Null where there's no
+    /// such surface (dry ground, a creek that follows the ground). A splash is drawn there, not on the bed. Inside a
+    /// pond's outline the pond's own level wins over a sea the land around puts there too (the sea's sheet isn't drawn
+    /// over a pond that lies level: <c>TerrainGround</c>).
+    /// </summary>
+    public double? WaterSurfaceAt(P2 p, Terrain? terrain)
+    {
+        if (terrain != null)
+            foreach (var w in Water)
+                if (w.Box.Contains(p) && w.Contains(p) && terrain.WaterLevel(w) is { } level) return level;
+        if (Sea != null && Sea.Covers(p) && LieAt(p) == Lie.Water) return Sea.Top;
+        return null;
+    }
+
     public bool InBounds(P2 p) => Boundary == null ? Bounds.Contains(p) : Boundary.Any(b => b.Contains(p));
 
     public Lie LieAt(P2 p)
     {
-        if (!InBounds(p)) return Lie.OutOfBounds;
+        if (!InBounds(p)) return Sea != null && Sea.Covers(p) ? Lie.Water : Lie.OutOfBounds;
         if (Bridges.Count > 0 && Bridges.Any(b => b.Contains(p))) return Lie.CartPath;
         if (Water.Any(w => w.Contains(p))) return Lie.Water;
         if (Bunkers.Any(b => b.Contains(p))) return Lie.Bunker;
@@ -213,8 +311,20 @@ public sealed record Hole(
         if (Greens.Any(g => Within(g, p, FringeWidth))) return Lie.Fringe;
         if (p.DistanceTo(Tee) <= TeeBoxRadius || Tees.Any(t => t.Contains(p))) return Lie.Tee;
         if (CartPaths.Any(c => c.Contains(p))) return Lie.CartPath;
-        if (Fairways.Any(f => f.Contains(p))) return Lie.Fairway;
-        return InFirstCut(p) ? Lie.Rough : Lie.DeepRough;
+        if (Fairways.Any(f => f is not Strip && f.Contains(p))) return Lie.Fairway;
+        // (A fairway generated along the hole's line where the map has none, a strip, is a guess: the sea knows better.)
+        if (Sea != null && Sea.Covers(p)) return Lie.Water;
+        if (Fairways.Any(f => f is Strip && f.Contains(p))) return Lie.Fairway;
+        var mapped = NativeGround.Grass;
+        if (NativeAreas.Count > 0)
+            foreach (var area in NativeAreas)
+                if (area.Shape.Contains(p)) { mapped = area.Kind; break; }
+        if (mapped is NativeGround.Sand or NativeGround.Marsh) return LieOf(mapped);
+        if (InFirstCut(p)) return Lie.Rough;
+        // (The beach the map doesn't draw, between the sea and the dunes: SeaSheet.IsBeach.)
+        if (Sea != null && Sea.IsBeach(p)) return Lie.Waste;
+        if (mapped != NativeGround.Grass && !(Turf.Count > 0 && Turf.Any(t => t.Contains(p)))) return LieOf(mapped);
+        return OnTurf(p) ? Lie.DeepRough : LieOf(Native);
     }
 
     private bool InFirstCut(P2 p) =>

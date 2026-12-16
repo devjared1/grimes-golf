@@ -368,13 +368,14 @@ public class R10SessionTests
         public MonitorBattery? Battery;
         public Task Running = Task.CompletedTask;
 
-        public Run(Action<FakeR10Device>? setUp = null, TimeSpan? registerTimeout = null)
+        public Run(Action<FakeR10Device>? setUp = null, TimeSpan? registerTimeout = null, TimeSpan? keepAlive = null, TimeSpan? wakeAgainAfter = null)
         {
             setUp?.Invoke(Device);
             Session = new R10Session(() => Device, Log.Enqueue, Raw.Enqueue)
             {
                 RegisterTimeout = registerTimeout ?? TimeSpan.FromSeconds(5),
-                KeepAliveInterval = TimeSpan.FromMinutes(5),
+                KeepAliveInterval = keepAlive ?? TimeSpan.FromMinutes(5),
+                WakeAgainAfter = wakeAgainAfter ?? TimeSpan.FromSeconds(10),
             };
             Session.Connected += i => Connected.TrySetResult(i);
             Session.Ended += r => Ended.TrySetResult(r);
@@ -460,6 +461,24 @@ public class R10SessionTests
         Assert.Equal("Monitor asleep", run.NextReadiness().Text);
         run.WaitUntilReady();
         Assert.Equal(2, run.Device.Requests.Count(r => r == "wake"));
+        run.Session.Stop();
+    }
+
+    [Fact]
+    public async Task KeepsTryingToWakeOneThatWentBackToSleepStraightAfterBeingWoken()
+    {
+        // A real R10 did this when it was picked up and moved: asleep, woken, asleep again three seconds later. The
+        // second wake-up came too soon after the first to be sent, and it stayed asleep until the connection dropped.
+        var run = new Run(keepAlive: TimeSpan.FromMilliseconds(200), wakeAgainAfter: TimeSpan.FromSeconds(1)).Start();
+        await Soon(run.Connected.Task);
+        run.WaitUntilReady();
+        run.Device.Sleep();
+        run.WaitUntilReady();
+        run.Device.Sleep();   // too soon for another wake-up
+        Assert.Equal("Monitor asleep", run.NextReadiness().Text);
+        Assert.Equal(2, run.Device.Requests.Count(r => r == "wake"));
+        run.WaitUntilReady();   // the keep-alive's check finds it still asleep and wakes it
+        Assert.Equal(3, run.Device.Requests.Count(r => r == "wake"));
         run.Session.Stop();
     }
 

@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using Godot;
 using GrimesGolf.Core;
 using GrimesGolf.Core.Audio;
@@ -48,6 +48,9 @@ public partial class Main
         _autoNextIn = -1;
         // The range plays the physics as tuned, in fine weather.
         ActivePhysics.SetConditions(null);
+        Scenery.UseRegion(null, _sun);
+        _ambience.For(null);
+        _weather?.SetHaze(1);
         _weather?.Set(Weather.Mild);
         if (wasCourse) ForgetLastShot();
         _hud.SetCourseMode(false);
@@ -61,6 +64,7 @@ public partial class Main
         _outcome = null;
         _player.CupAt = null;
         _player.LieAt = null;
+        _player.WaterTop = null;
         _player.SetOtherBalls(Array.Empty<ShotPlayer.OtherBall>());
         _player.Clear();
         _rangeResult = null;
@@ -139,8 +143,11 @@ public partial class Main
         }
         _course?.QueueFree();
         _course = null;
-        _hud.SetCredit(_courseDef.Credit);
+        // (The scorecard's credit joins the map's wherever its yardages are shown.)
+        _hud.SetCredit(ShownCard.CreditOf(_courseDef));
         Log($"{_courseDef.Name}: {_courseDef.Holes.Count} holes, par {_courseDef.Holes.Sum(h => h.Par)}, {_courseDef.Holes.Sum(h => h.LengthYards):0} yd from the {_courseDef.Tees.ToString().ToLowerInvariant()} tees.");
+        if (_courseDef.Card?.Value?.For(_courseDef.Tees) is { } cardTees)
+            Log($"  On its scorecard: the {cardTees.Name} tees, {_courseDef.Card.Value.Yards(_courseDef.Tees, _courseDef.Holes):#,0} yd{(cardTees.RatingText.Length > 0 ? ", " + cardTees.RatingText.ToLowerInvariant() : "")}.");
         foreach (var note in _courseDef.Notes) Log("  " + note);
 
         if (saved != null)
@@ -152,6 +159,7 @@ public partial class Main
             int played = saved.Players[0].Scores.Count(s => s != null);
             Log($"Carrying on the round started {saved.Started:ddd HH:mm} ({string.Join(", ", saved.Players.Select(p => p.Name))}): " +
                 $"hole {_match.Hole.Number}, {played} hole{(played == 1 ? "" : "s")} played.");
+            ResumeRemoteFor(saved.Players.Select(p => p.Name));
         }
         else NewMatchState();
         return true;
@@ -222,11 +230,12 @@ public partial class Main
         var entry = CourseLibrary.All[index];
         _loading = true;
         _hud.Loading.Open(entry.Name, Brand.CourseLogo(entry.Name.Split(" (")[0]), "Loading the course map and elevation…");
-        FetchScenery(entry.Pack);
+        FetchScenery(entry);
         try
         {
             await NextFrames(2);   // the screen is drawn before the work starts
-            try { await Task.Run(entry.Load); }
+            // (With the course's scorecard, which takes the holes from every set of tees to fit.)
+            try { await Task.Run(() => entry.Load().Card?.Value); }
             catch (Exception) { /* LoadCourse tries again and reports it */ }
             _hud.Loading.SetStep("Building the course…");
             await NextFrames(2);
@@ -289,6 +298,10 @@ public partial class Main
         else
         {
             _course?.QueueFree();
+            // The course's part of the world: its turf, the land around it, its haze and the height of its sun.
+            Scenery.UseRegion(course, _sun);
+            _ambience.For(course);
+            _weather?.SetHaze(Scenery.Look.Haze);
             _course = new CourseWorld(course, round.Hole);
             AddChild(_course);
         }
@@ -303,6 +316,7 @@ public partial class Main
         _camera.GroundAt = terrain == null ? null : v => (float)terrain.HeightAt(new P2(-v.Z, v.X));
         _player.CupAt = BallAt(round.Hole.Pin);
         _player.LieAt = v => round.Hole.LieAt(new P2(-v.Z, v.X));
+        _player.WaterTop = v => round.Hole.WaterSurfaceAt(new P2(-v.Z, v.X), terrain) is { } top ? (float)top : null;
         _player.Clear(RestingBall(round));
         if (_practice != null) FramePracticeMinimap(); else FrameMinimap(round.Hole);
         _hud.HideResult();
@@ -319,7 +333,7 @@ public partial class Main
     {
         var route = hole.Route is { Count: >= 2 } r ? r : new[] { hole.Tee, hole.TeeAim, hole.Pin };
         _camera.Flyover(route.Select(p => BallAt(p)).ToList());
-        _hud.SetHint($"Hole {hole.Number}  ·  Par {hole.Par}  ·  {hole.LengthYards:0} yd      Space to skip");
+        _hud.SetHint($"Hole {hole.Number}  ·  Par {hole.Par}  ·  {ShownCard.YardsOf(_courseDef!, hole):0} yd      Space to skip");
     }
 
     // ---- next hole by itself -----------------------------------------------------------------
@@ -421,8 +435,9 @@ public partial class Main
             return null;
         }
         _outcome = o;
-        Sound(SoundSynth.ImpactFor(club));
+        Sound(SoundSynth.ImpactFor(club, puttOut ? null : s.BallMph));
         _player.Play(o.Flight);
+        _course?.Crowds?.Hush();   // L2 (crowds)
         _course?.SetAim(round.Ball, heading, 0, visible: false);
         if (!puttOut) CountShot(s, o.Flight, replay);
         // The launch numbers straight away; nothing about where it went (or the next shot) until the ball has
@@ -492,7 +507,8 @@ public partial class Main
         if (o.Penalty > 0 || (!o.Holed && o.NextBall != o.Rest)) _player.PlaceBall(BallAt(o.NextBall));   // penalty or cart-path relief
         // Holed (or tapped in): the ball rests at the bottom of the cup, against the flagstick.
         else if (o.Holed) _player.PlaceBall(CupBall(round.Hole));
-        if (o.Holed) CelebrateScore(match, round, o);
+        bool crowdHeard = _course?.Crowds?.React(o, round.Hole) ?? false;   // L2 (crowds): those near the ball react
+        if (o.Holed) CelebrateScore(match, round, o, crowdHeard);
         // The line across the top is for what needs saying: a plain "Fairway, 142 yd to the pin" is already on the
         // lie card and in the numbers, and so is what the lie did to the shot (it goes to the log).
         bool plain = !o.HoleOver && o.Penalty == 0 && o.NextBall == o.Rest && o.Flight.TreeHitIndex == null;
@@ -657,14 +673,19 @@ public partial class Main
             scoreNote = round.Holed && !round.PickedUp ? HoleRound.ScoreName(round.Strokes, hole.Par) : thru == 0 ? "" : $"thru {thru}";
             if (match.Teams) scoreNote = scoreNote.Length == 0 ? "team" : $"team, {scoreNote}";
         }
-        _hud.SetHoleCard(hole.Number, hole.Name, hole.Par, hole.LengthYards, stroke, score, scoreNote);
+        _hud.SetHoleCard(hole.Number, hole.Name, hole.Par, ShownCard.YardsOf(_courseDef!, hole), stroke, score, scoreNote);
         _hud.SetActivePlayer(golfer.Name, UiTheme.PlayerColor(match.Turn), several);
         _hud.SetTurn(several && !match.HoleComplete ? golfer.Name : null, UiTheme.PlayerColor(match.Turn), several ? Standings(match) : "");
         _hud.SetLeaderboard(match.Type == GameType.MatchPlay ? match.MatchText() : "Leaderboard", LeaderboardRows(match));
         var mulliganFor = match.LastToPlay is { } lp ? match.Rounds[lp] : round;
         _hud.SetMulligans(match.Rules.Mulligans, mulliganFor.MulligansLeft, match.CanMulligan && _outcome == null);
-        _hud.SetScorecard($"{_courseDef!.Name}  ·  {GameSetup.Name(match.Type)}", match.Holes.Select(h => h.Number).ToList(),
-            match.Holes.Select(h => h.Par).ToList(), ScorecardRows(match), match.HoleIndex);
+        // The yardage row is from the tees played, under the scorecard's name for them (with their rating and slope, and its credit) where it has them.
+        var card = _courseDef!.Card?.Value;
+        var cardTees = card?.For(_courseDef.Tees);
+        _hud.SetScorecard($"{_courseDef.Name}  ·  {GameSetup.Name(match.Type)}", match.Holes.Select(h => h.Number).ToList(),
+            match.Holes.Select(h => h.Par).ToList(), ScorecardRows(match), match.HoleIndex,
+            cardTees?.Name ?? _courseDef.Tees.ToString(), match.Holes.Select(h => (int)Math.Round(ShownCard.YardsOf(_courseDef, h))).ToList(),
+            card == null ? "" : string.Join("  ·  ", new[] { cardTees == null ? "" : $"{cardTees.Name} tees", cardTees?.RatingText ?? "", card.CreditLine }.Where(s => s.Length > 0)));
         SaveRound();
     }
 
@@ -844,6 +865,10 @@ public partial class Main
         Lie.Rough => new Color(0.70f, 0.74f, 0.36f),
         Lie.DeepRough => new Color(0.88f, 0.64f, 0.30f),
         Lie.Bunker => new Color(0.94f, 0.85f, 0.62f),
+        Lie.Desert => new Color(0.86f, 0.70f, 0.50f),
+        Lie.PineStraw => new Color(0.80f, 0.52f, 0.30f),
+        Lie.Waste => new Color(0.90f, 0.80f, 0.58f),
+        Lie.Marsh => new Color(0.70f, 0.72f, 0.36f),
         Lie.Water => new Color(0.42f, 0.66f, 0.96f),
         Lie.CartPath => new Color(0.80f, 0.80f, 0.78f),
         _ => UiTheme.Danger,
@@ -879,7 +904,8 @@ public partial class Main
     }
 
     /// <summary>"BIRDIE!" across the screen when a player holes out, in a color for how good it was.</summary>
-    private void CelebrateScore(Match match, HoleRound round, ShotOutcome o)
+    /// <param name="crowdHeard">A crowd on the course has already reacted, from where it stands: no other crowd sound.</param>
+    private void CelebrateScore(Match match, HoleRound round, ShotOutcome o, bool crowdHeard = false)
     {
         int strokes = o.Strokes, par = round.Hole.Par, diff = strokes - par;
         string name = HoleRound.ScoreName(strokes, par).ToUpperInvariant();
@@ -891,9 +917,11 @@ public partial class Main
         string who = match.Players.Count == 1 ? "" : match.Type == GameType.Scramble ? match.SideName(match.SideOf(match.Turn)) + "  ·  " : match.Golfer.Name + "  ·  ";
         string sub =$"{who}{strokes} stroke{(strokes == 1 ? "" : "s")} on hole {round.Hole.Number}";
         _hud.CelebrateScore(text, sub, color, sparks: diff < 0 || strokes == 1);
-        // The crowd goes wild for under par and claps a par; anything worse gets silence.
-        if (diff < 0 || strokes == 1) Sound(SoundEffect.Cheer);
-        else if (diff == 0) Sound(SoundEffect.Applause, -4);
+        // The crowd cheers an eagle or an ace, applauds a birdie and claps a par; anything worse gets silence.
+        if (crowdHeard) return;
+        if (diff < -1 || strokes == 1) Sound(SoundEffect.Cheer);
+        else if (diff == -1) Sound(SoundEffect.Applause);
+        else if (diff == 0) Sound(SoundEffect.Clap);
     }
 
     /// <summary>Flag in or out while putting (it's pulled by default once the ball is on the green).</summary>
@@ -977,6 +1005,6 @@ public partial class Main
         _online?.LocalAim(_aimHeading, _hud.ClubCode, _hud.Shot.Power);
     }
 
-    private static string HoleTitle(Hole h) =>
-        string.Join(" · ", new[] { $"Hole {h.Number}", h.Name, $"Par {h.Par}", $"{h.LengthYards:0} yd" }.Where(s => s.Length > 0));
+    private string HoleTitle(Hole h) =>
+        string.Join(" · ", new[] { $"Hole {h.Number}", h.Name, $"Par {h.Par}", $"{(_courseDef == null ? h.LengthYards : ShownCard.YardsOf(_courseDef, h)):0} yd" }.Where(s => s.Length > 0));
 }

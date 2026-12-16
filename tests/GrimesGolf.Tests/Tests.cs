@@ -889,6 +889,44 @@ public class OsmImporterTests
         Assert.True(c.Holes[1].Tee.X > c.Holes[1].Pin.X);         // reversed: tees off from the north end
         Assert.Contains(c.Notes, n => n.Contains("no number"));
     }
+
+    /// <summary>
+    /// A hole line from the south (34.0000) to the north (34.0030), with a green or a tee about 15 m square wherever
+    /// <paramref name="areas"/> says: whether it's still played northward.
+    /// </summary>
+    private static bool PlaysAsDrawn(params (string Golf, double Lat)[] areas)
+    {
+        var osm = new System.Text.StringBuilder("""<osm><node id="1" lat="34.0000" lon="-87.0000"/><node id="2" lat="34.0030" lon="-87.0000"/>""");
+        osm.Append("""<way id="100"><nd ref="1"/><nd ref="2"/><tag k="golf" v="hole"/><tag k="ref" v="1"/><tag k="par" v="4"/></way>""");
+        int id = 1000;
+        foreach (var (golf, lat) in areas)
+        {
+            int first = id;
+            foreach (var (dLat, dLon) in new[] { (-0.00007, -0.00008), (0.00007, -0.00008), (0.00007, 0.00008), (-0.00007, 0.00008) })
+                osm.Append(System.Globalization.CultureInfo.InvariantCulture, $"""<node id="{id++}" lat="{lat + dLat}" lon="{-87 + dLon}"/>""");
+            osm.Append($"""<way id="{id++}"><nd ref="{first}"/><nd ref="{first + 1}"/><nd ref="{first + 2}"/><nd ref="{first + 3}"/><nd ref="{first}"/><tag k="golf" v="{golf}"/></way>""");
+        }
+        osm.Append("</osm>");
+        var hole = OsmCourse.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(osm.ToString()))).Holes[0];
+        return hole.Pin.X > hole.Tee.X;
+    }
+
+    [Fact]
+    public void HoleLineIsPlayedAsDrawnUnlessItsOwnEndsSayOtherwise()
+    {
+        // Its own tee isn't mapped, and the last hole's green (south of it) and the next one's tee (north) are near: as drawn.
+        Assert.True(PlaysAsDrawn(("green", 33.9997), ("green", 34.0030), ("tee", 34.0034)));
+        // Its own green isn't mapped, its tee is.
+        Assert.True(PlaysAsDrawn(("green", 33.9997), ("tee", 34.0000), ("tee", 34.0034)));
+        // Neither is mapped: nothing says it's backwards.
+        Assert.True(PlaysAsDrawn(("green", 33.9997), ("tee", 34.0034)));
+        Assert.True(PlaysAsDrawn());
+
+        // Drawn from the green, or to the tee: turned round.
+        Assert.False(PlaysAsDrawn(("green", 34.0000), ("tee", 34.0030)));
+        Assert.False(PlaysAsDrawn(("green", 34.0000)));
+        Assert.False(PlaysAsDrawn(("tee", 34.0030)));
+    }
 }
 
 public class CartPathTests

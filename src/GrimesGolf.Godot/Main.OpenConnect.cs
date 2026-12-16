@@ -129,6 +129,7 @@ public partial class Main
             $"launch {s.LaunchDeg:0.0}°, direction {RangeShot.Side(s.DirectionDeg)}°, spin {s.SpinRpm:0} rpm, axis {RangeShot.Side(s.SpinAxisDeg)}°");
         // A connector with ready signals will say when it's ready again; one without stays ready.
         if (_session == null && _connectorSignalsReady) SetConnectorReady(false, false);
+        if (RemoteTurnBlocksLocalShot()) return;
         ShowShot(s);
     }
 

@@ -67,6 +67,16 @@ if (Test-Path "$Out/courses") { Remove-Item -Recurse -Force "$Out/courses" }
 Copy-Item -Recurse "$project/courses" "$Out/courses"
 Remove-Item -ErrorAction SilentlyContinue "$Out/courses/.gdignore"
 
+# The programs that send video to browser players (tools/streaming/get-tools.ps1 fetches them), beside the exe in
+# streaming/. Without them the game still runs; remote players just get no video (ffmpeg is also found on the PATH).
+$streaming = "$PSScriptRoot/streaming/bin"
+if (Test-Path "$streaming/mediamtx.exe") {
+    New-Item -ItemType Directory -Force "$Out/streaming" | Out-Null
+    Get-ChildItem $streaming -File | Where-Object { $_.Name -in 'mediamtx.exe', 'mediamtx-LICENSE.txt', 'ffmpeg.exe', 'ffmpeg-LICENSE.txt', 'ffmpeg-SOURCE.txt' } | Copy-Item -Destination "$Out/streaming" -Force
+    if (-not (Test-Path "$streaming/ffmpeg.exe")) { Write-Host "No ffmpeg.exe in ${streaming}: the exported game will look for ffmpeg on the PATH (video for browser players)." }
+}
+else { Write-Host "No video server in $streaming (tools/streaming/get-tools.ps1 fetches it): browser players will get no video." }
+
 if (-not $NoShortcut) {
     $desktop = [Environment]::GetFolderPath("Desktop")
     # The shortcut from before the app was renamed.

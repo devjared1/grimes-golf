@@ -1,0 +1,68 @@
+{
+  "id": "monterey-cypress",
+  "name": "Monterey cypress",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 1.0,
+  "height": 14,
+  "variants": [
+    { "aspect": 0.8, "seed": 401 },
+    { "aspect": 1.0, "seed": 402 },
+    { "aspect": 1.18, "seed": 403 }
+  ],
+  "grow": {
+    "points": 2800,
+    "shell": 0.8,
+    "step": 0.4,
+    "influence": 4.2,
+    "kill": 1.25,
+    "trunk": 0.12,
+    "lift": -0.08,
+    "sweep": 0.12,
+    "lean": 0.1,
+    "shape": "egg",
+    "clumps": 9,
+    "clump_size": 0.34,
+    "stray": 0.04,
+    "dents": 3,
+    "dent": 0.3,
+    "pads": 0.4,
+    "flat": 0.5,
+    "wind": 0.55
+  },
+  "bark": {
+    "texture": "stringy",
+    "color": [0.2, 0.15, 0.11],
+    "trunk": 0.034,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.4
+  },
+  "foliage": {
+    "color": [0.035, 0.085, 0.04],
+    "atlas": [2, 2],
+    "size": 1.25,
+    "aspect": 0.95,
+    "on_radius": 0.03,
+    "follow": 0.45,
+    "lift": 0.35,
+    "roll": 30,
+    "scatter": 0.15,
+    "back": 0.15,
+    "bend": 0.06,
+    "lod0_cards": 3000,
+    "lod1_cards": 560,
+    "lod1_scale": 1.8
+  },
+  "leaf": {
+    "spray_kind": "scales",
+    "spray": 0.55,
+    "width": 0.014,
+    "color": [0.09, 0.18, 0.08],
+    "twig": [0.25, 0.18, 0.11],
+    "vary": 0.1
+  },
+  "leaf_seed": 41
+}

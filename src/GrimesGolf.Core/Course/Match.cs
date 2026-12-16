@@ -189,7 +189,7 @@ public sealed class Match
         if (s.Holed && !s.PickedUp) return -1e9 + s.Strokes;
         double lie = s.Lie switch
         {
-            Lie.Rough => 1.15, Lie.CartPath => 1.1, Lie.Bunker => 1.3, Lie.DeepRough => 1.35, Lie.Fringe => 1.05, _ => 1.0,
+            Lie.Rough => 1.15, Lie.CartPath => 1.1, Lie.Bunker => 1.3, Lie.DeepRough => 1.35, Lie.Desert => 1.25, Lie.PineStraw => 1.2, Lie.Waste => 1.3, Lie.Marsh => 1.4, Lie.Fringe => 1.05, _ => 1.0,
         };
         return s.Strokes * 1e5 + s.Ball.DistanceTo(Hole.Pin) * lie;
     }

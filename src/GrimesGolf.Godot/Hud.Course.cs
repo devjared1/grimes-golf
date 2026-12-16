@@ -482,18 +482,23 @@ public partial class Hud
     /// <summary>
     /// Rows: hole numbers, par, then a score row per player or team (blank until played), with a total column.
     /// Rounds longer than 9 holes are shown nine at a time (Out / In), with the overall total at the end of the back
-    /// nine. A row with <see cref="ScorecardRow.Marks"/> (the match) shows those instead of scores.
+    /// nine. A row with <see cref="ScorecardRow.Marks"/> (the match) shows those instead of scores. With
+    /// <paramref name="yards"/>, a row of each hole's length under the par row, captioned <paramref name="tees"/>;
+    /// <paramref name="note"/> goes under the card (the tees' rating and slope, and who the yardages are from).
     /// </summary>
-    public void SetScorecard(string title, IReadOnlyList<int> numbers, IReadOnlyList<int> pars, IReadOnlyList<ScorecardRow> players, int current)
+    public void SetScorecard(string title, IReadOnlyList<int> numbers, IReadOnlyList<int> pars, IReadOnlyList<ScorecardRow> players, int current,
+        string tees = "", IReadOnlyList<int>? yards = null, string note = "")
     {
         _scorecardTitle.Text = title;
         // The match's standing goes under the card (it doesn't fit a total column).
-        SetNote(_scorecardNote, players.FirstOrDefault(p => p.TotalText != null)?.TotalText ?? "");
-        FillScorecard(_scorecard, numbers, pars, players, current);
+        string match = players.FirstOrDefault(p => p.TotalText != null)?.TotalText ?? "";
+        SetNote(_scorecardNote, string.Join("\n", new[] { match, note }.Where(s => s.Length > 0)));
+        FillScorecard(_scorecard, numbers, pars, players, current, tees, yards);
     }
 
     /// <summary>Fills <paramref name="grid"/> with a scorecard (see <see cref="SetScorecard"/>; also used by History). <paramref name="current"/> -1 highlights no hole.</summary>
-    public static void FillScorecard(GridContainer grid, IReadOnlyList<int> numbers, IReadOnlyList<int> pars, IReadOnlyList<ScorecardRow> players, int current)
+    public static void FillScorecard(GridContainer grid, IReadOnlyList<int> numbers, IReadOnlyList<int> pars, IReadOnlyList<ScorecardRow> players, int current,
+        string tees = "", IReadOnlyList<int>? yards = null)
     {
         foreach (var c in grid.GetChildren()) c.Free();
         int perRow = pars.Count > 9 ? 9 : pars.Count;
@@ -535,6 +540,15 @@ public partial class Hud
             Pad();
             Cell(pars.Skip(start).Take(n).Sum().ToString());
             if (split) Cell(last ? pars.Sum().ToString() : "");
+
+            if (yards != null && yards.Count == pars.Count)
+            {
+                Cell(tees.Length > 0 ? tees : "Yards", UiTheme.Muted, first: true);
+                for (int i = start; i < start + n; i++) Cell(yards[i].ToString(), UiTheme.Muted);
+                Pad();
+                Cell($"{yards.Skip(start).Take(n).Sum():#,0}", UiTheme.Muted);
+                if (split) Cell(last ? $"{yards.Sum():#,0}" : "", UiTheme.Muted);
+            }
 
             foreach (var p in players)
             {

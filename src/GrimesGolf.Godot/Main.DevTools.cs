@@ -28,6 +28,11 @@ public partial class Main
         _hud.SetScreenControls(_screenShots);
         _screenshotPath = Arg("--screenshot");
         if (double.TryParse(Arg("--screenshot-delay"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)) _screenshotAt = d;
+        // --shot=mph,launch,direction,spin,axis: the shot --demo-shots and D hit on the course, in place of one sized for it.
+        if (Arg("--shot") is { } shot && shot.Split(',') is { Length: 5 } s)
+            _devShot = new RangeShot(Number(s[0]), Number(s[1]), Number(s[2]), Number(s[3]), Number(s[4]), null, null, IsDemo: true);
+        // --snap-after-shot=2.5: the screenshot this long into the shot (as it lands, say), not once it's over.
+        if (Arg("--snap-after-shot") is { } snap) _snapAfterShot = Number(snap);
         if (int.TryParse(Arg("--demo-shots"), out var n)) _demoShotsLeft = n;
         if (args.Contains("--monitor-drawer")) _hud.ToggleDrawer();
         // --monitor-ui: the layout and status used with a monitor connected (to check how it looks without one).
@@ -56,6 +61,9 @@ public partial class Main
         // --history (or --history=practice): open History over the main menu (to check how it looks).
         if (args.Contains("--history") || Arg("--history") is not null)
             GetTree().CreateTimer(0.5).Timeout += () => { OpenHistory(); if (Arg("--history") == "practice") _hud.History.ShowPractice(); };
+        // --get-courses (or --get-courses=alabama): open Get More Courses over the main menu, with this typed in its search box.
+        if (args.Contains("--get-courses") || Arg("--get-courses") is not null)
+            GetTree().CreateTimer(0.5).Timeout += () => { OpenCourseStore(); _hud.Store.Search(Arg("--get-courses") ?? ""); };
         _showScorecardForScreenshot = args.Contains("--scorecard");
         // --ball-closeup: hold the camera right beside the ball (to check how it looks).
         _ballCloseUp = args.Contains("--ball-closeup");
@@ -77,6 +85,9 @@ public partial class Main
         if (Arg("--celebrate") is { } score)
             GetTree().CreateTimer(Math.Max(0.1, _screenshotAt - 1.3)).Timeout += () =>
                 _hud.CelebrateScore(score.ToUpperInvariant() + "!", "Ann  ·  3 strokes on hole 7", UiTheme.Accent, sparks: true);
+        // --crowd=roar (applause, groan, boo): every crowd on the course reacts just before the screenshot (L2: to see it).
+        if (Enum.TryParse<CrowdReaction>(Arg("--crowd"), true, out var reaction))
+            GetTree().CreateTimer(Math.Max(0.1, _screenshotAt - 1.5)).Timeout += () => _course?.Crowds?.ReactAll(new CrowdCall(reaction, 1));
         // --players=Ann,Bob,Cat:L  and  --text-size=Large: for this run only (not saved).
         if (Arg("--players") is { } players)
             _settings = _settings with
@@ -112,6 +123,9 @@ public partial class Main
                 string? folder = replay == "latest" ? CaptureFolders().FirstOrDefault() : ProjectSettings.GlobalizePath(replay);
                 if (folder != null) LoadCapture(folder); else Log("--replay: no captures found.");
             };
+        // --landmark-editor: place the course's landmarks (debug builds only: see LandmarkEditor). No fly-over, so it opens at once.
+        _landmarkEditorWanted = OS.IsDebugBuild() && args.Contains("--landmark-editor");
+        if (_landmarkEditorWanted) _settings = _settings with { HoleFlyover = false };
         // --tune=key=value: after the demo shots, change one tuning value and replay the last shot.
         if (Arg("--tune") is { } tune && tune.Split('=') is [var key, var value] && PhysicsTuning.Parameters.Any(p => p.Key == key) &&
             double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
@@ -154,8 +168,68 @@ public partial class Main
 
     private static double Number(string s) => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
 
+    private bool _landmarkEditorWanted;
+    private LandmarkEditor? _landmarkEditor;
+
+    /// <summary>
+    /// A development run reads each course's landmarks from the checkout's <c>tools/landmarks/&lt;id&gt;.json</c> where
+    /// there is one, in place of the copy in its <c>course.json</c>, so the landmark editor's work (or a hand edit)
+    /// shows without making the course again. Not in an exported app, which always reads what the course carries.
+    /// </summary>
+    private static void ReadLandmarksFromCheckout()
+    {
+        if (OS.HasFeature("template") || !OS.IsDebugBuild()) return;
+        string folder = Path.GetFullPath(ProjectSettings.GlobalizePath("res://../../tools/landmarks"));
+        if (!Directory.Exists(folder)) return;
+        CoursePack.LandmarksSource = id =>
+        {
+            string file = Path.Combine(folder, id + ".json");
+            try { return File.Exists(file) ? File.ReadAllText(file) : null; }
+            catch (IOException) { return null; }
+        };
+    }
+
+    /// <summary>--landmark-editor: once a mapped course is up, the editor over it.</summary>
+    private void OpenLandmarkEditor()
+    {
+        if (!_landmarkEditorWanted || _landmarkEditor != null || !_courseMode || _loading || _course == null || _courseDef is not { SharedLayout: true } course) return;
+        if (course.Frame is not { } frame) { Log("--landmark-editor: this course has no latitude and longitude to place landmarks by."); _landmarkEditorWanted = false; return; }
+        var pack = CourseLibrary.All[_courseIndex].Pack;
+        _landmarkEditor = new LandmarkEditor(pack, course, frame, _camera, _camera.Held ?? _camera.GlobalTransform, ApplyLandmarks,
+            shown => _ui.Visible = !shown && !OS.GetCmdlineUserArgs().Contains("--no-hud"));
+        AddChild(_landmarkEditor);
+    }
+
+    /// <summary>The course built again with these landmarks (its trees in play too), from the hole being played.</summary>
+    private void ApplyLandmarks(CourseLandmarks marks)
+    {
+        if (_courseDef == null || _match == null) return;
+        _courseDef = _courseDef with { Landmarks = marks };
+        _match.Trees = _courseDef.Obstacles;
+        StartHole(_match.HoleIndex, fresh: false);
+    }
+
     private (string Key, double Value)? _devTune;
     private double[]? _devView;
+    private RangeShot? _devShot;
+    private double? _snapAfterShot;
+    private double _shotClock;
+
+    /// <summary>
+    /// --ball-at=x,z[,aimX,aimZ]: the ball at this course point (its lie whatever the ground is there), aimed at the
+    /// second point if given; with --shot, to hit a chosen shot from a chosen spot (into the sea, at a grandstand).
+    /// </summary>
+    private void PutBallAt(string spec)
+    {
+        if (_match?.Current is not { } round || spec.Split(',') is not { Length: 2 or 4 } v) return;
+        var ball = new P2(Number(v[0]), Number(v[1]));
+        var s = round.Save();
+        round.Restore(s with { Ball = ball, Lie = round.Hole.LieAt(ball), Strokes = Math.Max(s.Strokes, 1) });
+        _player.PlaceBall(RestingBall(round));
+        PrepareNextShot(snapCamera: true);
+        if (v.Length == 4) { _aimHeading = HoleRound.Heading(ball, new P2(Number(v[2]), Number(v[3]))); UpdateAim(snapCamera: true); }
+        Log($"--ball-at: ball at {ball.X:0.0},{ball.Z:0.0} ({HoleRound.LieName(round.Lie)}), aiming {_aimHeading * 180 / Math.PI:0} deg.");
+    }
     /// <summary>--scorecard: open the scorecard just before the screenshot.</summary>
     private bool _showScorecardForScreenshot, _openMenuAtStart, _ballCloseUp, _landingViewForScreenshot;
     private Queue<double>? _hitPresses;
@@ -171,8 +245,17 @@ public partial class Main
             var basis = new Basis(Vector3.Up, (float)(-dv[3] * Math.PI / 180)) * new Basis(Vector3.Right, (float)(dv[4] * Math.PI / 180));
             _camera.Held = new Transform3D(basis, Scenery.ToGodot(at, ground + (float)dv[2]));
         }
+        OpenLandmarkEditor();
         if (_screenshotPath == null && _demoShotsLeft == 0 && _hitPresses == null) return;
         _devClock += delta;
+        if (_snapAfterShot is { } snap && _screenshotPath != null && _player.IsPlaying && (_shotClock += delta) >= snap)
+        {
+            GetViewport().GetTexture().GetImage().SavePng(_screenshotPath);
+            GD.Print($"Saved screenshot to {_screenshotPath}");
+            _screenshotPath = null;
+            GetTree().Quit();
+            return;
+        }
         if (_hitPresses is { Count: > 0 } presses && _devClock >= presses.Peek())
         {
             presses.Dequeue();

@@ -4,11 +4,14 @@ using Xunit;
 
 namespace GrimesGolf.Tests;
 
-/// <summary>The land around a course (scenery only): its files, and that they change nothing about how the course plays.</summary>
+/// <summary>The land around a course: its files, and that they change nothing about how the course plays but by its sea.</summary>
 public sealed class HorizonTests : IDisposable
 {
-    /// <summary>Deer Run as it plays (see <see cref="CourseFingerprint"/>). Scenery must never change this: PCs compare it before an online round.</summary>
-    internal const string DeerRunFingerprint = "9fe407b4475f6190";
+    /// <summary>
+    /// Deer Run as it plays (see <see cref="CourseFingerprint"/>). Scenery must never change this: PCs compare it before an online round.
+    /// (It changed from fd5b40dbeac9e662 when tees were built level: that changes the ground played on.)
+    /// </summary>
+    internal const string DeerRunFingerprint = "e29403f370f9a8ef";
 
     private static CoursePack DeerRun => CourseLibrary.All.Single(e => e.Pack.Id == "deer-run").Pack;
 
@@ -28,10 +31,10 @@ public sealed class HorizonTests : IDisposable
         return CoursePack.Read(folder);
     }
 
-    private static byte[] Cover(int width, int height, double west, double south, double east, double north, byte[] codes)
+    private static byte[] Cover(int width, int height, double west, double south, double east, double north, byte[] codes, string? credit = null)
     {
         using var ms = new MemoryStream();
-        LandCoverGrid.Save(ms, width, height, west, south, east, north, codes);
+        LandCoverGrid.Save(ms, width, height, west, south, east, north, codes, credit);
         return ms.ToArray();
     }
 
@@ -50,8 +53,36 @@ public sealed class HorizonTests : IDisposable
         Assert.Equal(LandCover.Developed, grid.At(33, -87));
     }
 
+    [Fact]
+    public void ACreditAfterTheCellsIsReadAndNeedNotBeThere()
+    {
+        string credit = "Copernicus DEM © DLR e.V.\n© ESA WorldCover project 2021";
+        var with = LandCoverGrid.Load(new MemoryStream(Cover(2, 1, -150, 61, -149, 62, new byte[] { 11, 42 }, credit)));
+        Assert.Equal(credit, with.Credit);
+        Assert.Equal(LandCover.Evergreen, with.At(61.5, -149.2));
+        Assert.Null(LandCoverGrid.Load(new MemoryStream(Cover(2, 1, -150, 61, -149, 62, new byte[] { 11, 42 }))).Credit);
+        // Something else after the cells, or a credit cut short: no credit, and the cells as they are.
+        var junk = Gunzip(Cover(2, 1, -150, 61, -149, 62, new byte[] { 11, 42 }, credit));
+        var odd = LandCoverGrid.Load(new MemoryStream(Gzip([.. junk[..^4]])));
+        Assert.Null(odd.Credit);
+        Assert.Equal(LandCover.Water, odd.At(61.5, -149.8));
+    }
+
+    [Fact]
+    public void ACoursesCreditNamesTheSourcesOfItsLandAround()
+    {
+        var plain = Copy("plain", CoursePack.HorizonFile, CoursePack.HorizonCoverFile);
+        Assert.Equal(OsmCourse.Credit, plain.Load().Credit);
+
+        var credited = Copy("credited", CoursePack.HorizonFile);
+        File.WriteAllBytes(Path.Combine(credited.Folder, CoursePack.HorizonCoverFile),
+            Cover(2, 1, -87.4, 34.0, -87.2, 34.2, new byte[] { 41, 81 }, "© ESA WorldCover project 2021"));
+        Assert.Equal($"{OsmCourse.Credit}\n© ESA WorldCover project 2021", credited.Load().Credit);
+    }
+
     [Theory]
     [InlineData(11, LandCover.Water)]
+    [InlineData(12, LandCover.Ice)]
     [InlineData(21, LandCover.Developed)]
     [InlineData(24, LandCover.Developed)]
     [InlineData(31, LandCover.Barren)]
@@ -115,6 +146,14 @@ public sealed class HorizonTests : IDisposable
         Assert.Equal(-456, q.Z, 6);
     }
 
+    /// <remarks>
+    /// With one exception: the sea. Where the land around has open water that the game draws over the course's own
+    /// ground (<see cref="SeaSheet"/>), that ground is water to the ball, since a ball that goes where the player sees
+    /// the sea must splash, not roll on along the bed under it. So a course with a sea plays by its horizon files, and
+    /// its fingerprint holds the sea (<see cref="CourseFingerprint"/>; see <see cref="SceneryInPlayTests"/>). Deer Run,
+    /// inland, has none: everything else
+    /// in its land around is scenery, and its fingerprint is the same with it and without.
+    /// </remarks>
     [Fact]
     public void TheLandAroundACourseDoesntChangeHowItPlays()
     {
@@ -122,6 +161,7 @@ public sealed class HorizonTests : IDisposable
         var without = Copy("without", CoursePack.GroundFile, CoursePack.TreesFile).Load();
         Assert.NotNull(with.Horizon!.Value);
         Assert.Null(without.Horizon!.Value);
+        Assert.All(with.Holes, h => Assert.Null(h.Sea));
         Assert.Equal(CourseFingerprint.Of(without), CourseFingerprint.Of(with));
         Assert.Equal(DeerRunFingerprint, CourseFingerprint.Of(with));
     }

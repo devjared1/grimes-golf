@@ -74,9 +74,22 @@ public partial class WeatherLook : Node3D
 
     public Weather Current { get; private set; } = Weather.Mild;
 
+    /// <summary>
+    /// How thick the air is where the course is, beside the clear day the game began with (<see cref="RegionLook.Haze"/>):
+    /// every kind of weather is that much hazier or clearer. Rain's mist is the rain's own.
+    /// </summary>
+    public void SetHaze(float haze)
+    {
+        if (Mathf.IsEqualApprox(haze, _haze)) return;
+        _haze = haze;
+        if (_everSet) Set(Current, atOnce: true);
+    }
+
+    private float _haze = 1;
+
     private Look For(Weather weather)
     {
-        var c = _clear;
+        var c = _clear with { FogDensity = _clear.FogDensity * _haze, HazeReach = _clear.HazeReach / Mathf.Sqrt(_haze) };
         return weather switch
         {
             // Fewer, higher clouds; warm light; the horizon lost in haze.

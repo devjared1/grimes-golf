@@ -10,7 +10,7 @@ namespace GrimesGolf.Bluetooth;
 /// </summary>
 public sealed class MonitorSession
 {
-    private readonly ulong _address;
+    private readonly Func<ISquareDeviceLink> _newLink;
     private readonly Action<string> _log;
     private readonly SquareCommandBuilder _cmd = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -30,9 +30,18 @@ public sealed class MonitorSession
     /// <summary>Every packet as it went over the air, before anything is dropped or decoded (true = sent to the monitor).</summary>
     public event Action<bool, byte[]>? Packet;
 
-    public MonitorSession(ulong address, Action<string> log)
+    /// <summary>
+    /// How long a shot waits for its club numbers before going out without them. Over a browser's Bluetooth the request
+    /// and the answer each cross the relay, so that needs longer.
+    /// </summary>
+    public TimeSpan ClubWait { get; init; } = TimeSpan.FromMilliseconds(800);
+
+    public MonitorSession(ulong address, Action<string> log) : this(() => SquareLinks.Create(address, log), log) { }
+
+    /// <summary>Over a link of the caller's making: a browser's Bluetooth through the relay, or a fake in tests.</summary>
+    public MonitorSession(Func<ISquareDeviceLink> newLink, Action<string> log)
     {
-        _address = address;
+        _newLink = newLink;
         _log = log;
     }
 
@@ -69,7 +78,7 @@ public sealed class MonitorSession
         }
         void OnDisconnected() => channel.Writer.TryWrite(new DisconnectedEvent());
 
-        var link = SquareLinks.Create(_address, _log);
+        var link = _newLink();
         link.DataReceived += OnData;
         link.Disconnected += OnDisconnected;
         string reason = "Disconnected";
@@ -193,7 +202,7 @@ public sealed class MonitorSession
                     pending = b;
                     int id = ++pendingSeq;
                     await WriteAsync(_cmd.RequestClubMetrics(), ct);
-                    _ = Task.Delay(800, ct).ContinueWith(_ => events.TryWrite(new ClubTimeoutEvent(id)),
+                    _ = Task.Delay(ClubWait, ct).ContinueWith(_ => events.TryWrite(new ClubTimeoutEvent(id)),
                         TaskContinuationOptions.OnlyOnRanToCompletion);
                     _detecting = false;
                     _ = RearmAfterShotAsync(ct);

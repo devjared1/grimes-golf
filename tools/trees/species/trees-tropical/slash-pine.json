@@ -1,0 +1,63 @@
+{
+  "id": "slash-pine",
+  "name": "Slash pine",
+  "kind": "conifer",
+  "stands": true,
+  "share": 2.0,
+  "height": 22,
+  "variants": [
+    { "aspect": 0.46, "seed": 321 },
+    { "aspect": 0.6, "seed": 322 },
+    { "aspect": 0.78, "seed": 323 }
+  ],
+  "grow": {
+    "whorls": 16,
+    "branches": 5,
+    "pitch_low": -8,
+    "pitch_high": 34,
+    "curl": 26,
+    "arch": 0.05,
+    "fill": 0.95,
+    "spacing": 0.75,
+    "laterals": 0.8,
+    "lateral_length": 0.34
+  },
+  "bark": {
+    "texture": "plated",
+    "color": [0.19, 0.12, 0.08],
+    "trunk": 0.014,
+    "twig": 0.014,
+    "taper": 2.2,
+    "lod0_min": 0.03,
+    "lod1_min": 0.09,
+    "tile": 1.4
+  },
+  "foliage": {
+    "color": [0.065, 0.13, 0.045],
+    "atlas": [2, 2],
+    "size": 2.0,
+    "aspect": 1.0,
+    "on_radius": 0.09,
+    "follow": 0.75,
+    "lift": 0.25,
+    "roll": 40,
+    "scatter": 0.15,
+    "back": 0.2,
+    "bend": 0.1,
+    "lod0_cards": 2400,
+    "lod1_cards": 700,
+    "lod1_scale": 1.45
+  },
+  "leaf": {
+    "spray_kind": "needles",
+    "spray": 1.2,
+    "length": 0.24,
+    "width": 0.006,
+    "per_tuft": 55,
+    "color": [0.14, 0.27, 0.08],
+    "twig": [0.22, 0.15, 0.09],
+    "vary": 0.14
+  },
+  "ranges": [[24.5, -88.0, 31.0, -79.9]],
+  "leaf_seed": 25
+}

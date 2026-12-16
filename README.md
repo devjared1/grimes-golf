@@ -240,6 +240,9 @@ See [ROADMAP.md](ROADMAP.md). Next up: proving it on real hardware (0.8), the 1.
   [Open Database License](https://opendatacommons.org/licenses/odbl/). The app shows this credit under the scorecard.
 - Elevation and tree data: [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program) lidar, public
   domain.
+- Trees where no lidar covers a course: NOAA C-CAP's tree canopy, public domain, or the tree cover of
+  [ESA WorldCover](https://esa-worldcover.org) 2021, © ESA WorldCover project, modified Copernicus Sentinel data
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The app shows that credit with the map's on those courses.
 - Land cover around the course: [USGS Annual National Land Cover Database](https://www.usgs.gov/centers/eros/science/annual-national-land-cover-database), public domain.
 - Tree models: made by this repository's own scripts with [Blender](https://www.blender.org) (`tools/trees`); bark
   photos from ambientCG, CC0.

@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using Godot;
 using GrimesGolf.Core;
 using GrimesGolf.Core.Course;
@@ -68,6 +68,7 @@ public partial class Main : Node3D
         CrashLog.Install(_dataFolder);
         ShippedFiles.Unpack(_dataFolder, Log);
         LoadSceneryPacks(OS.GetCmdlineUserArgs());
+        ReadLandmarksFromCheckout();
 
         (_world, _sun) = Scenery.AddSkyAndSun(this);
         _weather = new WeatherLook(_world, _sun);
@@ -134,6 +135,7 @@ public partial class Main : Node3D
         _game = _settings.Setup;
         SetupDevTools(args);
         SetupOnlineDevTools(args);
+        SetupRemote(args);
         // Runs that play shots by themselves (or jump holes) don't save, or resume, anything.
         bool devRun = args.Any(a => a.StartsWith("--demo-shots") || a.StartsWith("--hole=") || a.StartsWith("--hit-at") || a.StartsWith("--tune="));
         bool screenshot = args.Any(a => a.StartsWith("--screenshot"));
@@ -165,7 +167,7 @@ public partial class Main : Node3D
         // The main menu, unless a switch says where to go (development runs stay on the range unless told otherwise).
         if (args.Contains("--course"))
         {
-            if (_courseIndex < CourseLibrary.All.Count) FetchScenery(CourseLibrary.All[_courseIndex].Pack);
+            if (_courseIndex < CourseLibrary.All.Count) FetchScenery(CourseLibrary.All[_courseIndex]);
             if (LoadCourse(resume: true)) EnterCourse();
         }
         else if (!args.Contains("--range") && !devRun) ShowMainMenu();
@@ -182,6 +184,7 @@ public partial class Main : Node3D
             StartHole(n - 1);
         if (args.Contains("--ball-by-tree")) PutBallByTree();
         if (args.Contains("--ball-on-green")) PutBallOnGreen();
+        if (args.FirstOrDefault(a => a.StartsWith("--ball-at=")) is { } ballAt) PutBallAt(ballAt["--ball-at=".Length..]);
         UpdateInsets();
         if (!_noBluetooth || _fakeKind != null) SetupMonitor(forceAutoConnect: args.Contains("--autoconnect") || _fakeKind != null);
         SetupOpenConnect();
@@ -337,6 +340,7 @@ public partial class Main : Node3D
         while (_pending.TryDequeue(out var a)) a();
         ProcessOnline(delta);
         ProcessMonitor(delta);
+        ProcessRemote(delta);
         if (_hud.Home.IsOpen) _hud.Home.SetMonitor(HomeMonitorText());
         if (_outcome != null && !_player.IsPlaying && _player.IdleSeconds > 1.0) FinishShot();
         if (_rangeResult != null && !_player.IsPlaying) FlushRangeResult();
@@ -347,7 +351,7 @@ public partial class Main : Node3D
         if (_replanIn >= 0 && (_replanIn -= delta) < 0 && _courseMode && _outcome == null) UpdateAim();
         _course?.ShowBallInGimme(_courseMode ? _player.BallPosition : null);   // green while the ball is inside it
         // Trees between the camera and the ball are thinned to ghosts so the ball can be seen.
-        TreeFactory.SeeThrough(_courseMode ? GetViewport().GetCamera3D()?.GlobalPosition : null, _player.BallPosition);
+        TreeFactory.SeeThrough(_courseMode && _landmarkEditor is not { Visible: true } ? GetViewport().GetCamera3D()?.GlobalPosition : null, _player.BallPosition);
         if (GetViewport().GetCamera3D() is { } camera) ModelTrees.SetEye(camera.GlobalPosition);   // trees pick their detail by distance
         UpdateReady();
         RunDevTools(delta);
@@ -362,6 +366,7 @@ public partial class Main : Node3D
         if (_aligning) { _hud.Shot.SetReady(false, "Aligning"); return; }
         bool moving = _outcome != null || _player.IsPlaying;
         if (!moving && OnlineReady()) return;
+        if (!moving && !_camera.Flying && RemoteReady()) return;   // a remote player is up: their monitor's word
         if (_camera.Flying) _hud.Shot.SetReady(false, "Flyover");
         else if (_courseMode && _round is { Holed: true } && !moving && _practice == null && _pin == null) _hud.Shot.SetReady(false, "Hole finished");   // (a practice ball just goes on to the next)
         else if (moving) _hud.Shot.SetReady(false, "Ball in play");
@@ -383,6 +388,9 @@ public partial class Main : Node3D
     {
         if (_online is HostSession { Phase: not (OnlinePhase.Lobby or OnlinePhase.Over) } host) host.Stop(paused: true);
         if (_online is ClientSession friend) friend.Leave();
+        // Remote players' monitors are let go by their pages.
+        foreach (var p in _remotePlayers.Values) p.Stop.Cancel();
+        _stream?.Dispose();
         _scanner?.Dispose();
         _openConnect?.Dispose();
         if (_session == null) { GetTree().Quit(); return; }

@@ -59,8 +59,10 @@ public partial class Main
             bool cant = MonitorCantPutt, changed = false;
             for (int i = 0; i < match.Players.Count; i++)
             {
-                if (match.AutoPutts(i) == (cant || match.Rules.AutoPutt)) continue;
-                match.SetAutoPutt(i, cant);
+                // A remote player's own monitor decides for them (an R10 can't read putts), this PC's for everyone here.
+                bool cantHere = RemoteFor(match.Players[i]) is { } remote ? remote.CantPutt : cant;
+                if (match.AutoPutts(i) == (cantHere || match.Rules.AutoPutt)) continue;
+                match.SetAutoPutt(i, cantHere);
                 changed = true;
             }
             if (changed)

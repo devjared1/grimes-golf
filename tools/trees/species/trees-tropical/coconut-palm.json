@@ -1,0 +1,106 @@
+{
+  "id": "coconut-palm",
+  "name": "Coconut palm",
+  "kind": "palm",
+  "stands": false,
+  "share": 1.4,
+  "height": 18,
+  "maxHeight": 30,
+  "variants": [
+    {
+      "aspect": 0.45,
+      "seed": 901
+    },
+    {
+      "aspect": 0.6,
+      "seed": 902
+    },
+    {
+      "aspect": 0.8,
+      "seed": 903
+    }
+  ],
+  "grow": {
+    "heart": 0.84,
+    "curve": 0.05,
+    "lean": 0.1,
+    "rings": 0.07,
+    "ring_depth": 0.05,
+    "flare": 0.35,
+    "top": 0.62,
+    "boots": 0.0,
+    "rise_top": 55,
+    "rise_low": -35,
+    "droop_top": 30,
+    "droop_low": 80,
+    "length": 1.0,
+    "dead": 3,
+    "dead_length": 0.5
+  },
+  "bark": {
+    "texture": "smooth",
+    "color": [
+      0.22,
+      0.2,
+      0.17
+    ],
+    "trunk": 0.014,
+    "tile": 1.0
+  },
+  "foliage": {
+    "color": [
+      0.13,
+      0.23,
+      0.065
+    ],
+    "atlas": [
+      2,
+      2
+    ],
+    "width": 0.5,
+    "fold": 0.45,
+    "twist": 20,
+    "lod0_cards": 28,
+    "lod1_cards": 14
+  },
+  "leaf": {
+    "spray_kind": "frond",
+    "petiole": 0.12,
+    "leaflets": 46,
+    "leaflet": 0.42,
+    "leaflet_width": 0.08,
+    "angle": 60,
+    "color": [
+      0.24,
+      0.36,
+      0.1
+    ],
+    "rib": [
+      0.5,
+      0.48,
+      0.25
+    ],
+    "twig": [
+      0.45,
+      0.42,
+      0.25
+    ],
+    "dead_cells": [
+      2
+    ],
+    "dead_color": [
+      0.48,
+      0.38,
+      0.22
+    ],
+    "dead_twig": [
+      0.42,
+      0.33,
+      0.2
+    ],
+    "vary": 0.08,
+    "fold": 0.15,
+    "curl": 0.05
+  },
+  "leaf_seed": 91
+}

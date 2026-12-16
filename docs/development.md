@@ -111,6 +111,7 @@ shots by themselves (`--demo-shots`, `--hole`, `--hit-at`, `--tune`) don't save 
 | Switch | What it does |
 |---|---|
 | `--catalog=http://127.0.0.1:8765/` | Get More Courses reads from here instead of GitHub (the trailing `/` is needed) |
+| `--get-courses`, `--get-courses=alabama` | Opens Get More Courses over the main menu, with this typed in its search box (to check how it looks) |
 | `--check-update` | Runs the update check, which otherwise only exported builds do |
 
 ## Comparing physics with GSPro
@@ -233,7 +234,8 @@ tuner can still save presets beside the exe. It isn't code-signed, so Windows Sm
    openstreetmap.org and running the command again helps everyone. Each run raises the course's version. To publish a
    course's shape under another name, add `-PublicName`: the map then keeps only what the game plays from, without
    hole names or anything else identifying the club. The downloaded lidar is deleted once the course is made
-   (`-KeepLidar` keeps it).
+   (`-KeepLidar` keeps it). To check the holes against the published scorecard without finding it by hand, see
+   [Checking a course against its scorecard](#checking-a-course-against-its-scorecard).
 3. Try it: `./tools/publish-courses.ps1` writes the zips and `catalog.json` to `dist\courses`. Serve that folder and
    point a debug run at it:
 
@@ -250,38 +252,216 @@ tuner can still save presets beside the exe. It isn't code-signed, so Windows Sm
    as it is, even if it's not on this PC, and zips nothing lists any more are deleted. `-Remove <id>` takes a course
    off the list. A published course is credited to OpenStreetMap under the ODbL, as the app does for Deer Run.
 
+### Checking a course against its scorecard
+
+`CourseTool scorecard` (`src/GrimesGolf.CourseTool/Scorecards.cs`, the comparison in `Scorecard.cs`) finds the course on
+[OpenGolfAPI](https://opengolfapi.org) (every US course, with hole-by-hole par and yardage per tee and the tees'
+ratings and slopes; ODbL, credit "© OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI"), saves its card beside the
+course as `scorecard.json` (with where it came from, when, the credit and how sure the match was), and compares it
+hole by hole:
+
+```bash
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/anchorage-golf-course
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/some-course --id <OpenGolfAPI course id>
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard courses/some-course --nearby
+dotnet run --project src/GrimesGolf.CourseTool -- scorecard --all courses --report docs/scorecard-check.md
+```
+
+- **The match** is by name (the words that tell courses apart: "Golf Club" doesn't count) and by distance from the
+  middle of our map, among the courses on OpenGolfAPI's list for the course's state. It says how sure it is: high,
+  medium, low. Low ones aren't fetched; it prints the guess and its id, and `--id` takes it (or any other id) instead.
+  Where OpenGolfAPI has the club twice and the card first matched has no holes, the run tries the next best match.
+- **The check**, per hole: our par against the card's; our length (measured the way the game measures a hole, along
+  its line from its own tee, which is the back tee) against the card's longest tees, off past 30 yd and 10%; for each
+  of the card's tees, its yardage and the nearest of our mapped tees' lengths; and holes probably out of order, whose
+  length fits another hole of the same par on the card far better, or a course that fits the card numbered from another
+  hole (nines swapped). `--all` writes a summary with the courses whose pars disagree and the worst ones first; what's
+  below the report's "written by hand" line (the triage) is kept when it's made again.
+- **Cards that are wrong themselves.** A card's pars aren't compared when they're the same for every hole, or add up to
+  more than 3 from the par the card rates its own tees at: OpenGolfAPI has many like that. And a card whose lengths fit
+  ours hole by hole is our course's, however its pars disagree.
+- **Finding the right card.** `--nearby` checks every course on OpenGolfAPI near ours (or named like it) against our
+  holes and lists them, the best fit first, with their ids for `--id`. It saves nothing.
+- **Requests** go one at a time with a pause between, under a generic user agent, with a wait and retry on errors and
+  on 429. Every answer is cached in `courses/.opengolfapi/`, and a course with a `scorecard.json` isn't asked about
+  again (`--rematch` matches it again, from the cache where it can, keeping a card chosen with `--id`; `--offline`
+  never asks; `--match-only` matches without fetching cards; delete the cache folder to fetch afresh). OpenGolfAPI
+  allows 500 requests a day without a key; the run stops asking with a few left, and running it again the next day
+  carries on where it stopped.
+
+#### Fixing the order or the par of a course's holes
+
+Where the map numbers the holes wrongly or tags a wrong par, and it can't be fixed on OpenStreetMap from here, the fix
+goes in `tools/hole-fixes/<course id>.json` (`HoleFixes.cs` in Core):
+
+```json
+{
+    "order": [10, 11, 12, 13, 14, 15, 16, 17, 18, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "par": { "2": 5 },
+    "why": "The map has the nines the other way round: ..."
+}
+```
+
+`order` gives, for each hole as played from 1, the map's number for it, and must name every hole once; `par` goes by the
+hole's number as played. `make-course.ps1` puts it in the course's `course.json` as `holeFixes` each time it makes the
+course (by hand for a course already made: add it and raise the version). Entries that can't be read are left out; a
+course never fails to load over them. Each fix adds a line to the course's import notes. (Numbers the map writes with the
+club's course in them, "16 - #2" at Pinehurst, are read without a fix.)
+
+- **Is the map or the card wrong?** The walk from each green to the next tee tells: where it's short all round as mapped
+  and long in the card's order, the map is right. Swapped nines don't change the walk, so those need another source (the
+  club's card, a tournament's holes, a write-up of a round). A par is only changed where the lengths agree and the change
+  brings the course's total to the par its tees are rated at.
+- **Older apps** pass over `holeFixes` and play the holes as mapped. Order and par are in the course's fingerprint, so
+  they can't play such a course online with an app that has the fix until they update.
+
+#### The scorecard in the game
+
+The game shows a course's card where it fits (`ShownCard.cs` in Core): its tee names, yardages, course rating and
+slope. Our own measured lengths stay the fallback everywhere.
+
+- **Which cards.** Only one matched surely (high or medium, or chosen with `--id`), with holes, that doesn't look like
+  another course (`Doubtful` in the check) and isn't numbered from another hole. `scorecard <folder>` ends with what the
+  game shows from the card, and `--all`'s summary counts them (in December 2026: 338 of the 410 cards, 198 with all
+  three of our tees fitted).
+- **Which tees.** Each of our tees (blue, white, red), from the back, takes the card's tee set whose yardages are
+  typically (the median over the holes) within 8% of ours from that tee, the best fit first, a set named like ours where
+  it fits nearly as well, each set once. Its name and rating go with it (the men's rating where a set is rated for
+  both). Then each hole shows the set's yardage where it agrees with ours from that tee (off past 30 yd and 10%, as the
+  check counts it); a hole it doesn't agree on, and tees nothing fits, show our length.
+- **Where.** Game Setup's tee buttons carry the card's names and yardages, with the chosen tees' rating and slope and
+  the credit under them; the hole card and the flyover line show the card's yardage for the hole; the scorecard has a
+  yardage row named for the tees played, with their rating and slope and the credit under it; and the hole card's
+  credits line adds "Yardages, rating and slope © OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI". The course
+  list's tiles keep our lengths (they're read from the map alone, for hundreds of courses).
+- **Where it's read from.** `scorecard.json` beside the course if there is one, else the copy in the course's
+  `course.json` under `scorecard` (what a downloaded course has: see below). It's worked out when first asked for
+  (`Course.Card`), on the loading screen's worker thread.
+- **Tee markers** are the color the card names the tees by ("Black", "Royal Blue"; one of each for a combo such as
+  "Blue/White"), else the card's color for the set; where neither is a color ("Championship") they stay our blue, white or
+  red (`MarkerPaint` in `ShownCard.cs`). Scenery, so not in the fingerprint.
+- **Play.** None of it changes play: the holes are played from where they're mapped, and neither the file nor the copy
+  in `course.json` is part of the course's fingerprint (`ScorecardTests` checks both).
+
+### Buildings and their heights
+
+`tools/fetch-buildings.py` writes a course's `buildings.json`: every OpenStreetMap building near the course (the course's
+`map.osm` keeps only the golf features, so the rest come from the Overpass API, cached for a month in the lidar index
+cache), each with its eave and top measured from the lidar's building returns (class 6) where it has them, else from
+its `height` / `building:levels` tags, and the buildings the lidar finds that OpenStreetMap doesn't have (houses along
+the fairways), outlined as rectangles or notched rectangles (a big piece is first cut along the valleys
+between its roofs, at gaps and at narrow necks, so a row of houses the lidar joins comes out as its houses). The survey is the one the course's
+trees came from; whether it has any building returns is asked of its octree's top levels first (300,000 points spread
+over the survey). In a survey without (most of them) the mapped footprints are measured from the unclassified single
+returns instead, where those look like a roof (they cover the footprint and lie in planes), and no others are looked
+for; `--unclassified` measures any survey that way, to check it against its class 6. The notes at the top of the script say how the heights are chosen.
+
+```bash
+python tools/fetch-buildings.py --course=courses/bay-hill-golf-club
+./tools/update-buildings.ps1 -Only bay-hill-golf-club        # or every course; -Skip leaves those done, -RaiseVersion
+```
+
+- **When it runs.** `make-course.ps1` runs it after the trees (from the same lidar cache), `update-lidar.ps1` after
+  changing a course's trees, and `update-buildings.ps1` over courses already made without fetching their trees again
+  (it backs up a `buildings.json` it replaces and writes what it found to `runs.csv` in its backup folder). A failure
+  only warns: the course is made without it.
+- **In the game.** `CourseBuilding` (Core) carries a footprint and, where known, an eave and top above the ground round
+  it; `BuildingSurvey` reads the file and gives each mapped building the heights of the entry on it, and adds the
+  others near the course (lidar-found ones not on a tee, green, fairway, bunker or water). `Props.Buildings` draws them:
+  a flat roof with a parapet where the top is within a metre of the eave, a hipped roof otherwise, the ridge along the
+  building's long side; a building without heights is guessed as before. Trees and scatter keep off them. The lidar's
+  credit, where it asks for one (NOAA's), is shown with the course's other credits.
+- **In play.** A ball comes off a building. `BuildingShape` (Core) works out its floor, walls and roof from the
+  footprint, the heights and the ground, and both `Props.Buildings` (which draws it) and `BuildingField` (which flies
+  balls into it, carried by the course's `Obstacles` with the trees and props) use it, so a ball meets the building
+  where it's drawn. A ball meeting a wall or a roof bounces off it (`HoleRound`: 0.45 of its speed into the face comes
+  back, the face's grip takes some of its speed along it); on its way down it can meet another, and on a roof it rolls
+  down or along it, off the eave, and on along the ground (stopping against a wall it runs into). One that comes to
+  rest on a roof is dropped clear of the building, free, no nearer the hole (as from a grandstand), or is out of
+  bounds if the building is. The message says "Off a building", and it sounds like a prop. A building mapped out over
+  the water isn't drawn or played (`Course.SolidBuildings`). Nor is one only the lidar found that stands on a hole's line. Tee benches and ball washers stay scenery: they stand off
+  the line of play by design (`CourseProps`), and a ball reaching one is a shank off the tee.
+- **The fingerprint.** The buildings that play are in it (`CourseFingerprint`: each footprint and its heights; the
+  ground is hashed already), so two PCs online need the same `buildings.json`, as they need the same trees. A course
+  with no building keeps the fingerprint it had; every course with one has a new one, so a player on a build from
+  before buildings played has a different fingerprint, as between any two builds that play differently.
+- **Where it's read from.** `buildings.json` beside the course, else the copy in its `course.json` under `buildings`.
+
+#### Course zips and older versions of the app
+
+Every version of the app up to this one refuses a course zip holding any file but the six it knows (`course.json`,
+`map.osm`, `ground.dem`, `trees.csv.gz`, `horizon.dem`, `horizon.cover`), and the catalog has no "needs app version"
+field per course: its `format` is for the whole catalog, and raising it takes Get More Courses away from every older
+app. So a new file in a zip breaks downloading that course for everyone who hasn't updated. Instead:
+
+- **The card rides in `course.json`.** Every version reads the manifest by the keys it knows and passes over the rest
+  (as it does `landmarks`), so `publish-courses.ps1` (`CourseStore.Publish`) writes the card into the zipped
+  `course.json` under `scorecard`, only for a card the game would show. Any app can download such a zip; older ones
+  just don't show the card. `scorecard.json` itself never goes in the zip, and the local `course.json` isn't changed
+  (`make-course.ps1` rewrites it each time; `scorecard.json` beside it survives a remake).
+- **Buildings ride the same way.** `buildings.json` goes into the zipped `course.json` under `buildings` (the file as
+  it is, if the game can read it); older apps pass over the key and draw the buildings `map.osm` has, as before.
+- **To get the card or buildings to players,** raise the course's version (make it again, or raise `version` in its `course.json`)
+  and publish: a course at the same version as the live one keeps the live zip.
+- **From this version on, the app passes over files it doesn't know** in a zip instead of refusing it (only the six
+  names are ever written, so nothing can land outside the folder). That makes a new optional file possible later, but
+  only once the apps that refuse are gone: until then, put anything new in `course.json`. A file a course can't be
+  played without must never be added this way, as an app that passes over it would play the course without it; that
+  needs the catalog's `format` raised (or a new catalog file) so older apps don't offer the course at all.
+
 ### Publishing scenery packs
 
 The tree models are too big for git or the installer (about 155 MB), so the app downloads them: a **scenery pack** is
 a Godot resource pack (`.pck`) on the same `courses` release, listed under `scenery` in the same `catalog.json`. Packs
-are shared by every course. A course names the ones it's drawn with in its `course.json`, each at a version or newer:
+are shared by every course.
+
+**Which trees a course gets** is decided by its region (`TreePacks.cs` in Core: `trees-southeast`,
+`trees-coastal-south`, `trees-tropical`, `trees-northeast`, `trees-mountain`, `trees-desert`, `trees-pacific`,
+`trees-boreal`), worked out each time the course loads, so a course made before a pack existed gets it without being
+made again. All of them are made and listed in `tools/scenery/packs.json`. Until a region's own pack is published its courses are drawn with
+`trees-southeast`: the app asks for the region's pack, downloads the first pack instead while the catalog lists no
+such pack, and draws the first pack while the region's isn't loaded. `make-course.ps1` also writes the region's pack
+into `course.json`, each at a version or newer:
 
 ```json
 "scenery": ["trees-southeast@1"]
 ```
 
+This app reads only two things from that list: packs that aren't trees (there are none yet), and a higher version
+asked of the region's own pack. The rest is for versions of the app from before packs were chosen by region, which
+download what a course lists and nothing else.
+
+Each tree pack's files are in a folder of its own, `scenery/trees/<pack>/` in the project and in the pack, so several
+can be loaded at once. The exception is `trees-southeast` as published: its files are in `scenery/trees/` itself,
+where they were when it was the only pack, because older versions of the app look nowhere else (`"to"` in
+`tools/scenery/packs.json` puts them there). `ModelTrees` looks for the first pack in both places, so the copy players
+already have keeps working. Don't move it: an older app that downloaded a `trees-southeast` laid out the new way
+would find no trees in it.
+
 In the app (`SceneryStore.cs` in Core, `Main.Scenery.cs`):
 
-- When a course is loaded, or installed from Get More Courses, the packs it lists that aren't on this PC (or are
-  older than the catalog's) are downloaded in the background into `scenery\` in the data folder, as
+- When a course is loaded, or installed from Get More Courses, the packs it's drawn with that aren't on this PC (or
+  are older than the catalog's) are downloaded in the background into `scenery\` in the data folder, as
   `id-version.platform.pck`. The catalog is looked at once per pack each time the app runs.
 - A download is checked against the catalog's size and SHA-256 before it's kept, and tried once more if it doesn't
-  match. Nothing waits for it: until a pack is here the built-in trees are drawn (as on Low and the iPad), and a pack
-  that arrives is used by the next course loaded.
+  match. Nothing waits for it: until a pack is here the first pack's trees are drawn, or with no pack at all the
+  built-in trees (as on Low and the iPad), and a pack that arrives is used by the next course loaded.
 - The packs already here are loaded when the app starts (`ProjectSettings.LoadResourcePack`), the newest version of
   each. One that can't be read is thrown away and downloaded again. A newer version of a pack already loaded takes
   over the next time the app starts.
-- A checkout that has built the trees itself (`scenery/trees` in the project) draws those and never downloads. The
-  Windows export leaves `scenery/` out, so an installed app always uses the pack.
+- A checkout that has built any trees itself (`scenery/trees/<pack>` in the project, or `scenery/trees` as it was
+  laid out before packs had folders) draws those and never downloads. The Windows export leaves `scenery/` out, so an
+  installed app always uses the packs.
 - Scenery never enters `CourseFingerprint`: players with and without a pack can play each other online.
 
 To build and publish:
 
-1. Build the trees: `./tools/trees/build.ps1` (see [Trees](#trees)).
+1. Build the trees: `./tools/trees/build.ps1` (see [Trees](#trees)), with `-Pack` for a pack other than the first.
+   A new pack also needs an entry in `tools/scenery/packs.json`: `"folders": ["scenery/trees/<pack>"]`.
 2. Build the pack: `./tools/publish-scenery.ps1` copies the folders `tools/scenery/packs.json` lists for each pack
    into a small Godot project of their own (staged in `dist\scenery-build`), has Godot import and export them, and
    writes the pack and a `catalog.json` to `dist\scenery`. Try it as a course is tried, from a copy of the project
-   without `scenery/trees` (a fresh clone, or with that folder moved away), so the download is what's drawn:
+   without `scenery/` (a fresh clone, or with that folder moved away), so the download is what's drawn:
 
    ```bash
    python -m http.server 8765 --bind 127.0.0.1 --directory dist/scenery
@@ -292,7 +472,7 @@ To build and publish:
    ```
 
    The first run logs the download and draws the built-in trees; the second logs `Scenery: trees-southeast version 1
-   loaded.` and draws the models.
+   loaded.` and draws the models. To see a pack that isn't the first, play a course of its region (`--course-id=`).
 3. Publish it: `./tools/publish-scenery.ps1 -Upload` adds the pack to the live catalog and uploads both. It keeps
    every course and every other pack on the list, and uploads a pack only if its version is higher than the live
    one: to publish a pack again, raise its `version` in `tools/scenery/packs.json`. (Publishing courses keeps the
@@ -419,7 +599,8 @@ of `trees.csv.gz`; their values are in wu.
 
 ## Course data
 
-A course is a folder (`CoursePack.cs`): `course.json` (`id`, `name`, `place`, `description`, `version`), `map.osm`, and
+A course is a folder (`CoursePack.cs`): `course.json` (`id`, `name`, `place`, `description`, `version`, and for a course
+with any, its `landmarks`: see [Props and life](#props-and-life)), `map.osm`, and
 optionally `ground.dem`, `trees.csv.gz` and the scenery's `horizon.dem` and `horizon.cover`
 (see [The land around a course](#the-land-around-a-course)). The app looks in two places: `courses\` beside the exe (in the project,
 `src/GrimesGolf.Godot/courses`), which ship with it, and `courses\` in the data folder, which are downloaded. If a
@@ -455,8 +636,37 @@ the app shows this credit under the scorecard.
 
 Ground elevation comes from the USGS 3D Elevation Program (about 3 ft lidar-derived DEM, public domain), embedded as
 `ground.dem` in the course folder; re-download it with `./tools/fetch-elevation.ps1` (same bounding box
-as the map). It's resampled to a grid of about 2 yd (`Terrain`), lightly smoothed, and each green is reshaped as a built
+as the map). Where the service has only coarse data, the trees' lidar gives the ground instead (below). It's
+resampled to a grid of about 2 yd (`Terrain`), lightly smoothed, and each green is reshaped as a built
 surface (its overall tilt capped at 3.5%, a little of its contour kept) so lidar noise doesn't read as bumps.
+
+Ponds and lakes get a level surface over a carved bed (`Terrain.ShapePond`). 3DEP's lidar models are hydro-flattened
+(a lake is flat at its water's height), so the level is that flat where the ground has a clear one: at least 6 grid
+points more than 3 wu inside the outline, 60% of them within 0.02 wu of one height (`Terrain.Mode`), read from the
+ground as sampled, before the smoothing rounds it into the banks, and no more than a quarter of the outline below
+it. Where there's no such flat (a pond a few cells across, one dug since the survey, a lidar-ground course whose
+ponds were interpolated over rather than flattened), or it agrees with the banks to 0.3 wu, the level is 0.1 wu
+below the lowest ground along the outline, as it always was, so those courses keep their fingerprint. A flat above
+part of the outline (an outline that strays down a dam's face, or a bank the smoothing lowered) has that stretch of
+bank raised to 0.1 wu above the water, eased back into the ground over 4 wu or more (`Terrain.RaiseBanks`; never
+inside a pond with its own level, at most 2 wu: beyond, the level is lowered to what 2 wu reaches). A creek running out
+over such a stretch (water that follows the ground: a waterway's strip, a pond too sloped to lie level) is raised to
+the water's level where it leaves, never above it, and eased back down its course over 8 wu for each wu of lift (at
+least 8), its banks with it; just inside the outline the bed at its mouth shelves down from the edge as the carving
+has it elsewhere, filled where the elevation data runs the creek's channel on under the lake. So the water flows out
+over a lip, where it used to drop off the pond's edge past a crescent of carved bed. With a flat, a pond may have up
+to 2% of its inside more than 3 wu above the water (an unmapped island, a dock) and still lie level; without one, any
+point that high leaves the water following the ground. A pond's water surface is drawn only over the modeled ground
+(the land around past its edge wasn't carved or banked for it), and the sea from the land around isn't drawn over or
+under a pond that lies level (`TerrainGround`'s dry mask), whose own level is also where a ball splashes into it
+(`Hole.WaterSurfaceAt`). A tee whose level ground (its flat margin) comes within 2 wu of a pond that lies level is built
+at least 0.2 wu above the water (`TeeGround.PondFreeboard`, `Terrain.PondFloor`), its neighbors drawn up with it.
+Round the pads, a bank the leveling left steeper than `TeeGround.MaxShoulder` (0.6), and steeper than the hill was, is
+spread over up to 36 wu of ground (`Terrain.EaseBanks`). Greens never move; sand and ponds give way only to a bank steeper
+than 0.85, and a pond's bed stays under its water. `CourseTool tees <folder of courses> [course id]... [--steep <file>]`
+reports every course's tees, and with `--steep` each pad with a spot over 100% beside it.
+`CourseTool ponds <folder of courses> [course id]... [--tsv <file>] [--fingerprints <file>]` lists every pond the flat
+moved, with what the level was worked out from, and any tee still below the water beside it.
 
 The trees come from the same lidar, kept as `trees.csv.gz` in the course folder and read
 by `TreeSurvey.cs`; the course keeps the ~9,900 within 165 yd of it, and the scenery plants each one at its height
@@ -468,6 +678,48 @@ the 3DEP point cloud over the box from the public USGS Entwine point tiles on AW
 tree tops with their height and crown radius, grouped as single trees, groups of 2-5 and dense woods (one row per
 tree; `-Preview` also draws a PNG, in the cache folder, to check it by eye).
 
+The USGS bucket names many surveys differently from The National Map (`USGS_LPC_SC_Charleston_2016_LAS_2019` for
+`SC_Charleston_2016`), which left 91 of the local courses without trees until the script read the bucket's own list of
+names (cached for a week in `%LOCALAPPDATA%\SquareRange\lidar-index`). Where none of those The National Map lists has
+points over the box, it looks for sets by their bounds instead (each set's `ept.json`, read once into
+`usgs-ept-bounds.json` there), since the bucket has some The National Map leaves out or names otherwise (Tennessee's 27
+County, Kentucky's statewide set). Where 3DEP still has no survey over the box, or
+NOAA has one at least six years newer, the lidar is NOAA's: the Digital Coast sets NOAA publishes as Entwine point tiles
+in the public bucket `noaa-nos-coastal-lidar-pds`, found from NOAA's catalog of them (`entwine/stac/
+noaa_item_collection.json`, 190 MB, read once a month into an index of their outlines in the same folder, about
+25 MB). Those are in UTM, which the script works out itself. Their first line credits NOAA (public domain; a courtesy, as for the shoreline). Where
+the 3DEP elevation service has only coarse data over the box (cells over 3 wu at most of a grid of points it's asked
+about: the 10 m and 1/3 or 1/9 arc-second models), the lidar's ground returns become the ground: `make-course.ps1`
+puts them into `ground.dem` where there are any (the service's heights elsewhere, eased together over 10 cells, the
+lidar moved up or down to meet the service's heights so the land around and the sea's level still fit). Where no
+lidar covers the box at all, the trees are estimated from NOAA C-CAP's 1 m tree canopy (its image service, in the
+states it has mapped), or from the tree cover of ESA WorldCover 2021 (10 m, read in pieces from its public files on
+AWS; CC BY 4.0, so `TreeSurvey.CreditOf` adds its credit to the course's) where C-CAP has none: one tree for each patch of canopy and one every 7 wu in woods, crowns out to the canopy's edge,
+heights a regional default (15 wu in Hawaii, 25 west of the Cascades, 20 in Montana and Idaho, 8 for the Southwest's
+pinyon and juniper, 12 in the rest of the dry West, 18 elsewhere). The same
+fills the part of the box a lidar survey has no points over, when that's more than 2% of it (NOAA's coastal sets
+often stop at the shore or the airport fence). The file says `# estimated:` in its comments (and from which cluster
+on, when only some are); the game reads them as any other trees. Trees from any source keep clear of the tees
+at load (`Course.StandingTrees`, `TeeGround.TreeClearance`).
+
+Stray returns in the air (birds, noise) would each be a tree, so a canopy cell more than 8 wu above its neighbors
+with nothing else half as high within 3 cells is lowered to them (`despike`).
+
+`Course.StandingTrees` also leaves out the trees under a roof: a trunk inside a building's footprint, or in (or within
+half its crown, at most 3 wu, of) a grandstand, tent or tower of the landmarks. In the Lowcountry it adds the
+palmettos the lidar can't see under the canopy (`Understory`: a palm of 5 to 9 wu under about a third of the big
+broadleaves, the same on every copy). Where either changes a course's trees, the standing trees go into its
+fingerprint (`Course.TreesChangedAtLoad`). In the desert, which surveyed trees play as palms, as columns (saguaros,
+Joshua trees) and, being short, as broadleaves whatever their crowns suggest (`TreeShape.FormOf`) goes into it too.
+
+`./tools/update-lidar.ps1` does the same for courses already made: trees for those without (lidar, else C-CAP, else WorldCover), the
+lidar's ground for those whose elevation is coarse. It backs up each course's files first (to
+`%LOCALAPPDATA%\SquareRange\course-backups\lidar-<time>` unless `-Backup` says where), marks the conifers, raises the
+version, checks the course loads (putting it back if not, or if its fingerprint didn't change because every tree
+lies beyond the course's edge), and logs the fingerprint before and after in `runs.csv` there. `-List` only says what
+it would do. A survey with (almost) no ground returns classified over the box can't give canopy heights, so the
+script moves on to the next survey over it.
+
 ### The land around a course
 
 Past the modeled ground (which stops 200 wu beyond the course), the game draws the real land out to the horizon from
@@ -478,16 +730,63 @@ two more files in the course folder, both made by `./tools/fetch-horizon.ps1` (s
 - `horizon.cover`: what covers that land, from the USGS Annual National Land Cover Database at its 30 m cells
   (`LandCoverGrid` in `Horizon.cs`: forest, pasture, crops, water, towns; about 20 KB).
 
+Outside the lower 48 the script reads other sources (Alaska: 3DEP and the CEC's 2010 North American land cover; Hawaii:
+3DEP and NOAA C-CAP; anywhere else: the Copernicus 30 m elevation model and ESA WorldCover from AWS open data), maps
+their classes onto NLCD codes (snow and ice are 12, `LandCover.Ice`), and fills gaps in the national data (the sea, a border) from Copernicus and WorldCover.
+Abroad, `fetch-elevation.ps1` takes the course's own ground from the Copernicus model too, smoothed, as there's nothing
+finer: broad slopes, no humps or hollows.
+Those two must be credited, so when either is used the credit goes after the cells in `horizon.cover` and the course
+shows it under the hole's name (`LandCoverGrid.Credit`). Downloading and the TIFF reading (Deflate, LZW, predictors,
+cloud-optimized windows by HTTP range) are in `tools/GeoRaster.cs`, shared with `fetch-elevation.ps1`; every request
+has a timeout and retries, and `-MaxSeconds` (300) bounds the whole run.
+
 `HorizonGround.cs` draws it: a collar that starts from the modeled ground's own edge points and eases into the surveyed
 heights over 50 wu (so there's no step where the ground ends), then three rings of cells that double in size (10, 20
 and 40 wu; twice that on Low), then flat ground past the survey's edge. Woods are raised by a canopy's height and
 shaded as tree crowns; there are no tree models out there. The fog is thin enough for hills a few kilometers off to
 show through it.
 
-These files are **scenery only**. Physics never reads them, they aren't part of `CourseFingerprint` (a test pins
-Deer Run's), and a course without them, or with broken ones, loads and plays the same with the flat apron
-`TerrainGround.cs` always drew. The iPad build keeps the apron. `make-course.ps1` fetches them for new courses, and
-carries on without them if the services don't answer.
+These files are **scenery only**, but for the sea. Physics never reads the rest of them, they aren't part of
+`CourseFingerprint` (a test pins Deer Run's), and a course without them, or with broken ones, loads and plays the same
+with the flat apron `TerrainGround.cs` always drew. The iPad build keeps the apron. `make-course.ps1` fetches them for
+new courses, and carries on without them if the services don't answer.
+
+**The sea.** Open water in the cover (the sea, a great lake: `Sea` in Core) is drawn as an ocean (`Ocean.cs`), and
+where that ocean lies over the course's own ground the ground is water to the ball (`SeaSheet`, found once when the
+course loads and shared by play and drawing, so it is in the fingerprint of a course that has one). The cover's 30 m
+cells put the shore in steps, so a course with a sea also keeps the coast as a surveyed line, after the cells of its
+`horizon.cover` (`Shoreline`; versions of the app from before it stop reading after the cells or the credit, and play
+such a course with the cover's sea). Over the modeled ground and 250 wu round it, `ShoreField` turns the line into a
+distance from the shore every 4 wu, which `Sea.ShoreAt` and `Sea.At` read in place of the cells: the sheet stops 8 wu
+inland of the line (60 from the cover's shore), its surf follows the line, and the tees' clearance is cut from it
+smoothly. The line may move the cover's shore at most 90 wu, so a survey's line round a fish pond or up a creek the cover
+calls land doesn't make them sea; past 120 wu from any line, and at the field's edge, it eases back into the cover's.
+The line is high water, but the modeled ground's sea is the water the lidar was flown over, often at a lower tide: on a
+wide beach that leaves a dry flat tens of wu across in front of the line. So where the line runs over a beach (some 80
+wu of it on ground gentler than 0.12 over the modeled ground), the one sheet is raised to the sand's height along
+the line (the height a quarter of the line's points on the beach are lower than: where the sand there is higher the
+water stops a few wu short, which plays better than running on past the line), never lowered and never more than 2.5
+wu (`SeaSheet.BeachHeight`), and the water reaches the line in play and drawn alike. Cliffs, rocks and sea walls don't count, so a rocky coast keeps the survey's level. No
+surveyed tree stands in the sheet's water or within 2 wu of it (`Course.InSea`, applied to `StandingTrees`, which are
+both what is drawn and what a ball meets; named trees stay where they're put), and the trees the scenery plants where
+there's no survey keep 12 wu off it, off the beach.
+`CourseTool shore <course folder, or folder of courses> [id]...` fetches it (`make-course.ps1` runs it for a new course
+with a sea, and it adds one to courses made before): in the United States NOAA's Continually Updated Shoreline Product
+(mean high water from lidar and imagery, good to a few meters, Great Lakes included), read from the zoom-15 vector tiles
+NOAA's Shoreline Data Explorer draws (`nsde.ngs.noaa.gov/cusp/tiles`); anywhere else, or where CUSP has nothing,
+OpenStreetMap's `natural=coastline` from the Overpass API; and for an inland "sea" neither covers, the outlines of
+OpenStreetMap's lakes, rivers and reservoirs (`--source=water` asks for those alone). `--only-without` skips courses that
+have a line, and `--raise-version` raises the version of each course it writes. Pieces are joined end to end and each line turned to run with
+the water on its right by asking the cover which side the sea is on: a closed line (an island, a pond) whole, an open one
+a stretch at a time (joined pieces run a beach on up a marsh's creeks, which mustn't outvote it), and what it can't place
+is left out. Past the end of a line that stops, the cover's shore takes over again within 40 wu. Requests go
+one at a time, with retries and timeouts, and are cached in `%LOCALAPPDATA%\SquareRange\shore-cache`. A course whose
+line is NOAA's shows "Shoreline: NOAA National Geodetic Survey, ..." under the hole's name.
+
+A lake the map outlines (`SeaSheet.IsLake`) differs from a coast: the survey has already made it flat at its level, so
+its sheet lies 0.2 wu above that rather than 0.5, with no tide and no surf. On a coast, the ground up to 75 wu inland of the
+line, gentle and no more than 2.5 wu above the water, is beach (`SeaSheet.IsBeach`): drawn as sand and played as waste
+where nothing else is mapped. An islet of a dozen cover cells or fewer, nowhere over 1 wu above the water, is dropped (`Sea.Find`).
 
 
 ## Graphics
@@ -508,14 +807,16 @@ anywhere else.
 
 Up to the horizon's woods, each tree stands where it was surveyed (`trees.csv.gz`), at its measured height and spread.
 With the tree models built (`./tools/trees/build.ps1`, which needs Blender; see [tools/trees/README.md](../tools/trees/README.md)),
-`ModelTrees.cs` draws seven species of north Alabama (white oak, water oak, sweetgum, tulip poplar, loblolly and
-shortleaf pine, eastern redcedar), each in three builds, chosen per tree by `TreeCatalog` in Core: its kind from
+`ModelTrees.cs` draws the pack of the course's region (`TreePacks` in Core; see
+[Publishing scenery packs](#publishing-scenery-packs)). The one pack so far, `trees-southeast`, is seven species of
+north Alabama (white oak, water oak, sweetgum, tulip poplar, loblolly and shortleaf pine, eastern redcedar), each in
+three builds, chosen per tree by `TreeCatalog` in Core: its kind from
 `TreeShape` as before, its species mostly that of the trees around it, its build the one nearest its own proportions.
 A tree is the full model up close, a light model further off and a card with a picture of it (from the right side,
 lit by baked normals) beyond that; each tree chooses by its own distance in the vertex shader and cross-fades with a
 dither. The distances per preset are `Ranges` in `ModelTrees.cs`; leaves and limbs move with the hole's wind.
 
-The models are **not in git** (about 150 MB), and not in the installer: the app downloads them as a scenery pack
+The models are in git with **Git LFS** (`scenery/trees/<pack>`, several hundred MB; `git lfs pull` fetches them), but not in the installer: the app downloads them as a scenery pack
 (see [Publishing scenery packs](#publishing-scenery-packs)). Until it has, and on the Low preset and the iPad, the
 trees `TreeFactory.cs` builds in code are drawn. Every model sits inside the shape `TreeShape` flies balls past (the build checks it,
 and a test checks the build's copy of the shape), so which tree is drawn changes nothing about play.
@@ -584,9 +885,20 @@ Ponds are level sheets over the carved bed (`Scenery.Water`); creeks are part of
   the line of play, behind the front of the tee, on the cart path's side, on grass. `Props` models them in code and
   `CourseWorld.AddTeeFurniture` stands them there. They're scenery: a ball flies through them.
 - **Buildings.** `OsmCourse` keeps the footprints of mapped buildings (`building=*`) in `Course.Buildings`, and
-  `Props.Building` raises each into a plain house with a hipped roof. They're no part of the course's fingerprint
-  and don't stop a ball. `OsmAnonymizer` now keeps the `building` tag; Deer Run's map was anonymized before it did,
+  `Props.Building` raises each into a plain house with a hipped roof. A ball comes off them, and they're part of the
+  course's fingerprint (see "Buildings and their heights"). `OsmAnonymizer` now keeps the `building` tag; Deer Run's map was anonymized before it did,
   so it has none until its map is fetched again.
+- **Landmarks.** A course's own scenery that the map doesn't tell (`CourseLandmarks` in Core): which of its mapped
+  bridges are stone arch bridges, and the outlines of its azalea beds. It's hand-made, in latitude and longitude, in
+  `tools/landmarks/<course id>.json`; `make-course.ps1` puts it into the course's `course.json` as `landmarks`
+  (an app from before landmarks passes over it). `Landmarks.cs` models both in code: a fieldstone bridge on the mapped
+  bridge's line (a footbridge is kept in the map only where it's named here), with arches over the water it crosses, a humped turf deck and a low curb each side (the ground
+  shader leaves the flat painted bridge out there); and a few hundred bushes in bloom over the rough inside each
+  bed, in drifts of pink, clear of tree trunks. Georgia Pines has them at the 12th (three bridges on the creek, a bank
+  of azaleas behind the green). Scenery only, and no part of the fingerprint: a ball flies through the bushes, and one
+  that stops on a bridge lies on the path at the level of the ground, under the model's deck. To add a bed or move
+  one, edit the file and make the course again (or, to try it, paste the file into the `landmarks` of a copy of the
+  course in a `--data=` folder).
 - **The flag** ripples with the wind's speed and hangs limp in a calm (`Flagstick.SetWind`); a flag nobody gave a
   wind (the range's targets) is the stiff board it was.
 - **Leaves and birds** (`CourseLife`, not on Low): in a wind of 8 mph or more a gust of leaves blows past now and

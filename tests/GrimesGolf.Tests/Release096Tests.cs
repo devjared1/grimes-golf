@@ -159,7 +159,7 @@ public class TreeHitTests
 public class SoundTests
 {
     [Theory]
-    [InlineData("DR", SoundEffect.Wood)]
+    [InlineData("DR", SoundEffect.Driver)]
     [InlineData("h4", SoundEffect.Wood)]
     [InlineData("W3", SoundEffect.Wood)]
     [InlineData("I7", SoundEffect.Iron)]
@@ -167,6 +167,42 @@ public class SoundTests
     [InlineData("LW", SoundEffect.Wedge)]
     [InlineData("PT", SoundEffect.Putt)]
     public void Each_club_has_its_sound(string club, SoundEffect sound) => Assert.Equal(sound, SoundSynth.ImpactFor(club));
+
+    [Fact]
+    public void A_soft_wedge_shot_is_a_chip()
+    {
+        Assert.Equal(SoundEffect.Chip, SoundSynth.ImpactFor("SW", 20));
+        Assert.Equal(SoundEffect.Wedge, SoundSynth.ImpactFor("SW", 60));
+        Assert.Equal(SoundEffect.Iron, SoundSynth.ImpactFor("I7", 20));
+    }
+
+    [Fact]
+    public void Every_sound_has_its_clips_in_the_game_or_is_made_in_code()
+    {
+        string folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "GrimesGolf.sln"))) folder = Path.GetDirectoryName(folder)!;
+        string sounds = Path.Combine(folder, "src", "GrimesGolf.Godot", "assets", "sounds");
+        foreach (var effect in Enum.GetValues<SoundEffect>())
+        {
+            var clips = SoundClips.For(effect);
+            Assert.True(clips.Count > 0 || effect == SoundEffect.Ready, $"{effect} has no clip");
+            foreach (string clip in clips) Assert.True(File.Exists(Path.Combine(sounds, clip)), $"{clip} is missing");
+            Assert.NotEmpty(SoundSynth.Make(effect));   // the stand-in, should a clip not load
+        }
+        // Nothing shipped that isn't used.
+        var used = Enum.GetValues<SoundEffect>().SelectMany(SoundClips.For).ToHashSet();
+        foreach (string file in Directory.GetFiles(sounds, "*.wav", SearchOption.AllDirectories))
+            Assert.Contains(Path.GetRelativePath(sounds, file).Replace('\\', '/'), used);
+    }
+
+    [Theory]
+    [InlineData(Lie.Water, SoundEffect.Splash)]
+    [InlineData(Lie.Bunker, SoundEffect.LandSand)]
+    [InlineData(Lie.Green, SoundEffect.LandGreen)]
+    [InlineData(Lie.DeepRough, SoundEffect.LandRough)]
+    [InlineData(Lie.CartPath, SoundEffect.LandPath)]
+    [InlineData(Lie.Fairway, SoundEffect.Landing)]
+    public void The_ball_lands_with_the_sound_of_the_ground(Lie lie, SoundEffect sound) => Assert.Equal(sound, SoundClips.LandingOn(lie));
 
     [Theory]
     [InlineData(SoundEffect.Wood)]

@@ -49,6 +49,7 @@ public partial class GrassPatch : MultiMeshInstance3D
     {
         Lie.DeepRough or Lie.OutOfBounds => (110, 0.11f, Scenery.DeepRough, Scenery.DeepRoughAlt),
         Lie.Rough => (130, 0.065f, Scenery.Rough, Scenery.RoughAlt),
+        Lie.Marsh => (110, 0.2f, Scenery.ColorOf(Scenery.Look.Ground(NativeGround.Marsh).A), Scenery.ColorOf(Scenery.Look.Ground(NativeGround.Marsh).B)),
         Lie.Fringe => (150, 0.018f, Scenery.Fairway, Scenery.FairwayAlt),
         Lie.Fairway or Lie.Tee => (130, 0.014f, Scenery.Fairway, Scenery.FairwayAlt),
         _ => (0, 0, default, default),

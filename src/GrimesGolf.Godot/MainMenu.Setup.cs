@@ -18,13 +18,30 @@ public partial class MainMenu
     private bool _autoPuttRule, _cantPutt;
     /// <summary>Putting was picked in Game Setup: true = auto-putting.</summary>
     public event Action<bool>? PuttingPicked;
+    // Remote players (friends joining from a browser with their own launch monitors: docs/browser-play-plan.md), in the Player List card.
+    private CheckButton? _remoteSwitch;
+    private Control? _remoteBlock;
+    private Button? _remoteLink;
+    private Label? _remoteNote;
+    private readonly List<(GrimesGolf.Core.Storage.RemoteVideo Value, Button Button)> _remoteVideoButtons = new();
+    private bool _remoteOn, _remoteAvailable, _remoteCopied;
+    private GrimesGolf.Core.Storage.RemoteVideo _remoteVideo = GrimesGolf.Core.Storage.RemoteVideo.P720;
+    private string _remoteAddress = "", _remoteText = "";
+    /// <summary>The video for remote players was picked in the Player List card.</summary>
+    public event Action<GrimesGolf.Core.Storage.RemoteVideo>? RemoteVideoPicked;
+    /// <summary>Remote players was switched on or off in the Player List card.</summary>
+    public event Action<bool>? RemotePicked;
     private GameSetup _setup = GameSetup.Default;
     private IReadOnlyList<Golfer> _golfers = Array.Empty<Golfer>();
     private readonly Dictionary<int, IReadOnlyList<Hole>> _holes = new();
     private readonly Dictionary<int, double> _altitudeFeet = new();
     /// <summary>Each loaded course's holes as played from each set of tees.</summary>
     private readonly Dictionary<int, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>> _teed = new();
+    /// <summary>Each loaded course's scorecard as the game shows it, where it has one that fits (<see cref="ShownCard"/>).</summary>
+    private readonly Dictionary<int, ShownCard> _courseCards = new();
     private List<(TeeColor Value, Button Button)> _teeButtons = new();
+    /// <summary>The tee buttons' tooltips as built (a course's card adds to them).</summary>
+    private readonly Dictionary<TeeColor, string> _teeTips = new();
     private readonly Dictionary<GameType, Button> _typeButtons = new();
     private Button _courseAltitude = null!;
     /// <summary>Puts every row's buttons back to match <see cref="_setup"/>.</summary>
@@ -58,6 +75,7 @@ public partial class MainMenu
                 TeeColor.Red => "The forward tees: about 20% shorter than the blue ones",
                 _ => "The back tees: the course at its full length",
             });
+        foreach (var (t, b) in _teeButtons) _teeTips[t] = b.TooltipText;
         _holesNote = Note(v);
 
         v.AddChild(new HSeparator());
@@ -161,6 +179,111 @@ public partial class MainMenu
         RefreshPutting();
     }
 
+    /// <summary>
+    /// Remote players in the Player List card: a switch in its heading, left of Add; and, while it's on, a row between
+    /// the heading and the players with the address friends open on the left (a press copies it) and the video they
+    /// get on the right, over a line saying how it's going. Called before the player list is added, so its Add button
+    /// lands after the switch and its rows after this one.
+    /// </summary>
+    private void BuildRemote(HBoxContainer head, VBoxContainer body)
+    {
+        _remoteSwitch = new CheckButton { Text = "Remote players", Visible = _remoteAvailable, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            TooltipText = "Opens a lobby: friends open the link in Chrome, connect their own launch monitor and take their turns in this round" };
+        _remoteSwitch.AddThemeFontSizeOverride("font_size", 16);
+        _remoteSwitch.SetPressedNoSignal(_remoteOn);
+        _remoteSwitch.Toggled += on =>
+        {
+            if (on == _remoteOn) return;
+            _remoteOn = on;
+            RemotePicked?.Invoke(on);
+            RefreshRemote();
+        };
+        head.AddChild(_remoteSwitch);
+
+        var block = new VBoxContainer();
+        block.AddThemeConstantOverride("separation", 4);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 6);
+        _remoteLink = new Button { ThemeTypeVariation = "FlatButton", Alignment = HorizontalAlignment.Left, ClipText = true,
+                                   TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _remoteLink.AddThemeFontSizeOverride("font_size", 16);
+        _remoteLink.AddThemeColorOverride("font_color", UiTheme.Ink);
+        _remoteLink.Pressed += () =>
+        {
+            if (_remoteAddress.Length == 0) return;
+            DisplayServer.ClipboardSet(_remoteAddress);
+            _remoteCopied = true;
+            RefreshRemote();
+            GetTree().CreateTimer(1.5).Timeout += () => { _remoteCopied = false; RefreshRemote(); };
+        };
+        row.AddChild(_remoteLink);
+        var caption = UiTheme.Text("Video", 16, UiTheme.Muted);
+        caption.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        row.AddChild(caption);
+        var group = new ButtonGroup();
+        foreach (var quality in Enum.GetValues<GrimesGolf.Core.Storage.RemoteVideo>())
+        {
+            var b = new Button
+            {
+                Text = quality switch { GrimesGolf.Core.Storage.RemoteVideo.P720 => "720p", GrimesGolf.Core.Storage.RemoteVideo.P1080 => "1080p", _ => "Off" },
+                ToggleMode = true, ButtonGroup = group, ThemeTypeVariation = "TabButton", CustomMinimumSize = new Vector2(66, 34),
+                TooltipText = quality switch
+                {
+                    GrimesGolf.Core.Storage.RemoteVideo.P720 => "Remote players watch this screen: about 3 Mbps of your upload for each of them",
+                    GrimesGolf.Core.Storage.RemoteVideo.P1080 => "Sharper: about 6 Mbps of your upload for each remote player",
+                    _ => "No video: remote players see only whose turn it is",
+                },
+            };
+            b.AddThemeFontSizeOverride("font_size", 16);
+            var q = quality;
+            b.Toggled += on => { if (on && _remoteVideo != q) { _remoteVideo = q; RemoteVideoPicked?.Invoke(q); } };
+            row.AddChild(b);
+            _remoteVideoButtons.Add((quality, b));
+        }
+        block.AddChild(row);
+        _remoteNote = UiTheme.Text("", 14, UiTheme.Muted);
+        _remoteNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        block.AddChild(_remoteNote);
+        body.AddChild(block);
+        _remoteBlock = block;
+        RefreshRemote();
+    }
+
+    /// <summary>Whether the Player List card offers remote players at all.</summary>
+    public void SetRemoteAvailable(bool available)
+    {
+        _remoteAvailable = available;
+        RefreshRemote();
+    }
+
+    /// <summary>
+    /// Remote players as they stand: on or off, the address friends open (empty until the lobby is open), a line about
+    /// how it's going (who has joined, the video), and for each one in the player list (by name) what their row says
+    /// about them.
+    /// </summary>
+    public void SetRemote(bool on, string address, string note, GrimesGolf.Core.Storage.RemoteVideo video, IReadOnlyDictionary<string, string> players)
+    {
+        (_remoteOn, _remoteAddress, _remoteText, _remoteVideo) = (on, address, note, video);
+        _playerList.SetTags(players);   // each remote player's row in the player list says so, and how their monitor is
+        RefreshRemote();
+    }
+
+    private void RefreshRemote()
+    {
+        if (_remoteSwitch == null || _remoteBlock == null || _remoteLink == null || _remoteNote == null) return;
+        _remoteSwitch.Visible = _remoteAvailable;
+        _remoteSwitch.SetPressedNoSignal(_remoteOn);
+        // The row is there while remote players are on, or to say why they couldn't be switched on.
+        _remoteBlock.Visible = _remoteAvailable && (_remoteOn || _remoteText.Length > 0);
+        foreach (var (value, b) in _remoteVideoButtons) b.SetPressedNoSignal(value == _remoteVideo);
+        bool open = _remoteOn && _remoteAddress.Length > 0;
+        _remoteLink.Text = _remoteCopied ? "Link copied" : open ? _remoteAddress : _remoteOn ? "Opening the lobby…" : "Off";
+        _remoteLink.Disabled = !open;
+        _remoteLink.TooltipText = open ? "The address friends open in Chrome. Press to copy it." : "";
+        _remoteNote.Text = _remoteText;
+        _remoteNote.Visible = _remoteText.Length > 0;
+    }
+
     private void RefreshPutting()
     {
         if (_puttNote == null) return;
@@ -203,26 +326,39 @@ public partial class MainMenu
         if (_holes.TryGetValue(_selected, out var all))
         {
             var teed = _teed.GetValueOrDefault(_selected);
+            var card = _courseCards.GetValueOrDefault(_selected);
             var holes = _setup.Pick(teed?.GetValueOrDefault(_setup.Tees) ?? all);
-            // Each tee button says how long these holes are from there.
+            // How long holes are from a set of tees: the course's scorecard where it has the yardage, else as measured.
+            double Yards(TeeColor tees, IEnumerable<Hole> from) => card?.Yards(tees, from) ?? from.Sum(h => h.LengthYards);
+            // Each tee button says how long these holes are from there, under the name the scorecard gives those tees.
             foreach (var (color, button) in _teeButtons)
-                button.Text = teed?.GetValueOrDefault(color) is { } from ? $"{color}  {_setup.Pick(from).Sum(h => h.LengthYards):#,0} yd" : color.ToString();
+            {
+                var named = card?.For(color);
+                string name = named?.Name ?? color.ToString();
+                button.Text = teed?.GetValueOrDefault(color) is { } from ? $"{name}  {Yards(color, _setup.Pick(from)):#,0} yd" : name;
+                button.TooltipText = named == null ? _teeTips.GetValueOrDefault(color, "")
+                    : $"The scorecard's {named.Name} tees{(named.RatingText.Length > 0 ? $" ({named.RatingText})" : "")}. {_teeTips.GetValueOrDefault(color, "")}";
+            }
             string which = holes.Count == all.Count ? "" : holes.Count <= 6 ? $" ({string.Join(", ", holes.Select(h => h.Number))})" : $" ({holes[0].Number}-{holes[^1].Number})";
-            _holesNote.Text = $"{holes.Count} hole{(holes.Count == 1 ? "" : "s")}{which}  ·  Par {holes.Sum(h => h.Par)}  ·  {holes.Sum(h => h.LengthYards):#,0} yd";
+            _holesNote.Text = $"{holes.Count} hole{(holes.Count == 1 ? "" : "s")}{which}  ·  Par {holes.Sum(h => h.Par)}  ·  {Yards(_setup.Tees, holes):#,0} yd";
+            // The chosen tees' rating and slope, and the credit the scorecard's numbers need wherever they're shown.
+            if (card != null)
+                _holesNote.Text += (card.For(_setup.Tees)?.RatingText is { Length: > 0 } rating ? $"  ·  {rating}" : "") + $"\n{card.CreditLine}";
         }
         else
         {
             _holesNote.Text = "Loading the course…";
-            foreach (var (color, button) in _teeButtons) button.Text = color.ToString();
+            foreach (var (color, button) in _teeButtons) { button.Text = color.ToString(); button.TooltipText = _teeTips.GetValueOrDefault(color, ""); }
         }
         _courseAltitude.Text = _altitudeFeet.TryGetValue(_selected, out var ft) ? $"Course ({ft:#,0} ft)" : "Course";
     }
 
-    /// <summary>A course's holes and height above sea level (ft), once it's loaded, for Game Setup.</summary>
-    public void SetCourseHoles(int index, IReadOnlyList<Hole> holes, double altitudeFeet, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>? teed = null)
+    /// <summary>A course's holes and height above sea level (ft), once it's loaded, for Game Setup; and its scorecard as the game shows it, if any.</summary>
+    public void SetCourseHoles(int index, IReadOnlyList<Hole> holes, double altitudeFeet, IReadOnlyDictionary<TeeColor, IReadOnlyList<Hole>>? teed = null, ShownCard? card = null)
     {
         _holes[index] = holes;
         if (teed != null) _teed[index] = teed; else _teed.Remove(index);
+        if (card != null) _courseCards[index] = card; else _courseCards.Remove(index);
         _altitudeFeet[index] = altitudeFeet;
         if (index == _selected && OnSubPage) RefreshSetupNotes();
         if (index == _pinCourse && _pinLeft.Visible) RefreshPinHoles();

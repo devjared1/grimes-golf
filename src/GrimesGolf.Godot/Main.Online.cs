@@ -140,6 +140,7 @@ public partial class Main
     private void StartOnline(string relay, bool host, string? code, OnlineSave? resume)
     {
         if (_online != null || _loading) return;
+        StopRemote();   // browser players are for hot-seat rounds
         if (!TryRelay(relay, out var uri)) { _hud.Online.SetNote("Enter the relay's address, like wss://your-relay.fly.dev/ws"); return; }
         if (!host && !(code is { Length: 5 })) { _hud.Online.SetNote("A lobby code is 5 letters and numbers."); return; }
         string token = resume?.Token ?? _settings.OnlineToken ?? Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
@@ -291,7 +292,7 @@ public partial class Main
             catch (Exception ex) { problem = $"Couldn't load {entry.Name}: {ex.Message}"; return; }
             _course?.QueueFree();
             _course = null;
-            _hud.SetCredit(_courseDef.Credit);
+            _hud.SetCredit(ShownCard.CreditOf(_courseDef));
             var holes = config.HoleNumbers.Length > 0
                 ? config.HoleNumbers.Select(n => _courseDef.Holes.FirstOrDefault(h => h.Number == n)).OfType<Hole>().ToList()
                 : config.Setup.Pick(_courseDef.Holes);
@@ -313,7 +314,7 @@ public partial class Main
             _hud.Online.Close();
             _hud.ShowMainMenu(false);
             EnterCourse();
-            fingerprint = CourseFingerprint.Of(holes, _courseDef.Terrain, _courseDef.Trees);
+            fingerprint = CourseFingerprint.Of(_courseDef, holes);
         });
         if (_online != session) return;
         if (fingerprint == null) { OnlineFailed(problem ?? "Couldn't load the course."); return; }

@@ -183,6 +183,7 @@ public partial class MainMenu : Control
         right.AddChild(_newGameRight);
 
         _newGameRight.AddChild(SetupCard("Player List", out var v, out var head));
+        BuildRemote(head, v);   // (first: its switch goes left of Add, its row above the players)
         _playerList = new PlayerListEditor { AddButtonHost = head };
         _playerList.SaveGuest += g => GuestSaved?.Invoke(g);
         _playerList.Changed += () => PlayersEdited?.Invoke(_playerList.Golfers);
@@ -302,6 +303,18 @@ public partial class MainMenu : Control
         if (OnSubPage) RefreshSetupNotes();
     }
 
+    /// <summary>
+    /// A player joined from a web page: they get a row in New Round's player list, beside the players at this PC (whose
+    /// rows are left as they are).
+    /// </summary>
+    public void AddPlayerRow(Golfer golfer) => _playerList.AddPlayer(golfer);
+
+    /// <summary>A player on a web page changed their name there: their row in New Round's player list takes it.</summary>
+    public void RenamePlayerRow(string from, string to) => _playerList.RenamePlayer(from, to);
+
+    /// <summary>Players who were on web pages have gone: their rows leave New Round's player list.</summary>
+    public void RemovePlayerRows(IReadOnlyCollection<string> names) => _playerList.RemovePlayers(names);
+
     /// <summary>Who can be picked for the player list.</summary>
     public void SetSavedPlayers(IReadOnlyList<Golfer> saved)
     {
@@ -389,8 +402,7 @@ public partial class MainMenu : Control
         string? picked = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
         _stateFilter.Clear();
         _stateFilter.AddItem("All states");
-        var states = _cards.Select(c => CoursePlace.State(c.Place)).OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var states = CoursePlace.States(_cards.Select(c => c.Place));
         foreach (var state in states) _stateFilter.AddItem(state);
         int keep = picked == null ? -1 : states.FindIndex(s => string.Equals(s, picked, StringComparison.OrdinalIgnoreCase));
         _stateFilter.Select(keep + 1);
@@ -404,16 +416,10 @@ public partial class MainMenu : Control
     private void FilterCourses()
     {
         string? state = _stateFilter.Selected > 0 ? _stateFilter.GetItemText(_stateFilter.Selected) : null;
-        var words = _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         int shown = 0;
         for (int i = 0; i < _courseTiles.Count; i++)
         {
-            var card = _cards[i];
-            string? inState = CoursePlace.State(card.Place);
-            // (The state's full name too, so "Alabama" finds "Moulton, AL".)
-            string text = $"{card.Name} {inState}";
-            bool show = (state == null || string.Equals(inState, state, StringComparison.OrdinalIgnoreCase))
-                && words.All(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+            bool show = CoursePlace.Matches(_cards[i].Name, _cards[i].Place, state, _search.Text);
             _courseTiles[i].Visible = show;
             if (show) shown++;
         }

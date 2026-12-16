@@ -159,6 +159,69 @@ public static class Scenery
         m.SetShaderParameter("face_normal", _faceNormal ??= GD.Load<Texture2D>("res://assets/ground/sandface_normal.jpg"));
     }
 
+    /// <summary>The native grounds' own photo sets in <c>assets/ground</c>, in the order of their layers in <see cref="NativePhotos"/>: the desert floor, pine straw, dune sand (waste sand), marsh.</summary>
+    public static readonly string[] NativeLayers = ["desert", "straw", "dune", "marsh"];
+
+    private static (Texture2DArray Albedo, Texture2DArray Normal, Vector3[] Means)? _nativePhotos;
+    private static bool _nativeTried;
+
+    /// <summary>
+    /// The native grounds' photos as two texture arrays (colors and normals, a layer each), so the terrain's shader
+    /// takes two samplers for the four sets rather than eight. Made once, the first time a course with native ground
+    /// is drawn (about 11 MB of video memory: 1K, compressed as the other ground photos are), and null where they
+    /// can't be read back (the headless renderer): the ground then borrows the sand and grass photos as before.
+    /// <c>Means</c> are the color photos' average colors (linear): the photos only lighten and darken the ground's own
+    /// colors round these. (Worked out here and not read from the photos' smallest mipmap, which is compressed to so few
+    /// colors that the marsh came out orange.)
+    /// </summary>
+    public static (Texture2DArray Albedo, Texture2DArray Normal, Vector3[] Means)? NativePhotos()
+    {
+        if (_nativeTried) return _nativePhotos;
+        _nativeTried = true;
+        var means = new Vector3[NativeLayers.Length];
+        if (Layers("color", means) is { } albedo && Layers("normal", null) is { } normal) _nativePhotos = (albedo, normal, means);
+        else GD.Print("Native ground photos: not loaded; borrowing the sand and grass photos.");
+        return _nativePhotos;
+
+        static Texture2DArray? Layers(string map, Vector3[]? means)
+        {
+            var images = new Godot.Collections.Array<Image>();
+            foreach (var name in NativeLayers)
+            {
+                var image = GD.Load<Texture2D>($"res://assets/ground/{name}_{map}.jpg")?.GetImage();
+                if (image == null || image.IsEmpty()) return null;
+                images.Add(image);
+                if (means != null) means[images.Count - 1] = Mean(image);
+            }
+            // Imported alike, they share one compressed format; if not, one plain format for all.
+            if (images.Any(i => i.GetFormat() != images[0].GetFormat() || i.GetSize() != images[0].GetSize() || i.HasMipmaps() != images[0].HasMipmaps()))
+                foreach (var i in images)
+                {
+                    if (i.IsCompressed()) i.Decompress();
+                    i.Convert(Image.Format.Rgba8);
+                    i.Resize(1024, 1024);
+                    i.GenerateMipmaps();
+                }
+            var array = new Texture2DArray();
+            return array.CreateFromImages(images) == Error.Ok ? array : null;
+        }
+
+        // The average as the mipmaps have it (of the stored values, then made linear), so the ground keeps its color far off.
+        static Vector3 Mean(Image image)
+        {
+            var plain = (Image)image.Duplicate();
+            if (plain.IsCompressed()) plain.Decompress();
+            plain.ClearMipmaps();
+            plain.Convert(Image.Format.Rgb8);
+            var data = plain.GetData();
+            double r = 0, g = 0, b = 0;
+            for (int i = 0; i + 2 < data.Length; i += 3) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+            double n = data.Length / 3 * 255.0;
+            var c = new Color((float)(r / n), (float)(g / n), (float)(b / n)).SrgbToLinear();
+            return new Vector3(c.R, c.G, c.B);
+        }
+    }
+
     /// <summary>Tile size (wu) of the raked-sand photo.</summary>
     public const float SandTile = 3.5f;
 
@@ -203,8 +266,18 @@ public static class Scenery
         }
         """;
 
-    public static readonly Color Rough = new(0.22f, 0.42f, 0.17f), RoughAlt = new(0.30f, 0.50f, 0.20f);
-    public static readonly Color DeepRough = new(0.12f, 0.25f, 0.09f), DeepRoughAlt = new(0.17f, 0.31f, 0.11f);
+    /// <summary>
+    /// The look of the region being drawn (<see cref="Regions"/>): the course's while its world is built, and the
+    /// first one (the Southeast's) for the range and everything else. Set with <see cref="UseRegion"/>.
+    /// </summary>
+    public static RegionLook Look { get; private set; } = Regions.Look(Region.Southeast);
+
+    public static Color ColorOf(Rgb c) => new(c.R, c.G, c.B);
+
+    public static Color Rough => ColorOf(Look.Rough);
+    public static Color RoughAlt => ColorOf(Look.RoughAlt);
+    public static Color DeepRough => ColorOf(Look.DeepRough);
+    public static Color DeepRoughAlt => ColorOf(Look.DeepRoughAlt);
 
     /// <summary>A shape grown by <paramref name="d"/> world units, the same growth <see cref="Hole.Within"/> uses for lies.</summary>
     public static Shape Grown(Shape shape, double d) => shape switch
@@ -225,8 +298,28 @@ public static class Scenery
 
     /// <summary>The first cut around the hole's tee point (which counts as tee within <see cref="Hole.TeeBoxRadius"/>).</summary>
     public static Shape TeeCut(Hole h) => new Ellipse(h.Tee, Hole.TeeBoxRadius + Hole.FirstCutWidth, Hole.TeeBoxRadius + Hole.FirstCutWidth);
-    public static readonly Color Fairway = new(0.33f, 0.58f, 0.24f), FairwayAlt = new(0.38f, 0.63f, 0.27f);
-    public static readonly Color Green = new(0.42f, 0.70f, 0.30f), GreenAlt = new(0.46f, 0.74f, 0.33f);
+    public static Color Fairway => ColorOf(Look.Fairway);
+    public static Color FairwayAlt => ColorOf(Look.FairwayAlt);
+    public static Color Green => ColorOf(Look.Green);
+    public static Color GreenAlt => ColorOf(Look.GreenAlt);
+
+    /// <summary>
+    /// Turns the scenery to a course's region before its world is built (null = the range, or a test hole: the first
+    /// look): the turf and land colors, and the sun as high as it stands at that latitude. The haze is the weather's
+    /// (<see cref="WeatherLook.SetHaze"/>).
+    /// </summary>
+    public static void UseRegion(Course? course, DirectionalLight3D sun)
+    {
+        Look = Regions.Look(course?.Region ?? Region.Southeast);
+        ModelTrees.UseRegion(course?.Region ?? Region.Southeast, course?.Frame is { } spot ? (spot.Lat0, spot.Lon0) : null);
+        float height = course?.Frame is { } at ? (float)Regions.SunHeight(at.Lat0) : -PhotographedSun.X;
+        if (Mathf.IsEqualApprox(-SunRotationDegrees.X, height)) return;
+        SunRotationDegrees = new Vector3(-height, PhotographedSun.Y, 0);
+        sun.RotationDegrees = SunRotationDegrees;
+        var shines = SunShines;
+        SkyDome.Material.SetShaderParameter("sun_dir", -shines);
+        RenderingServer.GlobalShaderParameterSet("cloud_sun", new Vector4(-shines.X / -shines.Y, -shines.Z / -shines.Y, 0, 0));
+    }
 
     /// <summary>
     /// Photographed sky (a CC0 "pure sky" panorama with real clouds, see assets/CREDITS.md). It also lights the scene:
@@ -238,7 +331,10 @@ public static class Scenery
     /// The sun in <see cref="SkyPanorama"/> is 48° up; turning the sky half way round puts it behind and to the left of
     /// the range tee (looking down -Z). The directional light shines from the same place, so shadows match the sky.
     /// </summary>
-    private static readonly Vector3 SkyRotation = new(0, Mathf.Pi, 0), SunRotationDegrees = new(-48, -34.2f, 0);
+    private static readonly Vector3 SkyRotation = new(0, Mathf.Pi, 0), PhotographedSun = new(-48, -34.2f, 0);
+
+    /// <summary>Where the sun is now: the photograph's place, or lower or higher by the course's latitude (<see cref="UseRegion"/>; the photograph, on the Low preset, keeps its own).</summary>
+    private static Vector3 SunRotationDegrees = PhotographedSun;
 
     /// <summary>The size (wu) of one tile of the cloud pattern: clouds and their shadows are a few hundred wu across.</summary>
     public const float CloudTile = 1400;

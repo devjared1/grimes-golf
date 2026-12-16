@@ -156,7 +156,11 @@ internal static class CatalogDownload
 /// </summary>
 public sealed class CourseStore(HttpClient http, string catalogUrl, string folder)
 {
-    /// <summary>What an unpacked course may hold: anything else (or anything in a subfolder) in a zip refuses it.</summary>
+    /// <summary>
+    /// What an unpacked course may hold. Anything else in a zip (or anything in a subfolder) is passed over, never
+    /// written, so a zip made for a newer app installs here without the files it doesn't know. (Apps from before this
+    /// refused such a zip outright: see "Course zips and older versions of the app" in docs/development.md.)
+    /// </summary>
     private static readonly string[] PackFiles = { CoursePack.ManifestFile, CoursePack.MapFile, CoursePack.GroundFile, CoursePack.TreesFile, CoursePack.HorizonFile, CoursePack.HorizonCoverFile };
     private const long MaxUnpackedBytes = 2 * CourseCatalog.MaxBytes;
 
@@ -225,8 +229,8 @@ public sealed class CourseStore(HttpClient http, string catalogUrl, string folde
         long total = 0;
         foreach (var entry in archive.Entries)
         {
-            // Only the known names, so nothing can land outside the folder.
-            if (!PackFiles.Contains(entry.FullName)) throw new InvalidDataException($"The download holds an unexpected file, {entry.FullName}.");
+            // Only the known names are written, so nothing can land outside the folder; the rest are for a newer app.
+            if (!PackFiles.Contains(entry.FullName)) continue;
             total += entry.Length;
             if (total > MaxUnpackedBytes) throw new InvalidDataException("The download unpacks to too much.");
             entry.ExtractToFile(Path.Combine(into, entry.FullName));
@@ -241,7 +245,13 @@ public sealed class CourseStore(HttpClient http, string catalogUrl, string folde
 
     public bool Has(string id) => CoursePack.ValidId(id) && Directory.Exists(Path.Combine(folder, id));
 
-    /// <summary>Zips a course folder for publishing: its entry in the catalog, with the zip beside it in <paramref name="outFolder"/>.</summary>
+    /// <summary>
+    /// Zips a course folder for publishing: its entry in the catalog, with the zip beside it in <paramref name="outFolder"/>.
+    /// Only the files every version of the app takes go in. A scorecard beside the course that the game would show
+    /// (<see cref="ShownCard"/>) goes into the zip's <c>course.json</c> (<see cref="CoursePack.CardKey"/>), which every
+    /// version reads by the keys it knows, rather than as a file of its own, which older versions would refuse; so does
+    /// its <c>buildings.json</c> (<see cref="CoursePack.BuildingsKey"/>).
+    /// </summary>
     public static CatalogCourse Publish(CoursePack pack, Course course, string outFolder)
     {
         Directory.CreateDirectory(outFolder);
@@ -249,11 +259,54 @@ public sealed class CourseStore(HttpClient http, string catalogUrl, string folde
         File.Delete(path);
         using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
             foreach (var file in PackFiles.Where(f => File.Exists(Path.Combine(pack.Folder, f))))
-                archive.CreateEntryFromFile(Path.Combine(pack.Folder, file), file, CompressionLevel.Optimal);
+            {
+                string from = Path.Combine(pack.Folder, file);
+                if (file == CoursePack.ManifestFile && ManifestForZip(pack, course) is { } manifest)
+                {
+                    var entry = archive.CreateEntry(file, CompressionLevel.Optimal);
+                    entry.LastWriteTime = File.GetLastWriteTime(from);
+                    using var s = entry.Open();
+                    s.Write(System.Text.Encoding.UTF8.GetBytes(manifest));
+                }
+                else archive.CreateEntryFromFile(from, file, CompressionLevel.Optimal);
+            }
         byte[] bytes = File.ReadAllBytes(path);
-        return new CatalogCourse(pack.Id, pack.Name, pack.Place, pack.Description, pack.Version, name, bytes.Length,
+        return new CatalogCourse(pack.Id, pack.ShownName, pack.Place, pack.Description, pack.Version, name, bytes.Length,
             Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), course.Holes.Count, course.Holes.Sum(h => h.Par), (int)Math.Round(course.Holes.Sum(h => h.LengthYards)));
     }
+
+    /// <summary>
+    /// The course's <c>course.json</c> with its scorecard in it, when <c>scorecard.json</c> beside it is one the game
+    /// would show for the course (matched surely, looking like the course); null to zip the manifest as it is.
+    /// </summary>
+    internal static string? ManifestWithCard(CoursePack pack, Course course)
+    {
+        if (!File.Exists(Path.Combine(pack.Folder, Scorecard.FileName)) || pack.LoadScorecard() is not { } card) return null;
+        if (ShownCard.For(card, course) == null) return null;
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(pack.Folder, CoursePack.ManifestFile)))!.AsObject();
+        json[CoursePack.CardKey] = System.Text.Json.Nodes.JsonNode.Parse(card.ToJson());
+        return json.ToJsonString(ZipManifestJson);
+    }
+
+    /// <summary>
+    /// The course's <c>course.json</c> as it goes in its zip: with its scorecard in (<see cref="ManifestWithCard"/>) and
+    /// its <c>buildings.json</c> under <see cref="CoursePack.BuildingsKey"/>, where it has a file that can be read (the
+    /// same reason: a file of its own would make older versions refuse the zip); null to zip the manifest as it is.
+    /// </summary>
+    internal static string? ManifestForZip(CoursePack pack, Course course)
+    {
+        string? withCard = ManifestWithCard(pack, course);
+        string buildingsFile = Path.Combine(pack.Folder, BuildingSurvey.FileName);
+        if (!File.Exists(buildingsFile)) return withCard;
+        string text = File.ReadAllText(buildingsFile);
+        try { BuildingSurvey.Parse(text); }
+        catch (InvalidDataException) { return withCard; }
+        var json = System.Text.Json.Nodes.JsonNode.Parse(withCard ?? File.ReadAllText(Path.Combine(pack.Folder, CoursePack.ManifestFile)))!.AsObject();
+        json[CoursePack.BuildingsKey] = System.Text.Json.Nodes.JsonNode.Parse(text);
+        return json.ToJsonString(ZipManifestJson);
+    }
+
+    private static readonly JsonSerializerOptions ZipManifestJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static void DeleteFolder(string path)
     {

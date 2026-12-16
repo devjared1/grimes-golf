@@ -44,8 +44,18 @@ restore() {
     cp "$out/logs/export_presets.cfg.orig" "$project/export_presets.cfg"
     cp "$out/logs/project.godot.orig" "$project/project.godot"
     rm -f "$out/logs/export_presets.cfg.orig" "$out/logs/project.godot.orig" "$project/shipped.zip"
+    if [ "${hid_scenery:-}" = true ]; then rm -f "$project/scenery/.gdignore"; fi
 }
 trap restore EXIT
+
+# The tree packs are kept with Git LFS. A checkout without LFS (as on GitHub's runners) has only small pointer files
+# in their place, which Godot can't import; the iPad draws no tree models and the export leaves scenery out, so the
+# editor is told to pass the folder by for this build.
+if [ -d "$project/scenery" ] && [ ! -e "$project/scenery/.gdignore" ] \
+    && grep -rlq --include='*.glb' '^version https://git-lfs' "$project/scenery" 2>/dev/null; then
+    touch "$project/scenery/.gdignore"
+    hid_scenery=true
+fi
 
 # Sets key="value" in a Godot settings file (the value comes from the environment, so it needs no escaping here).
 set_value() {   # file key variable

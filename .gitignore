@@ -33,5 +33,8 @@ desktop.ini
 # Courses made with tools/make-course.ps1 (they can be downloaded again; published as release assets)
 /courses/
 
-# Tree models and textures made with tools/trees/build.ps1 (about 100 MB; without them the built-in trees are drawn)
-/src/GrimesGolf.Godot/scenery/
+# Tree packs made with tools/trees/build.ps1 are kept with Git LFS (.gitattributes); only the build's working files aren't
+/src/GrimesGolf.Godot/scenery/trees/**/.tmp/
+
+# MediaMTX and logs downloaded or written by tools/streaming/s2-video.ps1
+/tools/streaming/bin/

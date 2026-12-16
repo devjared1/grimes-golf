@@ -1,0 +1,81 @@
+{
+  "id": "live-oak",
+  "name": "Southern live oak",
+  "kind": "broadleaf",
+  "stands": false,
+  "share": 1.6,
+  "height": 14,
+  "variants": [
+    { "aspect": 0.8, "seed": 311 },
+    { "aspect": 1.0, "seed": 312 },
+    { "aspect": 1.18, "seed": 313 }
+  ],
+  "grow": {
+    "points": 3000,
+    "shell": 0.7,
+    "step": 0.4,
+    "influence": 4.2,
+    "kill": 1.25,
+    "trunk": 0.02,
+    "lift": -0.06,
+    "shape": "egg",
+    "clumps": 14,
+    "clump_size": 0.3,
+    "stray": 0.08,
+    "dents": 4,
+    "dent": 0.35,
+    "pads": 0.75
+  },
+  "bark": {
+    "texture": "furrowed",
+    "color": [0.11, 0.1, 0.09],
+    "trunk": 0.032,
+    "twig": 0.012,
+    "taper": 2.4,
+    "lod0_min": 0.035,
+    "lod1_min": 0.1,
+    "tile": 1.6
+  },
+  "foliage": {
+    "color": [0.05, 0.11, 0.035],
+    "atlas": [2, 2],
+    "size": 1.15,
+    "aspect": 1.0,
+    "on_radius": 0.03,
+    "follow": 0.5,
+    "lift": 0.2,
+    "roll": 55,
+    "scatter": 0.2,
+    "back": 0.15,
+    "bend": 0.12,
+    "lod0_cards": 3000,
+    "lod1_cards": 560,
+    "lod1_scale": 1.9
+  },
+  "moss": {
+    "size": 2.4,
+    "aspect": 0.5,
+    "lod0_cards": 380,
+    "lod1_cards": 100,
+    "thickest": 0.14,
+    "highest": 0.8,
+    "shade": 0.85
+  },
+  "leaf": {
+    "spray_kind": "broadleaf",
+    "spray": 0.75,
+    "length": 0.07,
+    "gap": 0.42,
+    "shape": { "kind": "oval", "width": 0.42, "widest": 0.9, "point": 0.7 },
+    "color": [0.1, 0.22, 0.07],
+    "rib": [0.26, 0.36, 0.15],
+    "twig": [0.2, 0.15, 0.1],
+    "vary": 0.1,
+    "fold": 0.14,
+    "curl": 0.14,
+    "extras": [
+      { "spray_kind": "moss", "strands": 46, "width": 0.016, "color": [0.24, 0.26, 0.22], "vary": 0.05 }
+    ]
+  },
+  "leaf_seed": 23
+}
