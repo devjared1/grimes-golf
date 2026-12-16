@@ -201,6 +201,14 @@ The lidar and the 1 m canopy:
     0.007 points per square world unit over the course.
   - Dancing Rabbit and Firekeeper have lidar now, so their coarse ground could come from it too (`update-lidar.ps1`
     does that for courses whose elevation is coarse). Not done.
+- 24 more courses had trees on only part of them, their survey stopping part way across (Aronimink had none on its holes;
+  Merion East, Muirfield Village, Stanwich, English Turn and others). Aronimink's come from another survey that covers it;
+  the other 23 have lidar where there is some, and estimates from C-CAP or WorldCover for the rest.
+  - Estimated trees stray into play (woods drawn to 10 m, crowns over a fairway), so in these and the 28 above those on a
+    fairway, green, tee, bunker or water were taken out (the 23 only), and those within 12 m of a hole's line (all). This
+    was done once, to the local `trees.csv.gz` files: **`fetch-canopy.py` doesn't do it, so fetching again brings them back.**
+  - Earlier estimated courses weren't cleared: Sugarloaf has as many near its lines (40 per km of hole; a lidar course's
+    median is 6), and Taconic, Hokuala, Salish Cliffs and Sunday River about 20.
 - Not used: NAIP (D3), which would place the estimated trees better.
 - Checked by eye: Mid Pines 1, Hokuala 3, Sugarloaf 1 and Pinehurst No. 2's 1st, before and after. Each fairway is
   lined by its woods instead of planted trees. The tees stay clear, since `Course.StandingTrees` clears every tree
