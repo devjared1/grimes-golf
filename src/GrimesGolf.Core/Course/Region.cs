@@ -90,6 +90,8 @@ public sealed record RegionLook(
         LandCover.Grass => Grass,
         LandCover.Crops => Crops,
         LandCover.Wetland => Wetland,
+        // (Snow and old ice, a little gray and blue beside fresh snow. In the desert it's a salt flat or pale rock the survey took for snow.)
+        LandCover.Ice => Native == NativeGround.Desert ? Barren : new Rgb(0.70f, 0.76f, 0.82f),
         _ => Pasture,   // and anything unknown
     };
 }

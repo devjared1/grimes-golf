@@ -9,6 +9,10 @@ All assets here are CC0 (public domain): no attribution is required, but it's re
 | `ground/sand_color.jpg`, `ground/sand_normal.jpg` | [Poly Haven: Aerial Sand](https://polyhaven.com/a/aerial_sand) (2K, diffuse and normal GL) | CC0 |
 | `ground/fine_color.jpg`, `ground/fine_normal.jpg` | [ambientCG: Grass 001](https://ambientcg.com/view?id=Grass001) (1K, Color and NormalGL) | CC0 |
 | `ground/sandface_color.jpg`, `ground/sandface_normal.jpg` | [ambientCG: Ground 080](https://ambientcg.com/view?id=Ground080) (1K, Color and NormalGL) | CC0 |
+| `ground/desert_color.jpg`, `ground/desert_normal.jpg` | [Poly Haven: Sandy Gravel 02](https://polyhaven.com/a/sandy_gravel_02), by Dario Barresi (1K, diffuse and normal GL) | CC0 |
+| `ground/straw_color.jpg`, `ground/straw_normal.jpg` | [Poly Haven: Forest Ground 03](https://polyhaven.com/a/forrest_ground_03), by Rob Tuytel (1K, diffuse and normal GL) | CC0 |
+| `ground/dune_color.jpg`, `ground/dune_normal.jpg` | [Poly Haven: Coast Sand 01](https://polyhaven.com/a/coast_sand_01), by Rob Tuytel (1K, diffuse and normal GL) | CC0 |
+| `ground/marsh_color.jpg`, `ground/marsh_normal.jpg` | [Poly Haven: Grass Ground](https://polyhaven.com/a/grass_ground), by Charlotte Baglioni (1K, diffuse and normal GL) | CC0 |
 
 Each course's `horizon.dem` and `horizon.cover` (the land around it) are fetched by `tools/fetch-horizon.ps1`. In the
 lower 48 they come from the USGS 3D Elevation Program and the USGS Annual National Land Cover Database; in Alaska from

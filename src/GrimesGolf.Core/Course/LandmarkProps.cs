@@ -11,7 +11,7 @@ public enum PropKind { Grandstand, Tent, Leaderboard, TvTower, RopeLine, Lightho
 /// <c>right</c>; everything about its size and shape is in those, in world units, from its middle, upward from
 /// <see cref="PropShapes.Footing"/>'s base.
 /// </summary>
-public sealed record PlacedProp(PropKind Kind, P2 At, double Facing, int Seats, bool Crowd, string? Style = null)
+public sealed record PlacedProp(PropKind Kind, P2 At, double Facing, int Seats, bool Crowd, string? Style = null, double? Height = null)
 {
     /// <summary>Painted white all over, in place of the usual red and white bands (a lighthouse's <c>"style": "white"</c>).</summary>
     public bool White => Style is "white" or "plain";
@@ -80,6 +80,19 @@ public static class PropShapes
     public const double BoardWidth = 9, BoardDepth = 0.6, BoardBottom = 1.2, BoardTop = 5.6;
     public const double TowerSide = 3, TowerHeight = 12, TowerHut = 2.6;
     public const double LighthouseBase = 3.2, LighthouseTop = 2.1, LighthouseHeight = 18, LanternHeight = 2.4;
+    /// <summary>The lantern's dome above the lantern (wu): the tower, lantern and dome make a lighthouse's quoted height.</summary>
+    public const double LanternRoof = 0.75;
+    /// <summary>The lowest and highest a lighthouse's whole height may be set (wu).</summary>
+    public const double LighthouseLowest = 8, LighthouseHighest = 80;
+
+    /// <summary>
+    /// A lighthouse's tower, from its base to the gallery under the lantern (wu): <see cref="LighthouseHeight"/>
+    /// unless the prop's <see cref="PlacedProp.Height"/> gives the whole height, base to the top of the dome, as a
+    /// lighthouse's height is published.
+    /// </summary>
+    public static double LighthouseTower(PlacedProp p) => p.Kind == PropKind.Lighthouse && p.Height is { } whole
+        ? Math.Clamp(whole, LighthouseLowest, LighthouseHighest) - LanternHeight - LanternRoof
+        : LighthouseHeight;
     public const double MillBase = 4.2, MillTop = 2.7, MillHeight = 11, SailLength = 9.5;
     public const double BridgeLength = 18, BridgeWidth = 5, BridgeWall = 3.6, BridgePeak = 5.4, BridgeDeck = 0.6;
     /// <summary>A rope line's stakes are this far apart, and those standing behind it this far apart along it (wu).</summary>
@@ -145,7 +158,7 @@ public static class PropShapes
             case PropKind.Tent: return [new PropSolid(0, 0, TentDepth / 2, TentWidth / 2, down, (TentEave + TentPeak) / 2)];
             case PropKind.Leaderboard: return [new PropSolid(0, 0, BoardDepth / 2, BoardWidth / 2, down, BoardTop)];
             case PropKind.TvTower: return [new PropSolid(0, 0, TowerSide / 2, TowerSide / 2, down, TowerHeight + TowerHut)];
-            case PropKind.Lighthouse: return [new PropSolid(0, 0, 0, 0, down, LighthouseHeight + LanternHeight, (LighthouseBase + LighthouseTop) / 2)];
+            case PropKind.Lighthouse: return [new PropSolid(0, 0, 0, 0, down, LighthouseTower(p) + LanternHeight, (LighthouseBase + LighthouseTop) / 2)];
             case PropKind.Windmill: return [new PropSolid(0, 0, 0, 0, down, MillHeight + 1.5, (MillBase + MillTop) / 2)];
             case PropKind.CoveredBridge:
                 // Its walls and roof: a ball can be played through it, as golfers do.
@@ -295,7 +308,7 @@ public static class LandmarkProps
             int seats = p.Seats ?? (kind != PropKind.Grandstand ? 0
                 : size.EndsWith("small") ? PropShapes.Small : size.EndsWith("large") ? PropShapes.Large : PropShapes.DefaultSeats);
             // (A compass bearing and a course heading are the same angle: 0 is north, +X, and 90 east, +Z.)
-            placed.Add(new PlacedProp(kind, p.At, p.Facing * Math.PI / 180, seats, p.Crowd, p.Style));
+            placed.Add(new PlacedProp(kind, p.At, p.Facing * Math.PI / 180, seats, p.Crowd, p.Style, kind == PropKind.Lighthouse ? p.Height : null));
         }
         return placed;
     }

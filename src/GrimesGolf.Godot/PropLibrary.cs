@@ -57,7 +57,7 @@ public static class PropLibrary
             case PropKind.Leaderboard: Leaderboard(b, node, down); break;
             case PropKind.TvTower: TvTower(b, down); break;
             case PropKind.RopeLine: RopeLine(b, p, spots); break;
-            case PropKind.Lighthouse: Lighthouse(b, down, p.White); break;
+            case PropKind.Lighthouse: Lighthouse(b, down, p.White, (float)PropShapes.LighthouseTower(p)); break;
             case PropKind.Windmill: Windmill(b, node, down); break;
             case PropKind.CoveredBridge: CoveredBridge(b, down); break;
         }
@@ -404,9 +404,9 @@ public static class PropLibrary
     // ---- lighthouse --------------------------------------------------------------------------------------------------
 
     /// <summary>A tapering tower in white and red bands (or all white) on a stone footing, a gallery round the top and a lit lantern under a dark dome.</summary>
-    private static void Lighthouse(Builder b, float down, bool white)
+    private static void Lighthouse(Builder b, float down, bool white, float h)
     {
-        float r0 = (float)PropShapes.LighthouseBase, r1 = (float)PropShapes.LighthouseTop, h = (float)PropShapes.LighthouseHeight;
+        float r0 = (float)PropShapes.LighthouseBase, r1 = (float)PropShapes.LighthouseTop;
         b.Cylinder("stone", new Vector3(0, down, 0), r0 + 0.6f, r0 + 0.6f, 1.2f - down, 20);
         const int Bands = 6;
         for (int i = 0; i < Bands; i++)

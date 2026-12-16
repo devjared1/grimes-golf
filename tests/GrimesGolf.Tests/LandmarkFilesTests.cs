@@ -92,6 +92,36 @@ public class LandmarkFilesTests(ITestOutputHelper output)
         Assert.DoesNotContain("style", CourseLandmarks.Parse("""{ "props": [{ "kind": "tent", "at": [33.0, -82.0] }] }""", Anywhere).ToJson(Anywhere));
     }
 
+    [Fact]
+    public void A_lighthouse_s_height_is_read_written_built_and_in_the_fingerprint()
+    {
+        const string json = """
+            { "props": [{ "kind": "lighthouse", "at": [33.001, -82.0], "height": 27.4 },
+                        { "kind": "lighthouse", "at": [33.002, -82.0] },
+                        { "kind": "tent", "at": [33.003, -82.0], "height": 27.4 }] }
+            """;
+        var marks = CourseLandmarks.Parse(json, Anywhere);
+        Assert.Equal(new double?[] { 27.4, null, 27.4 }, marks.Props.Select(p => p.Height));
+        Assert.Equal(new double?[] { 27.4, null, 27.4 }, CourseLandmarks.Parse(marks.ToJson(Anywhere), Anywhere).Props.Select(p => p.Height));
+
+        // Only a lighthouse is built to a height: the rest of the library is one size.
+        var placed = LandmarkProps.Place(marks.Props);
+        Assert.Equal(new double?[] { 27.4, null, null }, placed.Select(p => p.Height));
+        Assert.Equal(27.4, PropShapes.LighthouseTower(placed[0]) + PropShapes.LanternHeight + PropShapes.LanternRoof, 6);
+        Assert.Equal(PropShapes.LighthouseHeight, PropShapes.LighthouseTower(placed[1]));
+
+        // A ball 23 up meets the tall one, and passes over the usual one.
+        var field = new PropField(placed, null);
+        var far = placed[0].At + new P2(0, 100);
+        Assert.True(field.Meets(placed[0].At + new P2(1, 0), 23, far, out _));
+        Assert.False(field.Meets(placed[1].At + new P2(1, 0), 23, far, out _));
+
+        // So its height is hashed; props without one leave a course the fingerprint it had.
+        string plain = CourseFingerprint.Of([], null);
+        Assert.Equal(plain, CourseFingerprint.Of([], null, props: [placed[1], placed[2]]));
+        Assert.NotEqual(plain, CourseFingerprint.Of([], null, props: [placed[0]]));
+    }
+
     /// <summary>Whether a point is on what's played: a tee, fairway, green (with its fringe), bunker or water.</summary>
     private static string? OnPlay(Course course, P2 p)
     {

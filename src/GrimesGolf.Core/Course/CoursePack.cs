@@ -106,8 +106,9 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
     internal Course Load(bool ground, bool trees, bool shapeWater, bool levelTees = true)
     {
         using var map = File.OpenRead(Path.Combine(Folder, MapFile));
+        string landmarks = LandmarksSource?.Invoke(Id) ?? Landmarks;
         var course = OsmCourse.Load(map, Name, ground ? Optional(GroundFile, ElevationGrid.Load) : null, shapeWater, trees ? Optional(TreesFile, TreeSurvey.Load) : null, Part, levelTees,
-            HoleFixes.Parse(FixesText));
+            HoleFixes.Parse(FixesText), landmarks);
         var region = Regions.Parse(RegionName) ?? (course.Frame is { } at
             ? Regions.Of(at.Lat0, at.Lon0, (course.Terrain?.Datum ?? 0) * Units.WorldToFeet) : Region.Southeast);
         // Where the region's unwatered ground isn't grass, it's a lie of its own on every hole; so is the floor of
@@ -144,7 +145,7 @@ public sealed partial record CoursePack(string Folder, string Id, string Name, s
             Buildings = buildings,
             Credit = credits.Count > 0 ? string.Join("\n", credits) : null,
             Horizon = horizon,
-            Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(LandmarksSource?.Invoke(Id) ?? Landmarks, frame) : CourseLandmarks.None,
+            Landmarks = course.Frame is { } frame ? CourseLandmarks.Parse(landmarks, frame) : CourseLandmarks.None,
         };
         // (Worked out when first asked for: the course list reads hundreds of courses and shows none of it.)
         return built with { Card = new Lazy<ShownCard?>(() => LoadCard(built)) };

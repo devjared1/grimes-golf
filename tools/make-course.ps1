@@ -25,9 +25,10 @@
   buildings round the course come last (fetch-buildings.py, buildings.json): OpenStreetMap's footprints with their
   heights from the same lidar's building returns, and the buildings the lidar finds that OpenStreetMap doesn't map.
 
-  Elevation and trees come from US surveys, so outside the United States use -NoElevation -NoTrees (the course is
-  then flat, with trees planted at random that a ball passes through; -NoElevation also skips the land around, though
-  fetch-horizon.ps1 can fetch that anywhere and may be run on its own). Trees need Python and download several hundred
+  Outside the United States the ground is the Copernicus 30 m model's (the lie of the land, without bunkers, mounds or
+  the greens' contours), the land around is from it and ESA WorldCover, and the trees are estimated from WorldCover's
+  tree cover, all picked by where the box is. -NoElevation -NoTrees makes a flat course anywhere, with trees planted
+  at random that a ball passes through and no land around. Trees need Python and download several hundred
   MB of lidar; without them the course still plays, with planted trees (-NoTrees). The lidar is only needed to find the
   trees, so it's deleted once the course is made (-KeepLidar keeps it), and kept if the run fails, to save downloading
   it again on the next try.
@@ -38,7 +39,7 @@
 
 .EXAMPLE
   ./tools/make-course.ps1 -Id deer-run -Name "Deer Run" -Place "Moulton, AL" -Bbox "-87.335,34.415,-87.298,34.442"
-  ./tools/make-course.ps1 -Id st-andrews -Name "Old Course" -Place "St Andrews, Scotland" -Bbox "..." -NoElevation -NoTrees
+  ./tools/make-course.ps1 -Id st-andrews -Name "Old Course" -Place "St Andrews, Scotland" -Bbox "..."
   ./tools/make-course.ps1 -Id georgia-pines -Name "Augusta National Golf Club" -PublicName "Georgia Pines" -Bbox "..."
 #>
 param(

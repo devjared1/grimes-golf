@@ -38,7 +38,12 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 - **Done: brush and rock** (R2). `NativeScatter` stands stones, creosote and sage, and dry grass on the desert floor
   and wiregrass on waste sand: scenery only (a ball passes through), placed by a hash of the ground so it is the same
   every time, out to 100 to 160 m from the holes by graphics quality, and not on Low, the iPad or a flat course.
-- **Not yet in R2:** a texture of its own for each native ground (they borrow the sand and grass photos).
+- **Done: a texture for each native ground** (R2). Desert floor, pine straw, dune sand and marsh each have a photo set
+  of their own (Poly Haven, CC0, 1K; `assets/ground/`, credited in `assets/CREDITS.md`) in place of the sand and grass
+  photos they borrowed. The ground shader holds them as two texture arrays (color and normal), so they cost two
+  samplers and about 11 MB of video memory, on every preset and on flat courses. Each photo is divided by its mean
+  color, so the region's palette still sets the color. Looked at on Gamble Sands, Pinehurst No. 2, Kiawah and the
+  West Sands at St Andrews, and on Low; not on an iPad.
 - **Done: native ground on flat courses** (R2). A course without elevation data paints its one flat sheet with the
   terrain's own shader and coverage (`TerrainGround.FlatMaterial`), so the desert, needles, sand and marsh lie where
   they do with heights. The Low preset and the iPad draw the ground with that same shader (they drop only the ragged
@@ -146,7 +151,9 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
   crowd <folder>` writes the made sounds as `.wav`, and `--crowd=roar|applause|groan|boo` sets a crowd off for a
   screenshot. Surveyed trees are cleared from inside a grandstand, tent or tower, and
   from inside buildings, without a `clear` ring (`Course.UnderRoof`). The made
-  voices are dull above 1.5 kHz. No one has listened to the sounds in the game yet.
+  voices were dull above 1.5 kHz; they have since got two more resonances each, consonants in the murmur and a spread
+  of voices. Share of energy above 1.5 kHz, before and after: murmur 2.7% and 15.0%, boo 0.8% and 8.9%, groan 2.2% and
+  9.0%. That was measured, not heard: no one has listened to the sounds in the game yet.
 - **Done: the coastal south's and the Pacific's trees** (R4, the first two packs). `trees-coastal-south` (live oak
   hung with Spanish moss, sabal palmetto, slash pine, southern magnolia, bald cypress, wax myrtle) and `trees-pacific`
   (Monterey cypress, flat-topped and leaning from the wind; Monterey pine, coast live oak, eucalyptus, redwood, Sitka
@@ -190,8 +197,15 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     hole's name, a line each after the map's; the full wording is in `assets/CREDITS.md`. 16 of the 68 use WorldCover
     to fill sea or border gaps (all of Hawaii, three in Alaska, five on the coast of the lower 48); none needed
     Copernicus heights, since 3DEP gives sea level at sea. A course made abroad would show both.
-  - Not yet: no course abroad has been made with it (it was tried on St Andrews' box, not as a course); snow and ice
-    are mapped to barren ground, as the app draws snow from height; and the CEC map is from 2010.
+  - **A course abroad.** The Old Course at St Andrews was made with `make-course.ps1` (`st-andrews-old-course`): 18 holes,
+    par 72, its ground from the Copernicus model (30 m cells, smoothed, as there's no 3DEP there), its trees estimated
+    from WorldCover, both credits shown. At 30 m the ground has the broad slopes but none of the Old Course's humps and
+    hollows, and Copernicus measures the top of what stands there, so ground by buildings and woods is a little high.
+  - **Snow and ice** are a kind of land cover of their own (`LandCover.Ice`, NLCD 12), pale blue-white; they were drawn
+    as water in the lower 48 and as bare ground elsewhere. Of the courses made so far only Teton Pines (22 cells) and
+    Lajitas (4, surely a mistake in the data: it's desert, and is drawn as bare ground) have any. Horizons fetched for Alaska and
+    abroad before this have ice as bare ground until they're fetched again.
+  - Not yet: the CEC map is from 2010.
 - **Done: the ball meets what this branch drew** (checked item by item, `SceneryInPlayTests`). What the player sees
   and what the ball does now agree:
   - **The sea plays.** Before, the ocean sheet was drawn over ground the course called rough or out of bounds, so a
@@ -292,9 +306,15 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
     raising the version of each it changes; run on this PC's `courses/`, not published.
   - Harbour Town, Chambers Bay, Cypress Point, Scottsdale and Sawgrass now hash their trees into their fingerprint
     (named trees, stands and clear rings change which trees stand); the others have props only and keep theirs.
-  - Not yet: fewer than the 15 hoped for, because few famous features are things the library has (statues, signs,
-    baskets and bunkers aren't), and Kiawah's dunes and Pinehurst's wiregrass have nowhere to go in their maps. The
-    lighthouse is 18 m whatever the real one's height (Harbour Town's is 27 m).
+  - **Lighthouses stand as tall as the real ones** (`"height"` on the prop, in meters, 8 to 80; 18 without it, and in a
+    version from before it): Harbour Town 27.4, Ninini Point 26.2, Warwick 15.5. A ball can hit the tower, so a height
+    goes into the fingerprint, and those three courses have new ones.
+  - **The Swilcan Bridge** at St Andrews. The map has it as a footpath (`golf=path`), which the importer leaves out, so
+    a footbridge is now kept where the landmarks name it a stone bridge, and only there: no other course changes.
+  - Not yet: 11 courses, fewer than the 15 hoped for, because few famous features are things the library has (statues,
+    signs, baskets and bunkers aren't), and Kiawah's dunes and Pinehurst's wiregrass have nowhere to go in their maps.
+    OpenStreetMap was searched round 36 more likely courses, and had nothing at one that could be used
+    (`tools/landmarks/README.md`).
 
 ## Where things stand
 
@@ -306,7 +326,7 @@ Regions are automatic and apply to every course. Landmarks are hand-made, a cour
 | Turf | Colour constants in `Scenery.cs` and one texture set | The same green everywhere |
 | Land around | `horizon.dem` and `horizon.cover` (NLCD classes) drawn by `HorizonGround` in fixed colours | Lower 48 only. Sea is a flat patch of colour: no ocean (both since done: R3, R6) |
 | Sky | `SkyDome`, changed only by the weather setting | Same sun and haze at every latitude |
-| Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines and nine famous courses since), placed with the landmark editor; props and their crowds (L2) | Features with no prop (statues, signs, baskets) |
+| Landmarks | `CourseLandmarks`: stone bridges, flower beds, named trees, stands, native grass, clear rings and props, from `tools/landmarks/<id>.json` (Georgia Pines and ten famous courses since), placed with the landmark editor; props and their crowds (L2) | Features with no prop (statues, signs, baskets) |
 | Sound | Club, landing and crowd-reaction clips | No ambience at all; crowd reactions aren't tied to a place on the course |
 
 ## Part 1: regions

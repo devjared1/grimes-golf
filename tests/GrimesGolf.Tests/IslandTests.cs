@@ -53,6 +53,27 @@ public class IslandTests
         + """<tag k="type" v="multipolygon"/><tag k="natural" v="water"/></relation>""";
 
     [Fact]
+    public void A_footbridge_is_kept_only_where_the_landmarks_name_it_a_stone_bridge()
+    {
+        // Two footbridges over the pond; the landmarks name the one along its south side.
+        string map = $"""
+            <osm>{Nodes}{Pond(island: true)}
+            <node id="40" lat="34.0016" lon="-87.0001"/><node id="41" lat="34.0016" lon="-86.9999"/>
+            <node id="42" lat="34.0024" lon="-87.0001"/><node id="43" lat="34.0024" lon="-86.9999"/>
+            <way id="400"><nd ref="40"/><nd ref="41"/><tag k="golf" v="path"/><tag k="highway" v="path"/><tag k="bridge" v="yes"/></way>
+            <way id="401"><nd ref="42"/><nd ref="43"/><tag k="golf" v="path"/><tag k="highway" v="path"/><tag k="bridge" v="yes"/></way>
+            </osm>
+            """;
+        Hole With(string? landmarks) => OsmCourse.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(map)), null, null, shapeWater: true, null,
+            landmarks: landmarks).Holes[0];
+        Assert.Empty(With(null).Bridges);
+        Assert.Empty(With("""{ "stoneBridges": [[34.0005, -87.0]] }""").Bridges);
+        var hole = With("""{ "stoneBridges": [[34.0016, -87.0]] }""");
+        var bridge = Assert.IsType<Strip>(Assert.Single(hole.Bridges));
+        Assert.Equal(Lie.CartPath, hole.LieAt(OsmCourse.PointAt(bridge.Points, 9)));
+    }
+
+    [Fact]
     public void AnIslandGreenIsNotWater()
     {
         var hole = Load(Pond(island: true)).Holes[0];
