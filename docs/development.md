@@ -98,6 +98,7 @@ shots by themselves (`--demo-shots`, `--hole`, `--hit-at`, `--tune`) don't save 
 | Switch | What it does |
 |---|---|
 | `--relay=ws://127.0.0.1:5080/ws` | Fills in the relay address |
+| `--host-online`, `--join-online=CODE` | With `--relay`: hosts a lobby at start (the code is logged) and begins the round once a friend is in and everyone is ready, or joins one. With `--auto-play` on both, a round plays itself |
 | `--data=user://host` | Keeps this copy's settings and rounds in their own folder (two copies on one PC) |
 | `--no-bluetooth` | Doesn't start Bluetooth |
 | `--open-connect`, `--open-connect=9921` | Accepts GSPro connectors (Open Connect) for this run, whatever the settings say, on port 921 or the one given; `tools/send-openconnect-shot.ps1 -Port 9921` sends it a test shot |

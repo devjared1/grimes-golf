@@ -61,7 +61,7 @@ public partial class MainMenu : Control
     private const string NoMatchText = "No courses match. Try fewer words, or All states.";
     private const string NoCoursesText = "No courses found: the app's courses folder is missing or empty. Reinstalling will put it back, or get one with Get More Courses.";
 
-    /// <summary>Shows Online Round (only in development builds until it has been tried between two houses).</summary>
+    /// <summary>Whether the main menu offers Online Round.</summary>
     public void SetOnlineAvailable(bool available) => _home.SetOnlineAvailable(available);
 
     /// <summary>The last few finished rounds, for the home screen.</summary>

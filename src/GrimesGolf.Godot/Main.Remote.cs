@@ -102,8 +102,8 @@ public partial class Main
 
     private void SetupRemote(string[] args)
     {
-        // Like Play Online, only in development builds for now.
-        _hud.MainMenu.SetRemoteAvailable(OS.IsDebugBuild());
+        // (The video can only be sent from Windows.)
+        _hud.MainMenu.SetRemoteAvailable(OS.GetName() == "Windows" || OS.IsDebugBuild());
         _hud.MainMenu.RemotePicked += on => { if (on) StartRemote(); else StopRemote(); };
         _hud.MainMenu.RemoteVideoPicked += video =>
         {
@@ -127,7 +127,7 @@ public partial class Main
         if (_online != null) { _hud.Toast("Not while playing online", UiTheme.Warn); return; }
         if (!TryRelay(_settings.RelayUrl ?? _devRelay ?? "", out var uri))
         {
-            _remoteStatus = "Needs the relay's address: enter it under Play Online first.";
+            _remoteStatus = "Needs the relay's address: enter it under Online Round on the main menu first.";
             ShowRemoteInMenu();
             return;
         }
@@ -511,7 +511,7 @@ public partial class Main
     /// </summary>
     private void ResumeRemoteFor(IEnumerable<string> players)
     {
-        if (!OS.IsDebugBuild() || _remote != null || _online != null) return;
+        if (_remote != null || _online != null) return;
         if (_settings.BrowserLobby is not { } lobby || DateTime.UtcNow - lobby.Opened >= BrowserLobbyLife) return;
         if (_settings.BrowserPlayers is not { Count: > 0 } browsers) return;
         if (!players.Any(n => browsers.Any(b => b.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))) return;

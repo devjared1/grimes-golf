@@ -8,7 +8,7 @@
 | M1 | Done and tested: `MatchSnapshot` with `Match.Capture/Restore`, `Match.SetAway`, `HoleRound.Load/PickUpHole/SkipScore`, `CourseFingerprint`, `RangeShot.Source`, `online-round.json` and `GolfData.FileRound`, `TunerWindow.FreezeStartup`. |
 | M2 | Built and tested in-process and over real sockets on one machine. **Not deployed.** |
 | M3 | Done and tested: 18 holes for all four game types with 2 and 3 PCs stay in step; drops, rejoins, duplicate and off-turn shots, late acks, mulligan races, host leaving, pause and resume. |
-| M4-M6 | Written and compiling, **not yet run in Godot**: `Main.Online.cs`, `OnlinePanel.cs`, the guards in `Main.*`, the debug-only switches. Play Online shows only in debug builds. |
+| M4-M6 | Written, and run in Godot: `Main.Online.cs`, `OnlinePanel.cs`, the guards in `Main.*`, the debug-only switches. Since then two copies on one PC have started a round and played shots through the deployed relay, and Online Round is in the released app (1.0.5-beta). |
 | M7 | Not started: needs a friend's Square, an exported build and a deployed relay. |
 
 What's simpler than planned, for now:

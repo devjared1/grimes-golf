@@ -2,7 +2,7 @@
 
 A golf simulator for the garage: hit real balls into a net with a **Square Golf Omni** or **Garmin Approach R10**
 launch monitor and play real courses in 3D, or practice on a driving range. It has its own ball-flight physics, hot-seat play for up to
-four players, team games, and (in development) online rounds with friends at their own simulators.
+four players, team games, and online rounds with friends at their own simulators or on a web page.
 
 Built with Godot 4.7 (.NET) and C#. Windows only, because it talks to the monitor over Windows Bluetooth LE.
 
@@ -56,8 +56,10 @@ Built with Godot 4.7 (.NET) and C#. Windows only, because it talks to the monito
   gamepad, wireless numpad or presenter clicker.
 - **Nothing lost**: the round is saved after every shot and resumes after a crash; every shot and scorecard is kept
   per player.
-- **Online play** (in development): a relay server with 5-character lobby codes lets friends at different houses
+- **Online play** (new in 1.0.5-beta): a relay server with 5-character lobby codes lets friends at different houses
   play one round together.
+- **Remote players** (new in 1.0.5-beta): a friend with a launch monitor joins your round from a web page, with no
+  app, and watches it as video.
 
 The full tour of the screens, controls and options is in the [user guide](docs/user-guide.md).
 
@@ -80,8 +82,7 @@ figures are guidance, not tested limits.
 
 ### To play online
 
-Online play is still in development and only appears in debug builds (see [Online play](#online-play)). When it's
-on, both roles need everything above, plus:
+Both roles need everything above, plus (see [Online play](#online-play)):
 
 | | Host (creates the lobby) | Guest (joins with a code) |
 |---|---|---|
@@ -150,11 +151,13 @@ numpad and clicker, and the physics tuner.
 Friends at different houses play one round through a small relay server. The host's PC plays every shot; the others
 are sent each outcome with the whole match after it and animate that, so scores can't drift apart.
 
-**Status:** the relay, the networking and the game integration are built and tested in code, but not yet played
-between two houses. Until then **Online Round only appears in debug builds**, and the release build stays fully
-offline. The design and progress are in the [online play plan](docs/online-play-plan.md).
+**Status:** in the app since 1.0.5-beta. Two copies of the game on one PC have played through a deployed relay; a round
+between two houses with real monitors hasn't been played yet, so expect rough edges. The design and progress are in
+the [online play plan](docs/online-play-plan.md).
 
-To try it now, deploy a relay ([guide](docs/deploying-the-relay.md)) or run one locally, then run two copies of the
+It needs a relay ([how to deploy one](docs/deploying-the-relay.md)), whose address everyone enters under **Online
+Round**; nothing goes over the network until a lobby is opened. For friends on a web page, see
+[Remote players](docs/user-guide.md#remote-players). To try online play by yourself, run two copies of the
 game on one PC as described in the [development guide](docs/development.md#online-play-on-one-pc).
 
 ## Building from source
@@ -206,7 +209,7 @@ Command-line switches for development, the code layout of the game, and how to r
 - [Garmin R10 protocol notes](docs/garmin-r10-protocol.md): how the app talks to the R10, its sources, open questions and the first hardware test
 - [Deploying the relay](docs/deploying-the-relay.md): Fly.io or any Docker host
 - [Online play plan](docs/online-play-plan.md): design and status of roadmap 1.2
-- [Browser play plan](docs/browser-play-plan.md): playing from a browser, streamed from your PC or a rented GPU machine (not started)
+- [Browser play plan](docs/browser-play-plan.md): playing from a browser, streamed from your PC (in the app) or a rented GPU machine (not started)
 - [Graphics upgrade plan](docs/graphics-upgrade-plan.md): the next level for the 3D look (horizon, trees, sky, ground, water, props) and cloud-delivered assets, as a handoff brief
 - [Physics engine specification](docs/physics-engine-spec.md) and the [physics README](src/GrimesGolf.Physics/README.md)
 - [Roadmap](ROADMAP.md)

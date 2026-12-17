@@ -12,7 +12,9 @@ public partial class OnlinePanel : Control
 {
     public event Action<string>? HostPressed;
     public event Action<string, string>? JoinPressed;
-    public event Action? RejoinPressed, ResumeHostPressed, StartPressed, LeavePressed, BackPressed;
+    public event Action? RejoinPressed, ResumeHostPressed, StartPressed, LeavePressed;
+    /// <summary>Back to the main menu, with the relay's address as it stands.</summary>
+    public event Action<string>? BackPressed;
     public event Action<int>? CourseChosen;
     public event Action<int, int>? SeatMoved;
 
@@ -91,7 +93,7 @@ public partial class OnlinePanel : Control
         _note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _home.AddChild(_note);
         var back = new Button { Text = "Back", ThemeTypeVariation = "FlatButton", CustomMinimumSize = new Vector2(0, 48), SizeFlagsHorizontal = SizeFlags.ShrinkEnd };
-        back.Pressed += () => BackPressed?.Invoke();
+        back.Pressed += () => BackPressed?.Invoke(_relay.Text.Trim());
         _home.AddChild(back);
     }
 
@@ -110,7 +112,6 @@ public partial class OnlinePanel : Control
 
         _lobby.AddChild(UiTheme.Caption("Course"));
         _course = new OptionButton { CustomMinimumSize = new Vector2(0, 44) };
-        foreach (var e in CourseLibrary.All) _course.AddItem(e.Name);
         _course.ItemSelected += i => CourseChosen?.Invoke((int)i);
         _lobby.AddChild(_course);
         _courseLabel = UiTheme.Text("", 20, UiTheme.Ink, bold: true);
@@ -166,6 +167,9 @@ public partial class OnlinePanel : Control
         Visible = true;
         _lobbyCode.Text = host ? "Opening a lobby…" : "Joining…";
         _lobbyStatus.Text = status;
+        // (Filled each time: the courses aren't known yet when this panel is made, and more may have been downloaded since.)
+        _course.Clear();
+        foreach (var e in CourseLibrary.All) _course.AddItem(e.Name);
         _course.Visible = host;
         _courseLabel.Visible = !host;
         _start.Visible = host;
@@ -178,8 +182,8 @@ public partial class OnlinePanel : Control
     public void SetLobby(LobbyState s, int courseIndex)
     {
         _lobbyCode.Text = s.Code.Length > 0 ? $"Lobby  {s.Code}" : _lobbyCode.Text;
-        _lobbyStatus.Text = _host ? "Give your friends this code. They pick Play Online, then Join." : "In the lobby. The host picks the course and starts the round.";
-        if (courseIndex >= 0) _course.Select(courseIndex);
+        _lobbyStatus.Text = _host ? "Give your friends this code. They pick Online Round, then Join." : "In the lobby. The host picks the course and starts the round.";
+        if (courseIndex >= 0 && courseIndex < _course.ItemCount) _course.Select(courseIndex);
         _courseLabel.Text = s.Course ?? "Course not picked yet";
         _setup.Text = $"{s.Setup.Summary(s.Seats.Length)}  ·  {Rules(s.Rules)}";
         foreach (var c in _seats.GetChildren()) c.QueueFree();
