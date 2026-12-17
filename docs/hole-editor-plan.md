@@ -4,13 +4,21 @@ A window in the game for fixing a course one hole at a time: pick a course, pick
 wrong or what should look different. The hole is drawn by the game's own renderer (terrain, ground, trees,
 buildings, water, sky), so what you see in the editor is what a player sees.
 
-It is **not** a course designer. Fairways, greens, bunkers, water, the ground's heights, tees and pins stay as mapped.
+It is a tool for development builds only: it is never in an exported app, and players never see it. Edits are made
+in a checkout, saved to the course's landmarks file, and reach players when the course is published again.
+
+It is **not** a course designer, to begin with. Fairways, greens, bunkers and the ground's heights stay as mapped.
 The editor does a few things that come up again and again:
 
 - add and remove trees
 - reroute cart paths (remove a mapped path, draw a new one, move a path's points)
 - remove buildings (a house the lidar invented, a barn that's gone, a building in the middle of a fairway)
+- move a hole's tee and pin, and add or take out tee boxes
+- make a cart path a bridge
+- take out a mapped pond that isn't there (dry, filled in, mapped wrong)
 - and the landmark editor's work it already covers: props, flower beds, stands, native grass, clear rings
+
+Reshaping fairways, greens and bunkers, and the ground under them, is a larger tool for later; section 10 plans it.
 
 ## 1. What's there already
 
@@ -58,7 +66,24 @@ New keys (each optional; an app that doesn't know them passes over them, as it d
     // New paths: a line of points and a width in meters (2.5 if left out); "bridge": true over water.
     "add": [
       { "points": [[34.48150, -87.29201], [34.48172, -87.29180], [34.48190, -87.29150]], "width": 2.5 }
-    ]
+    ],
+    // A point on a mapped path: the stretch of it over water becomes a bridge (where the map didn't tag one).
+    "bridges": [[34.48201, -87.29133]]
+  },
+
+  // Water taken out, a point inside each: the mapped pond or stream whose shape holds it goes.
+  "removeWater": [[34.48410, -87.28870]],
+
+  // Holes, by their number as played (after holeFixes' order): where the hole's line starts and ends.
+  // Either can be left out. The aim of the tee shot is worked out again from the line (OsmCourse.AimFor).
+  "holes": {
+    "4": { "tee": [34.48012, -87.29350], "pin": [34.48290, -87.29011] }
+  },
+
+  // Tee boxes: rings added as mapped tee areas, and mapped ones taken out by a point inside.
+  "teeBoxes": {
+    "add": [[[34.4801, -87.2936], [34.4802, -87.2935], [34.4801, -87.2934], [34.4800, -87.2935]]],
+    "remove": [[34.47990, -87.29371]]
   }
 }
 ```
@@ -73,15 +98,20 @@ anything (section 6), so nothing silently stops applying.
 |---|---|---|
 | `removeTrees` | `CourseLandmarks.Plant` (beside the clear rings) | The tree is gone from `StandingTrees`, from the scenery and from `TreeField`. |
 | `removeBuildings` | `OsmCourse.Load`, after the buildings are read and `buildings.json` merged (`CoursePack.Load`) | Gone from `Course.Buildings`, so from `SolidBuildings`, the drawing, `BuildingField` and `UnderRoof`. |
-| `paths.remove`, `paths.cut`, `paths.add` | `OsmCourse.Load`, where `pathLines` and `cartPaths` are built, before the holes take them | `Hole.CartPaths` and `Hole.Bridges` as edited: the lie, relief, the painted ground and `CourseProps` (benches placed by the path) all follow. |
+| `paths.remove`, `paths.cut`, `paths.add`, `paths.bridges` | `OsmCourse.Load`, where `pathLines` and `cartPaths` are built, before the holes take them | `Hole.CartPaths` and `Hole.Bridges` as edited: the lie, relief, the painted ground and `CourseProps` (benches placed by the path) all follow. |
+| `removeWater` | `OsmCourse.Load`, where `water` and `waterLines` are read | Gone from `Hole.Water`: no penalty, no water drawn, and `Shoreline` / `ShoreField` don't shape a bank there. The ground's heights stay the lidar's, so a filled-in pond can leave a hollow (section 10 is how to level it). |
+| `holes.<n>.tee`, `holes.<n>.pin` | `OsmCourse.Load`, where each hole's line is read (`tee = l.Route[0], pin = l.Route[^1]`), after `holeFixes` | The hole's `Tee`, `Pin`, `TeeAim` and yardage. A pin off the green is refused at load as it is now (moved to the green's middle, with a note). |
+| `teeBoxes.add`, `teeBoxes.remove` | `OsmCourse.Load`, where the tee areas are read, before `TeeGround.Pads` | `Hole.Tees`, so the tee lie, the tees on offer (`TeeBoxes.For`), the level pads and the clearing round them. |
 
 `OsmCourse.Load` already parses the landmarks before the cart paths (for stone bridges), so the path and building
 edits slot in where that parse is.
 
 ### Play and online
 
-Trees, buildings and cart paths all change how a hole plays, and all three are in `CourseFingerprint` already, so a
-course with edits gets a new fingerprint without any change to the fingerprint code. As with hole fixes, publishing a
+Trees, buildings, cart paths, water, tees and pins all change how a hole plays, and all are in `CourseFingerprint`
+already (a hole's tee, pin and aim are its first line), so a course with those edits gets a new fingerprint without
+any change to the fingerprint code. Tee boxes are the exception: `Hole.Tees` isn't hashed. E6b adds them, only for a
+course with `teeBoxes` edits, so every other course keeps the fingerprint it has (the way the native ground was added). As with hole fixes, publishing a
 course with edits means raising its version: an older app plays it as before, and online play between the two sees
 the fingerprints differ and says so.
 
@@ -89,7 +119,7 @@ the fingerprints differ and says so.
 
 - **Where**: the main menu gets a **Hole editor** entry in development builds (`OS.IsDebugBuild()`), beside the
   developer tools. `--hole-editor[=<course id>[:<hole>]]` opens it straight away, as `--landmark-editor` does now.
-  (Whether players get it too is an open question, section 8.)
+  Not in exported apps: the menu entry and the flag are both behind `OS.IsDebugBuild()` and `!OS.HasFeature("template")`.
 - **Course picker**: the course list the game uses (`CourseLibrary.All`), with search, the courses installed on this
   PC. Choosing one loads it the way play does (loading screen, scenery packs), with no game, no players, no fly-over.
 - **Hole picker**: a strip of hole numbers across the top bar (1-18, par and yardage under each) plus prev/next
@@ -173,6 +203,28 @@ not a panel of text.
 - The trees the building kept out don't come back on their own: the survey's trees under a roof were never trees.
   The status bar says so, and the Add tree tool is a click away.
 
+### Tees and pins
+
+- **Move tee** / **Move pin**: drag the hole's tee marker or flag. The yardage in the top bar updates as it moves, and
+  the tee shot's aim line is drawn again from the new line. A pin must be on a green and 4 yd or more from its edge;
+  a tee must be on a tee box, or the tool offers to add one round it. Writes `holes.<n>`.
+- **Tee boxes**: draw a ring to add one (`teeBoxes.add`), click a mapped one to take it out (`teeBoxes.remove`). The
+  right panel lists the tees the hole will offer (`TeeBoxes.For`), longest first, with their yardages, so a box that
+  comes out on the wrong hole or too far off line shows at once.
+- These need the course loaded again (as a path does, section 7): until then the tee and flag are drawn where they're
+  going.
+
+### Water
+
+- **Remove water**: click a pond or stream: it goes (`removeWater`), outlined in blue until the rebuild. Clicking the
+  outline brings it back. The status bar warns when the pond's bed is lower than the ground round it, since the hollow
+  stays until the ground can be edited (section 10).
+
+### Bridges
+
+- **Make bridge**: click a path where it crosses water (`paths.bridges`), or tick **Bridge** on a new path. A path
+  over water without a bridge is flagged by the checks (section 6).
+
 ### Landmarks (what the landmark editor does now)
 
 Props, flower beds, stands, native grass and clear rings move into the same toolbar (the ★ button opens them), so
@@ -196,6 +248,9 @@ editor checks each and lists what doesn't match in the right panel (and the game
 - a `removeBuildings` point inside no building
 - a `paths.remove` point with no mapped path within 4 m
 - a new path or tree on a green, a tee or in water
+- a `removeWater` or `teeBoxes.remove` point inside nothing
+- a pin off its green, a tee off every tee box, or a `holes` entry for a hole number the course doesn't have
+- a path crossing water with no bridge
 
 Click one to fly to it and fix or delete it. The same check runs in a unit test over every file in
 `tools/landmarks` (beside `LandmarkFilesTests`), so a course made again from a new map can't ship with dead edits.
@@ -214,19 +269,17 @@ Rebuilding a big course takes a few seconds (`ApplyLandmarks`), too slow after e
 The rebuild keeps the camera where it is and the hole being edited. After a rebuild the overlays and the real thing
 agree, and the fingerprint shown in the right panel's footer changes, a reminder that the course plays differently.
 
-## 8. Open questions
+## 8. Decided, and still open
 
-1. **Players too, or development only?** Development only is the recommendation for a first version: edits change a
-   course's fingerprint, so a player's private edits would keep them out of online rounds with everyone else, and the
-   course store would overwrite them on the next update. If players should have it later, their edits would go in
-   the user's data folder per course and version, and online play would need to send them or refuse.
-2. **Remove a tree by point, or by ring only?** Points are precise and the plan uses them for a few trees and a ring
-   for many. One ring per removal would keep the file to one idea but get hard to read with dozens.
-3. **Edits beyond these** (the "etc."). Cheap next ones, as the same kind of point-and-click change: move a hole's
-   tee markers or pin positions, set a path to a bridge, take out a mapped pond that's dry. Reshaping fairways,
-   greens or bunkers is a different kind of tool and isn't planned.
-4. **Should the edit files keep a note per edit** ("barn torn down in 2024")? Cheap to add (`"why"` on each), and the
-   hole fixes have one; useful when a re-made course reports an edit that doesn't match any more.
+- **Decided: development builds only.** Edits change a course's fingerprint, so a player's private edits would keep
+  them out of online rounds with everyone else, and the course store would overwrite them on the next update. Edits
+  reach players the way every other course change does: saved in the checkout, then the course published again.
+- **Decided: the cheap additions are in** (tees and pins, tee boxes, bridges, water); reshaping turf is planned for
+  later (section 10).
+- **Open: remove a tree by point, or by ring only?** Points are precise and the plan uses them for a few trees and a
+  ring for many. One ring per removal would keep the file to one idea but get hard to read with dozens.
+- **Open: a note per edit** ("barn torn down in 2024")? Cheap to add (`"why"` on each), and the hole fixes have one;
+  useful when a re-made course reports an edit that doesn't match any more.
 
 ## 9. Work, in order
 
@@ -238,7 +291,73 @@ agree, and the fingerprint shown in the right panel's footer changes, a reminder
 | E4 | Building tool: hover, remove, restore; live preview | `HoleEditor.Buildings.cs`, `Props.cs` | S |
 | E5 | Cart path tools: draw, edit points, remove, cut, reroute, snap; ribbon preview; rebuild from the map | `HoleEditor.Paths.cs`, `Main.Course.cs` (reload a course in place) | L |
 | E6 | Landmark tools moved in; `--landmark-editor` opens the hole editor on its ★ tools; `LandmarkEditor.cs` retired | `HoleEditor.Landmarks.cs` | M |
+| E6b | Tees and pins, tee boxes, bridges, water: the keys read and applied at load with tests (E1's pattern), then their tools | `OsmCourse.cs`, `HoleEditor.Holes.cs`, `HoleEditor.Water.cs` | M |
 | E7 | Checks (section 6) in the editor and as a test over `tools/landmarks`; docs (`development.md`, the regional scenery plan's L1 row) | `LandmarkFilesTests.cs`, `docs/` | S |
 
 E1 can ship alone: edits written by hand in the landmarks file work in the game before there's any GUI. E3 and E4 are
 the quickest wins in the editor itself; E5 is the largest because a changed path needs the course loaded again.
+
+## 10. Later: reshaping fairways, greens and bunkers
+
+Not part of the first editor, but planned so nothing in it is in the way. This is where the editor becomes a light
+course designer: the shapes the holes are played on, and the ground under them.
+
+### What it would do
+
+- **Edit a turf shape's outline**: drag a fairway's, green's, bunker's or tee's points; add and remove points; smooth
+  a stretch. Mapped shapes are often traced from old photos, or roughly.
+- **Add and remove shapes**: a new bunker, a fairway cut through the rough, a green taken out.
+- **Change a shape's kind**: a mapped fairway that is really rough, a waste area that's a bunker.
+- **Shape the ground**: raise, lower, level and smooth the lidar's heights with a brush; level a green's surface to a
+  slope; fill a pond taken out (section 5, Water). Greens and bunkers can't be moved far without this, since a green
+  dropped on a hillside putts like a hillside.
+
+### How it would be stored
+
+Still in the landmarks file, still in latitude and longitude, and still matched by a point so a re-made course keeps
+it:
+
+```jsonc
+"shapes": {
+  // A point inside a mapped shape, and what replaces it (a new outline, or a new kind, or both).
+  "replace": [{ "at": [34.4829, -87.2901], "kind": "green", "ring": [[34.48283, -87.29022], ...] }],
+  "add":     [{ "kind": "bunker", "ring": [[...], ...] }],
+  "remove":  [[34.48250, -87.29060]]
+},
+// Changes to the ground's heights: small grids of meters added to the lidar's (or set outright), each over a box.
+"ground": [{ "box": [[34.4826, -87.2905], [34.4831, -87.2898]], "cell": 1.0, "add": "base64 of float16s" }]
+```
+
+Shapes apply in `OsmCourse.Load` where the golf features are read, before the holes are built; ground patches apply
+to the `ElevationGrid` once it's read, before anything is placed on it. Both are already in the fingerprint
+(the holes' shapes, and every height of the ground).
+
+### What makes it bigger than the first editor
+
+- **Everything downstream of a shape** has to follow: the fringe and first cut round it (`Hole.FringeWidth`,
+  `FirstCutWidth`), the ground's paint and grass (`TerrainGround`, `GrassField`, `GrassPatch`), the green's putting
+  grid (`GreenOverlay`), shade (`GroundShade`), and the trees kept off it (`CourseLandmarks.Unplantable`, the
+  survey's clearing). Most of these read the hole's shapes already; the work is making sure each is built again
+  rather than kept from the first load.
+- **Ground edits** change what every other part stands on: tee pads (`TeeGround`), buildings' floors
+  (`BuildingShape`), the sea's and ponds' banks, and the horizon's seam with the course's ground. A ground patch
+  needs blending at its edges and a rebuild of the terrain's tiles under it.
+- **Overlaps**: a bunker inside a fairway, a green with a bunker cut into it. The map relies on a drawing order
+  (bunker over fairway over rough); the editor has to keep to it, and the checks (section 6) flag shapes that cross
+  in ways the lie lookup (`Hole.LieAt`) can't settle.
+- **Live preview** is harder: the ground's paint is baked a tile at a time, so a dragged outline would be drawn as a
+  line until the tile under it is painted again (a fraction of a second a tile, so it can follow the mouse once the
+  drag ends).
+- **Undo** of ground edits keeps the patch before and after; patches are small, so a stack of them is still cheap.
+
+### Steps
+
+| Step | What | Size |
+|---|---|---|
+| F1 | `shapes` read and applied at load, with tests (a replaced green changes the lie and the fingerprint; fringe and first cut follow) | M |
+| F2 | Outline editing in the editor: select a turf shape, drag / add / remove points, change kind, add and remove shapes; tile repaint after a drag | L |
+| F3 | `ground` patches read and applied to the `ElevationGrid`, blended at the edges, with tests | M |
+| F4 | Ground brushes: raise, lower, smooth, level, level-to-slope; terrain tiles rebuilt under the brush; tee pads and buildings set again | L |
+| F5 | Checks for overlaps and for greens too steep to putt (the slope under every point of a green, against a limit) | S |
+
+F1 and F3 can each ship with shapes and patches written by hand, as E1 can, before the tools that make them.
