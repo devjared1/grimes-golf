@@ -90,6 +90,14 @@ points to check, not quotes.
   has the graphics cards' encoders, window capture and Opus; with no x264 in it, a PC with no graphics-card
   encoder falls back to OpenH264. The game runs it as a separate program. The pin is a month-end build, which
   BtbN keeps for two years: it needs moving on before late 2028.
+- **The two programs aren't in the installer:** they'd add about 66 MB to it for everyone. The game downloads them (87 MB,
+  once) the first time Remote players is on with video, into `video-programs\` in the data folder; friends can join and
+  play meanwhile, and the line under the Remote players row says how far it is (`VideoPrograms.cs` in Core,
+  `Main.VideoPrograms.cs`). They're run, so the zip's size and SHA-256 are in the code and no other zip is taken.
+  `tools\streaming\pack-tools.ps1` makes the zip, with the licences in it, and with `-Upload` puts it on the `streaming`
+  release: that has to be done before a version of the app that asks for it goes out. New programs mean a new zip
+  (`-Version`) and its numbers in `VideoPrograms.cs`; the old zips stay up for the apps already out. To try it: serve
+  `dist\streaming` and run a debug build with `--video-programs=http://127.0.0.1:8798/`.
 - **TURN:** the relay gives a page in a lobby the TURN servers to use (`GET /ice?code=`): Cloudflare's, with a
   name and password made for the day from a key set on the relay (docs/deploying-the-relay.md). With no key set
   there are none. `?turn=only` on the page's address sends the video that way regardless, to check it. Only the
@@ -253,7 +261,7 @@ from the online plan apply to remote seats, then the player is skipped for that 
 - **Cost:** the relay you already run, plus a TURN server for the friends who need one. The GPU's encoder runs
   beside the 3D work and costs a few fps at most.
 - **What you need running:** the game, which starts ffmpeg and MediaMTX itself when Remote players is on and stops
-  them after. Nothing to install separately: `tools/export.ps1` puts both in the export.
+  them after. Nothing to install separately: the game downloads both the first time.
 - **Firewall:** Windows asks once to let MediaMTX use the network. No ports to forward.
 
 ## Path 2: a rented GPU machine

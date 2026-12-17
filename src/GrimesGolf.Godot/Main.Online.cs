@@ -20,8 +20,9 @@ namespace GrimesGolf.Game;
 /// <para>
 /// Offline nothing here runs: <see cref="_online"/> is null and every guard in the other files is a no-op.
 /// </para>
-/// Development switches (debug builds only): <c>--online</c> shows Play Online on the main menu (it is always shown
-/// in debug builds for now), <c>--relay=ws://localhost:5080/ws</c> fills in the relay, <c>--data=folder</c> keeps
+/// Development switches (debug builds only): <c>--relay=ws://localhost:5080/ws</c> fills in the relay,
+/// <c>--host-online</c> hosts a lobby at start and begins the round once a friend is in it and everyone is ready,
+/// <c>--join-online=CODE</c> joins one, <c>--data=folder</c> keeps
 /// this run's settings and rounds apart (two copies on one PC), <c>--no-bluetooth</c>, <c>--fake-monitor</c>
 /// (HIT SHOT stands in for a monitor; <c>--fake-monitor=session.jsonl</c> plays a saved session's shots), and
 /// <c>--auto-play</c> (the fake monitor hits by itself whenever it's this PC's turn).
@@ -51,7 +52,7 @@ public partial class Main
     /// <summary>Reads the development switches for online play (only in debug builds, so the release export ignores them).</summary>
     private void SetupOnlineDevTools(string[] args)
     {
-        _hud.MainMenu.SetOnlineAvailable(OS.IsDebugBuild());
+        _hud.MainMenu.SetOnlineAvailable(true);
         _hud.Online.HostPressed += relay => StartOnline(relay, host: true, null, null);
         _hud.Online.JoinPressed += (relay, code) => StartOnline(relay, host: false, code, null);
         _hud.Online.RejoinPressed += () => StartOnline(_settings.RelayUrl ?? "", host: false, _settings.RejoinCode, null);
@@ -61,7 +62,13 @@ public partial class Main
         };
         _hud.Online.StartPressed += () => { if (OnlineHost?.Start(ActivePhysics.Tuning.ToJson()) == false) _hud.Toast("Not everyone's ready yet", UiTheme.Warn); };
         _hud.Online.LeavePressed += () => LeaveOnline("Left the lobby.");
-        _hud.Online.BackPressed += () => { _hud.Online.Close(); ShowMainMenu(); };
+        _hud.Online.BackPressed += relay =>
+        {
+            // (An address entered is kept without hosting or joining: remote players use it too.)
+            if (TryRelay(relay, out _) && relay != _settings.RelayUrl) SaveSettings(_settings with { RelayUrl = relay });
+            _hud.Online.Close();
+            ShowMainMenu();
+        };
         _hud.Online.CourseChosen += i =>
         {
             _courseIndex = i;
@@ -84,6 +91,20 @@ public partial class Main
             else if (file.Equals("square", StringComparison.OrdinalIgnoreCase)) _fakeKind = LaunchMonitorType.Square;
             else _fakeShots = ReadSessionShots(file);
         }
+        string? shown = null;
+        if (_devRelay is { } devRelay && (args.Contains("--host-online") || Arg("--join-online") != null))
+        {
+            bool host = args.Contains("--host-online");
+            GetTree().CreateTimer(3).Timeout += () => { OpenOnline(); StartOnline(devRelay, host, host ? null : Arg("--join-online"), null); };
+            if (host) TryStartOnline();
+        }
+
+        void TryStartOnline() => GetTree().CreateTimer(2).Timeout += () =>
+        {
+            if (OnlineHost?.Code is { Length: > 0 } code && code != shown) Log($"Online: the lobby's code is {shown = code}.");
+            if (OnlineHost is { Phase: OnlinePhase.Lobby } h && h.Seats.Select(s => s.Pc).Distinct().Count() > 1 && h.Start(ActivePhysics.Tuning.ToJson())) return;
+            TryStartOnline();
+        };
     }
 
     /// <summary>The data folder: <c>--data=folder</c> in debug builds (two copies on one PC), the app's own otherwise.</summary>

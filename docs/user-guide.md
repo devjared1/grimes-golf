@@ -22,6 +22,7 @@ needs, see the [README](../README.md).
 - [Physics tuner](#physics-tuner)
 - [Saved data](#saved-data)
 - [Playing online](#playing-online)
+- [Remote players](#remote-players)
 
 ## Connecting the launch monitor
 
@@ -143,7 +144,7 @@ status (amber, with **Connect**, until one is connected, then green with its nam
 player (opens the home player's name, hand and club distances) and **Settings** (the sliders button). The big picture on
 the left shows a hole from one of the courses, changing every few seconds, with **New Round** on it and, when a round is
 unfinished, **Resume round** (with its course and hole) beside it. Under the picture, **Practice**, **Games** (below)
-and **Online Round** (while online play is still in testing, only in debug builds). On the right, **Stats** and
+and **Online Round**. On the right, **Stats** and
 **Recent rounds**. Stats are the home player's averages, each in a circle coloured green (good), amber (average) or red
 (poor) next to a typical amateur; point at one to see what it counts and where the lines are:
 
@@ -548,8 +549,8 @@ everyone's standing). Development runs that hit shots by themselves (`--demo-sho
 
 ## Playing online
 
-Online play is in development and only appears in debug builds for now (see the
-[README](../README.md#online-play)). In those builds:
+Online play is new in 1.0.5-beta and hasn't had a full round between two houses yet (see the
+[README](../README.md#online-play)). Everyone needs the same version of the app.
 
 1. Everyone connects their launch monitor (a Square Golf Omni or a Garmin R10) first: the round can't start until
    every PC's monitor is live.
@@ -573,3 +574,18 @@ message says whose turn it is. Everyone sees every shot, the aim of the player u
 - **Pausing:** the host can pause the round from the menu and carry it on later from Online Round (within 12 hours);
   guests get a **Rejoin** button.
 - Each PC keeps its own players' shots, and every PC files the scorecard when the round ends.
+
+## Remote players
+
+A friend with their own launch monitor can play in a round on your PC from a web page, with no app, and watch it as
+video. You need a relay ([how to deploy one](deploying-the-relay.md)): enter its address under **Online Round** on the
+main menu and go **Back**, and it's remembered.
+
+1. Under **New Round**, switch on **Remote players** in the Player List. The link for your friends appears under it
+   (press it to copy it).
+2. The first time, the game downloads the programs that send the video (87 MB, only once). The line under the link says
+   how far it is. Friends can join meanwhile, and the video starts by itself. Windows may ask whether to let MediaMTX
+   use the network: allow it.
+3. Your friend opens the link in Chrome, connects their Square or Garmin R10 on the page, and appears in the player list.
+
+**Video** is 720p (about 3 Mbps of your upload for each friend), 1080p (about 6) or off. Only the player who is up can hit.

@@ -59,6 +59,24 @@ function ReleaseAssets {
     @($names)
 }
 
+# Uploads one pack and checks that what GitHub has is the same file, trying up to four times. True once it is.
+function SendPack($file) {
+    $ErrorActionPreference = "Continue"   # gh's messages on stderr aren't failures here: the check below decides
+    $hash = "sha256:" + (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    foreach ($try in 1..4) {
+        gh release upload courses $file.FullName --clobber | Out-Host
+        if ($LASTEXITCODE -eq 0) {
+            $there = @(gh release view courses --json assets --jq ".assets[] | .name + .digest")
+            if ($LASTEXITCODE -eq 0 -and $there -contains "$($file.Name)$hash") { return $true }
+        }
+        if ($try -lt 4) {
+            Write-Host "That didn't work; trying again in $(15 * $try) seconds."
+            Start-Sleep -Seconds (15 * $try)
+        }
+    }
+    return $false
+}
+
 # The live list decides what's kept, so if there is one and it can't be read, stop: guessing could drop courses.
 $live = "none"
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) "grimes-live-catalog-$PID"
@@ -119,9 +137,11 @@ if (-not $Upload) { return }
 
 # The packs first: a new catalog must never list one that isn't up yet.
 $files = @(Get-ChildItem "$Out/*.pck")
-if ($files) {
-    gh release upload courses $files.FullName --clobber
-    if ($LASTEXITCODE -ne 0) { throw "Couldn't upload the packs; the catalog wasn't changed." }
+# (One at a time: gh sends several at once, and on a slow connection packs this big starve each other until GitHub
+# gives up on one, "Upload body timed out". Each is tried again a few times, and only counts once GitHub has the same file.)
+foreach ($file in $files) {
+    Write-Host "Uploading $($file.Name) ($([math]::Round($file.Length / 1MB)) MB)"
+    if (-not (SendPack $file)) { throw "Couldn't upload $($file.Name); the catalog wasn't changed." }
 }
 gh release upload courses "$Out/catalog.json" --clobber
 if ($LASTEXITCODE -ne 0) { throw "The packs are up but the catalog isn't." }

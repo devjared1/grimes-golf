@@ -102,18 +102,20 @@ public partial class Main
 
     private void SetupRemote(string[] args)
     {
-        // Like Play Online, only in development builds for now.
-        _hud.MainMenu.SetRemoteAvailable(OS.IsDebugBuild());
+        // (The video can only be sent from Windows.)
+        _hud.MainMenu.SetRemoteAvailable(OS.GetName() == "Windows" || OS.IsDebugBuild());
         _hud.MainMenu.RemotePicked += on => { if (on) StartRemote(); else StopRemote(); };
         _hud.MainMenu.RemoteVideoPicked += video =>
         {
             SaveSettingsAlways(_settings with { RemoteVideo = video });
+            if (video == RemoteVideo.Off) StopVideoDownload();
             if (_remote != null) { StopStream(); StartStream(); }
             ShowRemoteInMenu();
         };
         _devRemote = OS.IsDebugBuild() && args.Contains("--remote-players");
         if (OS.IsDebugBuild() && args.FirstOrDefault(a => a.StartsWith("--turn="))?[7..].Split(',') is { Length: 3 } turn)
             _devTurn = new TurnServer(turn[0], turn[1], turn[2]);
+        if (OS.IsDebugBuild() && args.FirstOrDefault(a => a.StartsWith("--video-programs="))?[17..] is { Length: > 0 } programs) _devVideoPrograms = programs;
         if (_devRemote) Post(StartRemote);   // once the rest of the start-up has run
     }
 
@@ -125,7 +127,7 @@ public partial class Main
         if (_online != null) { _hud.Toast("Not while playing online", UiTheme.Warn); return; }
         if (!TryRelay(_settings.RelayUrl ?? _devRelay ?? "", out var uri))
         {
-            _remoteStatus = "Needs the relay's address: enter it under Play Online first.";
+            _remoteStatus = "Needs the relay's address: enter it under Online Round on the main menu first.";
             ShowRemoteInMenu();
             return;
         }
@@ -179,6 +181,7 @@ public partial class Main
         }
         _remotePlayers.Clear();
         StopStream();
+        StopVideoDownload();
         _remote = null;
         _remoteWasUp = null;
         _remoteCode = null;
@@ -261,11 +264,8 @@ public partial class Main
     {
         if (_remote == null || _stream != null || _settings.RemoteVideo == RemoteVideo.Off) return;
         if (WindowRegion() is not { } region) return;   // (tried again once the window is back)
-        var folders = new[]
-        {
-            Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? "", "streaming"),   // the exported app
-            ProjectSettings.GlobalizePath("res://../../tools/streaming/bin"),                  // a development run
-        };
+        var folders = VideoProgramFolders();
+        if (folders.Count == 0) { FetchVideoPrograms(); return; }   // (tried again every second: it starts once they're here)
         _streamRegion = region;
         _stream = new GameStream(Path.Combine(_dataFolder, "streaming"), folders, m => Post(() => Log(m)));
         _whep = new WhepClient(GameStream.WhepAddress);
@@ -336,6 +336,8 @@ public partial class Main
 
     private string VideoStatus =>
         _settings.RemoteVideo == RemoteVideo.Off ? "Video: off."
+        : _videoDownload != null ? $"Video: getting the programs that send it ({VideoPrograms.Bytes / 1e6:0} MB, only this once): {_videoPercent}%."
+        : _stream == null && _videoDownloadProblem is { } why ? $"Video: {why}"
         : _stream == null ? "Video: not started."
         : _stream.Problem is { } problem ? $"Video: {problem}"
         : _stream.Live ? $"Video: streaming{(_stream.Fps > 0 ? $" at {_stream.Fps:0} fps" : "")}."
@@ -509,7 +511,7 @@ public partial class Main
     /// </summary>
     private void ResumeRemoteFor(IEnumerable<string> players)
     {
-        if (!OS.IsDebugBuild() || _remote != null || _online != null) return;
+        if (_remote != null || _online != null) return;
         if (_settings.BrowserLobby is not { } lobby || DateTime.UtcNow - lobby.Opened >= BrowserLobbyLife) return;
         if (_settings.BrowserPlayers is not { Count: > 0 } browsers) return;
         if (!players.Any(n => browsers.Any(b => b.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))) return;

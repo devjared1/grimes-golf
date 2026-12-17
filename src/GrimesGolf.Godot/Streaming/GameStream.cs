@@ -68,7 +68,7 @@ public sealed class GameStream : IDisposable
         var folders = toolFolders.ToList();
         _mediaMtx = folders.Select(f => Path.Combine(f, "mediamtx.exe")).FirstOrDefault(File.Exists);
         _ffmpeg = folders.Select(f => Path.Combine(f, "ffmpeg.exe")).FirstOrDefault(File.Exists) ?? "ffmpeg";
-        if (_mediaMtx == null) Problem = "The video server (mediamtx.exe) isn't installed: run tools/streaming/get-tools.ps1.";
+        if (_mediaMtx == null) Problem = "The video server (mediamtx.exe) isn't installed.";
     }
 
     /// <summary>Starts the video: <paramref name="height"/> lines (720 or 1080; never more than the window has) at <paramref name="fps"/>.</summary>
@@ -173,7 +173,7 @@ public sealed class GameStream : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             // (Win32Exception: a program couldn't be started at all, e.g. ffmpeg isn't installed.)
-            Problem = e is System.ComponentModel.Win32Exception ? $"Couldn't start the video: {e.Message} Is ffmpeg installed (winget install Gyan.FFmpeg)?"
+            Problem = e is System.ComponentModel.Win32Exception ? $"Couldn't start the video: {e.Message} (It needs mediamtx.exe and ffmpeg.exe.)"
                                                                 : $"Couldn't start the video: {e.Message}";
             _log($"Video: {Problem}");
         }
